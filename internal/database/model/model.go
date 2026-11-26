@@ -101,6 +101,39 @@ type Inbound struct {
 	FallbackParent *FallbackParentInfo `json:"fallbackParent,omitempty" gorm:"-"`
 }
 
+// InboundGroup represents a group of inbounds that can be assigned to clients
+// as a unit. When a client is linked to an inbound group, all inbounds in the
+// group are automatically attached to the client. Changes to the group's
+// inbound membership are propagated to all linked clients (strict sync).
+type InboundGroup struct {
+	Id          int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement" example:"1"`
+	Name        string `json:"name" form:"name" gorm:"uniqueIndex;not null" example:"multi-location-iran"`
+	Description string `json:"description" form:"description" gorm:"default:''" example:"Iran tunnel inbounds"`
+	CreatedAt   int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt   int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (InboundGroup) TableName() string { return "inbound_groups" }
+
+// InboundGroupInbound links inbounds to inbound groups (many-to-many).
+type InboundGroupInbound struct {
+	InboundGroupId int `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
+	InboundId      int `json:"inboundId" gorm:"primaryKey;column:inbound_id;index"`
+	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (InboundGroupInbound) TableName() string { return "inbound_group_inbounds" }
+
+// InboundGroupClient links clients to inbound groups (many-to-many).
+// A client can belong to multiple inbound groups.
+type InboundGroupClient struct {
+	InboundGroupId int `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
+	ClientId       int `json:"clientId" gorm:"primaryKey;column:client_id;index"`
+	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (InboundGroupClient) TableName() string { return "inbound_group_clients" }
+
 // FallbackParentInfo carries everything the frontend needs to rewrite a
 // child inbound's client link: where to connect (the master's address
 // and port) and which path matched on the master's fallbacks array.

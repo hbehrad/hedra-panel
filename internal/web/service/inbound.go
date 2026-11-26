@@ -2712,3 +2712,271 @@ func (s *InboundService) SearchInbounds(query string) ([]*model.Inbound, error) 
 	}
 	return inbounds, nil
 }
+
+// ========== Inbound Group Methods ==========
+
+// GetInboundGroups returns all inbound groups with their inbound counts.
+func (s *InboundService) GetInboundGroups() ([]*model.InboundGroup, error) {
+	db := database.GetDB()
+	var groups []*model.InboundGroup
+	err := db.Model(&model.InboundGroup{}).
+		Select("inbound_groups.*, COUNT(inbound_group_inbounds.inbound_id) as inbound_count").
+		Joins("LEFT JOIN inbound_group_inbounds ON inbound_group_inbounds.inbound_group_id = inbound_groups.id").
+		Group("inbound_groups.id").
+		Order("inbound_groups.name").
+		Find(&groups).Error
+	return groups, err
+}
+
+// GetInboundGroup returns a single inbound group with its inbounds.
+type InboundGroupWithInbounds struct {
+	*model.InboundGroup
+	Inbounds []model.Inbound `json:"inbounds"`
+}
+
+func (s *InboundService) GetInboundGroup(id int) (*InboundGroupWithInbounds, error) {
+	db := database.GetDB()
+	var group model.InboundGroup
+	if err := db.First(&group, id).Error; err != nil {
+		return nil, err
+	}
+	var inbounds []model.Inbound
+	db.Model(&model.Inbound{}).
+		Joins("JOIN inbound_group_inbounds ON inbound_group_inbounds.inbound_id = inbounds.id").
+		Where("inbound_group_inbounds.inbound_group_id = ?", id).
+		Find(&inbounds)
+	return &InboundGroupWithInbounds{
+		InboundGroup: &group,
+		Inbounds:     inbounds,
+	}, nil
+}
+
+// CreateInboundGroup creates a new inbound group.
+func (s *InboundService) CreateInboundGroup(group *model.InboundGroup) (*model.InboundGroup, error) {
+	db := database.GetDB()
+	if err := db.Create(group).Error; err != nil {
+		return nil, err
+	}
+	return group, nil
+}
+
+// UpdateInboundGroup updates an inbound group's name/description.
+func (s *InboundService) UpdateInboundGroup(group *model.InboundGroup) (*model.InboundGroup, error) {
+	db := database.GetDB()
+	if err := db.Model(&model.InboundGroup{}).Where("id = ?", group.Id).Updates(map[string]any{
+		"name":        group.Name,
+		"description": group.Description,
+	}).Error; err != nil {
+		return nil, err
+	}
+	return group, nil
+}
+
+// DeleteInboundGroup deletes an inbound group and its associations.
+// Also removes the group's inbounds from all linked clients (strict sync).
+func (s *InboundService) DeleteInboundGroup(id int) error {
+	db := database.GetDB()
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Get all clients linked to this group
+		var clientIDs []int
+		if err := tx.Model(&model.InboundGroupClient{}).
+			Where("inbound_group_id = ?", id).
+			Pluck("client_id", &clientIDs).Error; err != nil {
+			return err
+		}
+
+		// Get inbounds in this group
+		var inboundIDs []int
+		if err := tx.Model(&model.InboundGroupInbound{}).
+			Where("inbound_group_id = ?", id).
+			Pluck("inbound_id", &inboundIDs).Error; err != nil {
+			return err
+		}
+
+		// Remove group's inbounds from all linked clients
+		if len(clientIDs) > 0 && len(inboundIDs) > 0 {
+			if err := tx.Where("client_id IN ? AND inbound_id IN ?", clientIDs, inboundIDs).
+				Delete(&model.ClientInbound{}).Error; err != nil {
+				return err
+			}
+		}
+
+		// Delete group associations
+		if err := tx.Where("inbound_group_id = ?", id).Delete(&model.InboundGroupInbound{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("inbound_group_id = ?", id).Delete(&model.InboundGroupClient{}).Error; err != nil {
+			return err
+		}
+
+		// Delete the group
+		return tx.Delete(&model.InboundGroup{}, id).Error
+	})
+}
+
+// AddInboundToGroup adds an inbound to a group.
+// Strict sync: also adds the inbound to all clients linked to this group.
+func (s *InboundService) AddInboundToGroup(groupID, inboundID int) error {
+	db := database.GetDB()
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Add to group
+		if err := tx.Create(&model.InboundGroupInbound{
+			InboundGroupId: groupID,
+			InboundId:      inboundID,
+		}).Error; err != nil {
+			return err
+		}
+
+		// Strict sync: add inbound to all clients in this group
+		var clientIDs []int
+		if err := tx.Model(&model.InboundGroupClient{}).
+			Where("inbound_group_id = ?", groupID).
+			Pluck("client_id", &clientIDs).Error; err != nil {
+			return err
+		}
+
+		if len(clientIDs) > 0 {
+			links := make([]model.ClientInbound, 0, len(clientIDs))
+			for _, clientID := range clientIDs {
+				links = append(links, model.ClientInbound{
+					ClientId:  clientID,
+					InboundId: inboundID,
+				})
+			}
+			// Use OnConflict DoNothing to avoid duplicates
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&links).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// RemoveInboundFromGroup removes an inbound from a group.
+// Strict sync: also removes the inbound from all clients linked to this group.
+func (s *InboundService) RemoveInboundFromGroup(groupID, inboundID int) error {
+	db := database.GetDB()
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Get all clients linked to this group
+		var clientIDs []int
+		if err := tx.Model(&model.InboundGroupClient{}).
+			Where("inbound_group_id = ?", groupID).
+			Pluck("client_id", &clientIDs).Error; err != nil {
+			return err
+		}
+
+		// Remove inbound from group
+		if err := tx.Where("inbound_group_id = ? AND inbound_id = ?", groupID, inboundID).
+			Delete(&model.InboundGroupInbound{}).Error; err != nil {
+			return err
+		}
+
+		// Strict sync: remove inbound from all clients in this group
+		if len(clientIDs) > 0 {
+			if err := tx.Where("client_id IN ? AND inbound_id = ?", clientIDs, inboundID).
+				Delete(&model.ClientInbound{}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// GetGroupInbounds returns all inbounds in a group.
+func (s *InboundService) GetGroupInbounds(groupID int) ([]*model.Inbound, error) {
+	db := database.GetDB()
+	var inbounds []*model.Inbound
+	err := db.Model(&model.Inbound{}).
+		Joins("JOIN inbound_group_inbounds ON inbound_group_inbounds.inbound_id = inbounds.id").
+		Where("inbound_group_inbounds.inbound_group_id = ?", groupID).
+		Find(&inbounds).Error
+	return inbounds, err
+}
+
+// LinkClientToInboundGroup links a client to an inbound group.
+// Strict sync: adds all group's inbounds to the client.
+func (s *InboundService) LinkClientToInboundGroup(clientID, groupID int) error {
+	db := database.GetDB()
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Link client to group
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&model.InboundGroupClient{
+				InboundGroupId: groupID,
+				ClientId:       clientID,
+			}).Error; err != nil {
+			return err
+		}
+
+		// Get group's inbounds
+		var inboundIDs []int
+		if err := tx.Model(&model.InboundGroupInbound{}).
+			Where("inbound_group_id = ?", groupID).
+			Pluck("inbound_id", &inboundIDs).Error; err != nil {
+			return err
+		}
+
+		// Add all group inbounds to client
+		if len(inboundIDs) > 0 {
+			links := make([]model.ClientInbound, 0, len(inboundIDs))
+			for _, inboundID := range inboundIDs {
+				links = append(links, model.ClientInbound{
+					ClientId:  clientID,
+					InboundId: inboundID,
+				})
+			}
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&links).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// UnlinkClientFromInboundGroup unlinks a client from an inbound group.
+// Strict sync: removes all group's inbounds from the client.
+func (s *InboundService) UnlinkClientFromInboundGroup(clientID, groupID int) error {
+	db := database.GetDB()
+	return db.Transaction(func(tx *gorm.DB) error {
+		// Get group's inbounds
+		var inboundIDs []int
+		if err := tx.Model(&model.InboundGroupInbound{}).
+			Where("inbound_group_id = ?", groupID).
+			Pluck("inbound_id", &inboundIDs).Error; err != nil {
+			return err
+		}
+
+		// Remove group's inbounds from client
+		if len(inboundIDs) > 0 {
+			if err := tx.Where("client_id = ? AND inbound_id IN ?", clientID, inboundIDs).
+				Delete(&model.ClientInbound{}).Error; err != nil {
+				return err
+			}
+		}
+
+		// Remove client from group
+		return tx.Where("client_id = ? AND inbound_group_id = ?", clientID, groupID).
+			Delete(&model.InboundGroupClient{}).Error
+	})
+}
+
+// GetClientInboundGroups returns all inbound groups a client belongs to.
+func (s *InboundService) GetClientInboundGroups(clientID int) ([]*model.InboundGroup, error) {
+	db := database.GetDB()
+	var groups []*model.InboundGroup
+	err := db.Model(&model.InboundGroup{}).
+		Joins("JOIN inbound_group_clients ON inbound_group_clients.inbound_group_id = inbound_groups.id").
+		Where("inbound_group_clients.client_id = ?", clientID).
+		Find(&groups).Error
+	return groups, err
+}
+
+// GetInboundGroupClients returns all clients linked to an inbound group.
+func (s *InboundService) GetInboundGroupClients(groupID int) ([]*model.ClientRecord, error) {
+	db := database.GetDB()
+	var clients []*model.ClientRecord
+	err := db.Model(&model.ClientRecord{}).
+		Joins("JOIN inbound_group_clients ON inbound_group_clients.client_id = clients.id").
+		Where("inbound_group_clients.inbound_group_id = ?", groupID).
+		Find(&clients).Error
+	return clients, err
+}

@@ -96,6 +96,20 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/import", a.importInbound)
 	g.POST("/:id/fallbacks", a.setFallbacks)
 	g.POST("/pushClientTraffics", a.pushClientTraffics)
+
+	// Inbound Group routes
+	grp := g.Group("/groups")
+	grp.GET("", a.getInboundGroups)
+	grp.GET("/:id", a.getInboundGroup)
+	grp.POST("", a.createInboundGroup)
+	grp.POST("/:id", a.updateInboundGroup)
+	grp.POST("/:id/delete", a.deleteInboundGroup)
+	grp.GET("/:id/inbounds", a.getGroupInbounds)
+	grp.POST("/:id/inbounds/add", a.addInboundToGroup)
+	grp.POST("/:id/inbounds/remove", a.removeInboundFromGroup)
+	grp.GET("/:id/clients", a.getInboundGroupClients)
+	grp.POST("/:id/clients/link", a.linkClientToInboundGroup)
+	grp.POST("/:id/clients/unlink", a.unlinkClientFromInboundGroup)
 }
 
 // getInbounds retrieves the list of inbounds for the logged-in user.
@@ -521,5 +535,200 @@ func (a *InboundController) setFallbacks(c *gin.Context) {
 		return
 	}
 	a.xrayService.SetToNeedRestart()
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+// ========== Inbound Group Controllers ==========
+
+// getInboundGroups returns all inbound groups.
+func (a *InboundController) getInboundGroups(c *gin.Context) {
+	groups, err := a.inboundService.GetInboundGroups()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, groups, nil)
+}
+
+// getInboundGroup returns a single inbound group.
+func (a *InboundController) getInboundGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	group, err := a.inboundService.GetInboundGroup(id)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, group, nil)
+}
+
+// createInboundGroup creates a new inbound group.
+func (a *InboundController) createInboundGroup(c *gin.Context) {
+	var group model.InboundGroup
+	if err := c.ShouldBindJSON(&group); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	created, err := a.inboundService.CreateInboundGroup(&group)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, created, nil)
+}
+
+// updateInboundGroup updates an inbound group.
+func (a *InboundController) updateInboundGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	var group model.InboundGroup
+	if err := c.ShouldBindJSON(&group); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	group.Id = id
+	updated, err := a.inboundService.UpdateInboundGroup(&group)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonObj(c, updated, nil)
+}
+
+// deleteInboundGroup deletes an inbound group.
+func (a *InboundController) deleteInboundGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	if err := a.inboundService.DeleteInboundGroup(id); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundDeleteSuccess"), nil)
+}
+
+// getGroupInbounds returns all inbounds in a group.
+func (a *InboundController) getGroupInbounds(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	inbounds, err := a.inboundService.GetGroupInbounds(id)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, inbounds, nil)
+}
+
+// addInboundToGroup adds an inbound to a group (strict sync).
+func (a *InboundController) addInboundToGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	type body struct {
+		InboundID int `json:"inboundId" binding:"required"`
+	}
+	var b body
+	if err := c.ShouldBindJSON(&b); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.inboundService.AddInboundToGroup(id, b.InboundID); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+// removeInboundFromGroup removes an inbound from a group (strict sync).
+func (a *InboundController) removeInboundFromGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	type body struct {
+		InboundID int `json:"inboundId" binding:"required"`
+	}
+	var b body
+	if err := c.ShouldBindJSON(&b); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.inboundService.RemoveInboundFromGroup(id, b.InboundID); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+// getInboundGroupClients returns all clients linked to an inbound group.
+func (a *InboundController) getInboundGroupClients(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	clients, err := a.inboundService.GetInboundGroupClients(id)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, clients, nil)
+}
+
+// linkClientToInboundGroup links a client to an inbound group (strict sync).
+func (a *InboundController) linkClientToInboundGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	type body struct {
+		ClientID int `json:"clientId" binding:"required"`
+	}
+	var b body
+	if err := c.ShouldBindJSON(&b); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.inboundService.LinkClientToInboundGroup(b.ClientID, id); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+// unlinkClientFromInboundGroup unlinks a client from an inbound group (strict sync).
+func (a *InboundController) unlinkClientFromInboundGroup(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	type body struct {
+		ClientID int `json:"clientId" binding:"required"`
+	}
+	var b body
+	if err := c.ShouldBindJSON(&b); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if err := a.inboundService.UnlinkClientFromInboundGroup(b.ClientID, id); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
 }
