@@ -15,24 +15,94 @@ LOG_DIR="/var/log/x-ui"
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
+BLUE='\033[0;34m'
 NC='\033[0m'
 
 log() { echo -e "${GREEN}[+]${NC} $1"; }
 warn() { echo -e "${YELLOW}[!]${NC} $1"; }
 err() { echo -e "${RED}[x]${NC} $1"; exit 1; }
+info() { echo -e "${BLUE}[i]${NC} $1"; }
 
 check_root() {
     [[ $EUID -eq 0 ]] || err "Must run as root"
 }
 
+detect_existing() {
+    log "Detecting existing installation..."
+    
+    if systemctl list-unit-files | grep -q "^x-ui.service"; then
+        info "Found existing x-ui service"
+        EXISTING_SERVICE=1
+    else
+        EXISTING_SERVICE=0
+    fi
+    
+    if [[ -f "${INSTALL_DIR}/x-ui" ]]; then
+        info "Found existing binary at ${INSTALL_DIR}/x-ui"
+        EXISTING_BINARY=1
+        # Check version
+        "${INSTALL_DIR}/x-ui" -v 2>&1 | head -2 || true
+    else
+        EXISTING_BINARY=0
+    fi
+    
+    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
+        info "Found SQLite database at ${DB_DIR}/x-ui.db"
+        EXISTING_DB=1
+    elif [[ -f /etc/default/x-ui ]]; then
+        info "Found /etc/default/x-ui (likely PostgreSQL)"
+        EXISTING_DB=2
+    else
+        EXISTING_DB=0
+    fi
+}
+
 install_deps() {
     log "Installing dependencies..."
     apt-get update -qq
-    apt-get install -y -qq curl wget git build-essential gcc g++ make \
-        nodejs npm postgresql-client sqlite3 2>/dev/null || true
+    apt-get install -y -qq curl wget git unzip 2>/dev/null
 }
 
-install_go() {
+download_binary() {
+    log "Downloading pre-built binary..."
+    cd /tmp
+    
+    # Get latest release
+    RELEASE_URL="https://api.github.com/repos/${REPO}/releases/latest"
+    DOWNLOAD_URL=$(curl -sL "${RELEASE_URL}" | grep '"browser_download_url"' | grep 'x-ui-linux' | head -1 | cut -d'"' -f4)
+    
+    if [[ -z "${DOWNLOAD_URL}" ]]; then
+        warn "No pre-built release found, falling back to build from source..."
+        build_from_source
+        return
+    fi
+    
+    info "Downloading from: ${DOWNLOAD_URL}"
+    wget -q --show-progress "${DOWNLOAD_URL}" -O x-ui.tar.gz
+    
+    if [[ ! -f x-ui.tar.gz ]] || [[ ! -s x-ui.tar.gz ]]; then
+        err "Failed to download binary"
+    fi
+    
+    tar -xzf x-ui.tar.gz
+    if [[ ! -f x-ui ]]; then
+        # Try finding in extracted folder
+        find . -name "x-ui" -type f -executable | head -1 | xargs -I{} mv {} ./x-ui
+    fi
+    
+    if [[ ! -f x-ui ]]; then
+        err "Binary not found in archive"
+    fi
+    
+    chmod +x x-ui
+    mv x-ui /tmp/3x-ui-build/x-ui
+    log "Binary downloaded successfully"
+}
+
+build_from_source() {
+    log "Building from source (this may take 2-5 minutes)..."
+    
+    # Install Go if needed
     if ! command -v go &>/dev/null || [[ "$(go version | grep -oE 'go1\.[0-9]+' | cut -d. -f2)" -lt 21 ]]; then
         log "Installing Go 1.22+..."
         GO_VER="1.22.5"
@@ -43,126 +113,261 @@ install_go() {
         echo 'export PATH=$PATH:/usr/local/go/bin' >> /etc/profile
     fi
     export PATH=$PATH:/usr/local/go/bin
-    log "Go version: $(go version)"
-}
-
-clone_repo() {
+    
+    # Install Node if needed
+    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt 20 ]]; then
+        log "Installing Node.js 20+..."
+        curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+        apt-get install -y nodejs
+    fi
+    
     log "Cloning repository..."
     rm -rf /tmp/3x-ui-build
-    git clone --branch "$BRANCH" --depth 1 "https://github.com/$REPO.git" /tmp/3x-ui-build
+    git clone --branch "${BRANCH}" --depth 1 "https://github.com/${REPO}.git" /tmp/3x-ui-build
     cd /tmp/3x-ui-build
-}
-
-build_frontend() {
+    
     log "Building frontend..."
     cd /tmp/3x-ui-build/frontend
-    npm ci --no-audit --no-fund 2>/dev/null
-    npm run build 2>/dev/null
+    npm ci --no-audit --no-fund
+    npm run build
     mkdir -p ../internal/web/dist
     cp -r dist/* ../internal/web/dist/
-}
-
-build_backend() {
+    
     log "Building backend..."
     cd /tmp/3x-ui-build
-    export PATH=$PATH:/usr/local/go/bin
     CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" go build -ldflags "-w -s" -o x-ui main.go
+    
+    if [[ ! -f x-ui ]]; then
+        err "Build failed - binary not created"
+    fi
+    log "Build completed successfully"
 }
 
-install_panel() {
-    log "Installing panel..."
+backup_existing() {
+    log "Creating backups..."
+    TIMESTAMP=$(date +%s)
+    
+    if [[ -f "${INSTALL_DIR}/x-ui" ]]; then
+        cp "${INSTALL_DIR}/x-ui" "${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
+        info "Binary backed up to ${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
+    fi
+    
+    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
+        cp "${DB_DIR}/x-ui.db" "${DB_DIR}/x-ui.db.bak.${TIMESTAMP}"
+        info "Database backed up to ${DB_DIR}/x-ui.db.bak.${TIMESTAMP}"
+    fi
+    
+    if [[ -f /etc/default/x-ui ]]; then
+        cp /etc/default/x-ui /etc/default/x-ui.bak.${TIMESTAMP}
+        info "Config backed up to /etc/default/x-ui.bak.${TIMESTAMP}"
+    fi
+    
+    # Backup service file
+    if [[ -f /etc/systemd/system/x-ui.service ]]; then
+        cp /etc/systemd/system/x-ui.service /etc/systemd/system/x-ui.service.bak.${TIMESTAMP}
+        info "Service file backed up"
+    fi
+}
+
+stop_service() {
+    log "Stopping x-ui service..."
     systemctl stop x-ui 2>/dev/null || true
     pkill -f "x-ui" 2>/dev/null || true
-    sleep 2
+    sleep 3
+    
+    # Double check
+    if pgrep -f "x-ui" >/dev/null; then
+        warn "Force killing remaining processes..."
+        pkill -9 -f "x-ui" 2>/dev/null || true
+        sleep 1
+    fi
+    info "Service stopped"
+}
 
-    # Backup existing
-    [[ -f "${INSTALL_DIR}/x-ui" ]] && cp "${INSTALL_DIR}/x-ui" "${INSTALL_DIR}/x-ui.bak.$(date +%s)"
-    [[ -f "${DB_DIR}/x-ui.db" ]] && cp "${DB_DIR}/x-ui.db" "${DB_DIR}/x-ui.db.bak.$(date +%s)"
+install_binary() {
+    log "Installing new binary..."
+    
+    mkdir -p "${INSTALL_DIR}" "${DB_DIR}" "${BIN_DIR}" "${LOG_DIR}"
+    
+    cp /tmp/3x-ui-build/x-ui "${INSTALL_DIR}/x-ui"
+    chmod 755 "${INSTALL_DIR}/x-ui"
+    
+    # Verify binary works
+    if ! "${INSTALL_DIR}/x-ui" -v 2>&1 | head -2; then
+        err "Binary verification failed"
+    fi
+    info "Binary installed and verified"
+}
 
-    # Create dirs
-    mkdir -p "$INSTALL_DIR" "$DB_DIR" "$BIN_DIR" "$LOG_DIR"
-
-    # Copy binary
-    cp /tmp/3x-ui-build/x-ui "$INSTALL_DIR/x-ui"
-    chmod 755 "$INSTALL_DIR/x-ui"
-
-    # Copy xray and geo files if not exist
-    [[ -f "$BIN_DIR/xray-linux-amd64" ]] || {
-        log "Downloading Xray core..."
+install_assets() {
+    log "Installing Xray core and geo files..."
+    
+    mkdir -p "${BIN_DIR}"
+    
+    # Xray core
+    if [[ ! -f "${BIN_DIR}/xray-linux-amd64" ]]; then
+        info "Downloading Xray core..."
         XRAY_VER=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep tag_name | cut -d'"' -f4)
         wget -q "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip" -O /tmp/xray.zip
-        unzip -q /tmp/xray.zip -d "$BIN_DIR"
-        chmod +x "$BIN_DIR/xray"
-        mv "$BIN_DIR/xray" "$BIN_DIR/xray-linux-amd64"
+        unzip -q /tmp/xray.zip -d "${BIN_DIR}"
+        chmod +x "${BIN_DIR}/xray"
+        mv "${BIN_DIR}/xray" "${BIN_DIR}/xray-linux-amd64"
         rm /tmp/xray.zip
-    }
-
-    # Download geo files
+    fi
+    
+    # Geo files
     for f in geoip.dat geosite.dat; do
-        [[ -f "$BIN_DIR/$f" ]] || wget -q "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/$f" -O "$BIN_DIR/$f"
+        if [[ ! -f "${BIN_DIR}/${f}" ]]; then
+            wget -q "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/${f}" -O "${BIN_DIR}/${f}"
+        fi
     done
+    info "Assets installed"
+}
 
-    # Create systemd service
-    cat > /etc/systemd/system/x-ui.service << 'EOF'
+setup_service() {
+    log "Setting up systemd service..."
+    
+    # Check if we should preserve existing service file structure
+    if [[ -f /etc/systemd/system/x-ui.service.bak.* ]]; then
+        # Restore and update the ExecStart path
+        LATEST_BAK=$(ls -t /etc/systemd/system/x-ui.service.bak.* | head -1)
+        info "Restoring service file from backup and updating binary path..."
+        cp "${LATEST_BAK}" /etc/systemd/system/x-ui.service
+        sed -i "s|ExecStart=.*|ExecStart=${INSTALL_DIR}/x-ui|" /etc/systemd/system/x-ui.service
+    else
+        # Create new service file based on official template
+        cat > /etc/systemd/system/x-ui.service << 'EOF'
 [Unit]
 Description=x-ui Service
 After=network.target
 Wants=network.target
+StartLimitIntervalSec=180
+StartLimitBurst=10
 
 [Service]
+EnvironmentFile=-/etc/default/x-ui
+Environment="XRAY_VMESS_AEAD_FORCED=false"
 Type=simple
 WorkingDirectory=/usr/local/x-ui/
 ExecStart=/usr/local/x-ui/x-ui
+ExecReload=/bin/kill -USR1 $MAINPID
 Restart=on-failure
 RestartSec=5s
 KillMode=mixed
 NoNewPrivileges=yes
 ProtectSystem=full
+
+# The panel intentionally stays root: it supervises the Xray child processes,
+# edits netfilter state and reads TLS private keys.
 PrivateTmp=yes
-
-[Install]
-WantedBy=multi-user.target
 EOF
-
+    fi
+    
     systemctl daemon-reload
     systemctl enable x-ui
-    systemctl start x-ui
-    sleep 3
+    info "Service configured"
+}
 
-    if systemctl is-active --quiet x-ui; then
-        log "x-ui service started successfully"
+start_service() {
+    log "Starting x-ui service..."
+    systemctl start x-ui
+    sleep 5
+    
+    # Wait for service to be ready
+    for i in {1..10}; do
+        if systemctl is-active --quiet x-ui; then
+            log "x-ui service started successfully!"
+            return 0
+        fi
+        sleep 1
+    done
+    
+    err "Service failed to start. Check: journalctl -u x-ui -n 30"
+}
+
+verify_installation() {
+    log "Verifying installation..."
+    
+    # Check binary version
+    info "Binary version:"
+    "${INSTALL_DIR}/x-ui" -v 2>&1 | head -3 || true
+    
+    # Check service status
+    info "Service status:"
+    systemctl status x-ui --no-pager | head -10
+    
+    # Check database
+    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
+        info "SQLite database found"
+        sqlite3 "${DB_DIR}/x-ui.db" "PRAGMA table_info(inbounds);" 2>/dev/null | grep -E "traffic_ratio|tag" || true
+    elif [[ -f /etc/default/x-ui ]]; then
+        info "PostgreSQL config found"
+        grep -E "XUI_DB_" /etc/default/x-ui || true
+    fi
+    
+    # Check if panel responds
+    sleep 2
+    if curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:8181/" | grep -q "200\|302\|404"; then
+        log "Panel is responding on port 8181"
     else
-        err "Failed to start x-ui service. Check: journalctl -u x-ui -n 20"
+        warn "Panel not responding on port 8181 yet (may need more time)"
     fi
 }
 
-setup_nginx() {
-    if command -v nginx &>/dev/null; then
-        log "Nginx detected, you may want to configure reverse proxy manually"
-        warn "Panel runs on port 2053 (or 8181 direct). Configure nginx to proxy to it."
-    fi
+print_summary() {
+    echo ""
+    echo "=========================================="
+    echo "  Installation Complete!"
+    echo "=========================================="
+    echo ""
+    echo "Panel URL: http://YOUR_SERVER_IP:2053/ (via nginx)"
+    echo "         or http://YOUR_SERVER_IP:8181/ (direct)"
+    echo ""
+    echo "Default login (first run only):"
+    echo "  journalctl -u x-ui -n 10"
+    echo ""
+    echo "Useful commands:"
+    echo "  systemctl status x-ui        # Check status"
+    echo "  systemctl restart x-ui       # Restart"
+    echo "  journalctl -u x-ui -f        # Follow logs"
+    echo "  ${INSTALL_DIR}/x-ui -v       # Check version"
+    echo ""
+    echo "New features:"
+    echo "  - Traffic multiplier in Inbound > Basic tab"
+    echo "  - Inbound Groups menu for bulk client assignment"
+    echo ""
+    echo "Backups saved with timestamp: ${TIMESTAMP}"
+    echo "  Binary: ${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
+    echo "  Database: ${DB_DIR}/x-ui.db.bak.${TIMESTAMP} (if existed)"
+    echo "  Config: /etc/default/x-ui.bak.${TIMESTAMP} (if existed)"
+    echo "  Service: /etc/systemd/system/x-ui.service.bak.${TIMESTAMP}"
+    echo ""
 }
 
 main() {
     check_root
-    log "Starting 3x-ui Traffic Multiplier installation..."
+    echo "=========================================="
+    echo "  3x-ui Traffic Multiplier Installer"
+    echo "  Repo: ${REPO}"
+    echo "=========================================="
+    echo ""
+    
+    detect_existing
     install_deps
-    install_go
-    clone_repo
-    build_frontend
-    build_backend
-    install_panel
-    setup_nginx
-    log "Installation complete!"
-    echo ""
-    echo "Panel URL: http://YOUR_SERVER_IP:2053/  (or 8181 direct)"
-    echo "Default login will be shown in: journalctl -u x-ui -n 10"
-    echo ""
-    echo "To use traffic multiplier:"
-    echo "  1. Login to panel"
-    echo "  2. Go to Inbounds → Edit any inbound"
-    echo "  3. Basic tab → 'Traffic multiplier' field"
-    echo "  4. Set 2.0 for 2x, 0.5 for half, etc."
+    
+    # Try download first, fallback to build
+    if ! download_binary; then
+        build_from_source
+    fi
+    
+    backup_existing
+    stop_service
+    install_binary
+    install_assets
+    setup_service
+    start_service
+    verify_installation
+    print_summary
 }
 
 main "$@"
