@@ -227,16 +227,17 @@ install_assets() {
 setup_service() {
     log "Setting up systemd service..."
     
-    # Check if we should preserve existing service file structure
-    if [[ -f /etc/systemd/system/x-ui.service.bak.* ]]; then
-        # Restore and update the ExecStart path
-        LATEST_BAK=$(ls -t /etc/systemd/system/x-ui.service.bak.* | head -1)
-        info "Restoring service file from backup and updating binary path..."
-        cp "${LATEST_BAK}" /etc/systemd/system/x-ui.service
-        sed -i "s|ExecStart=.*|ExecStart=${INSTALL_DIR}/x-ui|" /etc/systemd/system/x-ui.service
+    if [[ -f /etc/systemd/system/x-ui.service ]]; then
+        # EXISTING install: never replace the unit. An older official 3x-ui
+        # unit carries sandbox hardening and drop-ins that this template does
+        # not know about; replacing it loses those. We only make sure ExecStart
+        # still points at the binary we just installed.
+        info "Existing service unit found - preserving it (sandbox drop-ins intact)"
+        sed -i "s|^ExecStart=.*|ExecStart=${INSTALL_DIR}/x-ui|" /etc/systemd/system/x-ui.service
+        grep -q '^EnvironmentFile=' /etc/systemd/system/x-ui.service || \
+            sed -i "/^\[Service\]/a EnvironmentFile=-/etc/default/x-ui" /etc/systemd/system/x-ui.service
     else
-        # Create new service file based on official template
-        cat > /etc/systemd/system/x-ui.service << 'EOF'
+        cat > /etc/systemd/system/x-ui.service << 'UNITEOF'
 [Unit]
 Description=x-ui Service
 After=network.target
@@ -260,7 +261,7 @@ ProtectSystem=full
 # The panel intentionally stays root: it supervises the Xray child processes,
 # edits netfilter state and reads TLS private keys.
 PrivateTmp=yes
-EOF
+UNITEOF
     fi
     
     systemctl daemon-reload
@@ -297,12 +298,13 @@ verify_installation() {
     systemctl status x-ui --no-pager | head -10
     
     # Check database
-    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
+    if [[ -f /etc/default/x-ui ]] && grep -q 'XUI_DB_TYPE=postgres' /etc/default/x-ui 2>/dev/null; then
+        info "PostgreSQL mode detected (existing config preserved)"
+        grep -E 'XUI_DB_(TYPE|DSN)' /etc/default/x-ui | sed 's/PASSWORD=.*/PASSWORD=***hidden***/' || true
+        info "Backup of the old config: /etc/default/x-ui.bak.${TIMESTAMP} (if a config existed)"
+    elif [[ -f "${DB_DIR}/x-ui.db" ]]; then
         info "SQLite database found"
         sqlite3 "${DB_DIR}/x-ui.db" "PRAGMA table_info(inbounds);" 2>/dev/null | grep -E "traffic_ratio|tag" || true
-    elif [[ -f /etc/default/x-ui ]]; then
-        info "PostgreSQL config found"
-        grep -E "XUI_DB_" /etc/default/x-ui || true
     fi
     
     # Check if panel responds
@@ -337,10 +339,21 @@ print_summary() {
     echo "  - Inbound Groups menu for bulk client assignment"
     echo ""
     echo "Backups saved with timestamp: ${TIMESTAMP}"
-    echo "  Binary: ${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
-    echo "  Database: ${DB_DIR}/x-ui.db.bak.${TIMESTAMP} (if existed)"
-    echo "  Config: /etc/default/x-ui.bak.${TIMESTAMP} (if existed)"
-    echo "  Service: /etc/systemd/system/x-ui.service.bak.${TIMESTAMP}"
+    echo "  Binary:   ${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
+    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
+        echo "  Database: ${DB_DIR}/x-ui.db.bak.${TIMESTAMP} (SQLite)"
+    fi
+    if [[ -f /etc/default/x-ui ]]; then
+        echo "  Config:   /etc/default/x-ui.bak.${TIMESTAMP} (PostgreSQL DSN or other env)"
+    fi
+    if [[ -f /etc/systemd/system/x-ui.service.bak.${TIMESTAMP} ]]; then
+        echo "  Service:  /etc/systemd/system/x-ui.service.bak.${TIMESTAMP}"
+    fi
+    echo ""
+    echo "Your clients, inbounds and settings are untouched - only the binary"
+    echo "was replaced. The panel auto-adds the new tables/columns on start."
+    echo ""
+    echo "Rollback: stop x-ui, restore x-ui.bak.${TIMESTAMP}, start x-ui again."
     echo ""
 }
 
