@@ -1198,7 +1198,13 @@
       "fieldLimitHwid": "Лимит HWID",
       "fieldAdTag": "Ад-тег",
       "fieldGroup": "Группа",
-      "changes": "Изменения"
+      "changes": "Изменения",
+      "selectInboundGroup": "Inbound Group (quick add)",
+      "selectInboundGroupPlaceholder": "Select a group to add all its inbounds",
+      "groupInboundsAdded": "Added {{count}} inbound(s) from group",
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully"
     },
     "groups": {
       "name": "Имя",

@@ -277,6 +277,9 @@ export default function ClientFormModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
+  const [inboundGroups, setInboundGroups] = useState<{ id: number; name: string; inbound_count: number }[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
+  const [groupsLoading, setGroupsLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
@@ -614,6 +617,47 @@ export default function ClientFormModal({
       return !removed.has(host.inboundId);
     });
     if (kept.length !== current.length) methods.setValue('clientHostRuleIds', kept);
+  }
+
+  // Fetch inbound groups on mount
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setGroupsLoading(true);
+      try {
+        const msg = await HttpUtil.get<{ id: number; name: string; inbound_count: number }[]>(
+          '/panel/api/inbounds/groups',
+        );
+        if (!cancelled && msg.success && msg.obj) setInboundGroups(msg.obj);
+      } catch {
+        /* silent */
+      } finally {
+        if (!cancelled) setGroupsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // When user picks a group, merge its inbounds into the current selection
+  async function handleGroupSelect(groupId: number | null) {
+    setSelectedGroupId(groupId);
+    if (!groupId) return;
+    try {
+      const msg = await HttpUtil.get<{ id: number }[]>(
+        `/panel/api/inbounds/groups/${groupId}/inbounds`,
+      );
+      if (msg.success && msg.obj) {
+        const groupInboundIds = msg.obj.map((i) => i.id);
+        const current = new Set(methods.getValues('inboundIds') || []);
+        const merged = [...new Set([...current, ...groupInboundIds])];
+        methods.setValue('inboundIds', merged);
+        message.success(t('pages.clients.groupInboundsAdded', { count: groupInboundIds.length }));
+      }
+    } catch {
+      message.error(t('somethingWentWrong'));
+    }
   }
 
   const expiryDayjs = useMemo<Dayjs | null>(
@@ -1227,6 +1271,26 @@ export default function ClientFormModal({
                             </FormField>
                           </Col>
                         </Row>
+                      )}
+
+                      {inboundGroups.length > 0 && (
+                        <Form.Item
+                          label={t('pages.clients.selectInboundGroup')}
+                          htmlFor={`${uid}-group`}
+                        >
+                          <Select
+                            id={`${uid}-group`}
+                            allowClear
+                            loading={groupsLoading}
+                            placeholder={t('pages.clients.selectInboundGroupPlaceholder')}
+                            value={selectedGroupId}
+                            onChange={handleGroupSelect}
+                            options={inboundGroups.map((g) => ({
+                              value: g.id,
+                              label: `${g.name} (${g.inbound_count})`,
+                            }))}
+                          />
+                        </Form.Item>
                       )}
 
                       <Form.Item

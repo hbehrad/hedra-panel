@@ -1198,7 +1198,13 @@
       "fieldLimitHwid": "Limit HWID",
       "fieldAdTag": "Reklamný štítok",
       "fieldGroup": "Skupina",
-      "changes": "Zmeny"
+      "changes": "Zmeny",
+      "selectInboundGroup": "Inbound Group (quick add)",
+      "selectInboundGroupPlaceholder": "Select a group to add all its inbounds",
+      "groupInboundsAdded": "Added {{count}} inbound(s) from group",
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully"
     },
     "groups": {
       "name": "Názov",

@@ -1198,7 +1198,13 @@
       "fieldLimitHwid": "Limite de HWID",
       "fieldAdTag": "Tag de anúncio",
       "fieldGroup": "Grupo",
-      "changes": "Alterações"
+      "changes": "Alterações",
+      "selectInboundGroup": "Inbound Group (quick add)",
+      "selectInboundGroupPlaceholder": "Select a group to add all its inbounds",
+      "groupInboundsAdded": "Added {{count}} inbound(s) from group",
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully"
     },
     "groups": {
       "name": "Nome",

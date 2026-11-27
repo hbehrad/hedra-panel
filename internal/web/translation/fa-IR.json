@@ -1198,7 +1198,13 @@
       "fieldLimitHwid": "سقف HWID",
       "fieldAdTag": "برچسب تبلیغاتی",
       "fieldGroup": "گروه",
-      "changes": "تغییرات"
+      "changes": "تغییرات",
+      "selectInboundGroup": "گروه اینباند (افزودن سریع)",
+      "selectInboundGroupPlaceholder": "یک گروه انتخاب کنید تا همه اینباندهایش اضافه شود",
+      "groupInboundsAdded": "{{count}} اینباند از گروه اضافه شد",
+      "somethingWentWrong": "خطایی رخ داد",
+      "createSuccess": "با موفقیت ایجاد شد",
+      "updateSuccess": "با موفقیت به‌روزرسانی شد"
     },
     "groups": {
       "name": "نام",

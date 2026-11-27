@@ -1198,7 +1198,13 @@
       "fieldLimitHwid": "HWID limiti",
       "fieldAdTag": "Reklam etiketi",
       "fieldGroup": "Grup",
-      "changes": "Değişiklikler"
+      "changes": "Değişiklikler",
+      "selectInboundGroup": "Inbound Group (quick add)",
+      "selectInboundGroupPlaceholder": "Select a group to add all its inbounds",
+      "groupInboundsAdded": "Added {{count}} inbound(s) from group",
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully"
     },
     "groups": {
       "name": "İsim",
