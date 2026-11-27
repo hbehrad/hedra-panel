@@ -133,7 +133,10 @@
     "themeDark": "تیره",
     "themeUltraDark": "تیره فوق‌العاده",
     "themeSystem": "سیستم",
-    "inboundGroups": "گروه‌های اینباند"
+    "inboundGroups": "گروه‌های اینباند",
+    "groupReport": "گزارش مصرف گروه‌ها",
+    "resellers": "ریسلرها",
+    "activity": "لاگ فعالیت"
   },
   "pages": {
     "login": {
@@ -1204,7 +1207,31 @@
       "groupInboundsAdded": "{{count}} اینباند از گروه اضافه شد",
       "somethingWentWrong": "خطایی رخ داد",
       "createSuccess": "با موفقیت ایجاد شد",
-      "updateSuccess": "با موفقیت به‌روزرسانی شد"
+      "updateSuccess": "با موفقیت به‌روزرسانی شد",
+      "deleteSuccess": "با موفقیت حذف شد",
+      "groups": "گروه‌ها",
+      "clients": "کلاینت‌ها",
+      "inbounds": "اینباندها",
+      "depleted": "تمام‌شده",
+      "expired": "منقضی",
+      "details": "جزئیات",
+      "actor": "کاربر",
+      "target": "هدف",
+      "refresh": "بروزرسانی",
+      "total": "مجموع",
+      "status": "وضعیت",
+      "activityLog": "لاگ فعالیت",
+      "groupTrafficReport": "گزارش مصرف گروه‌ها",
+      "clientCreate": "ساخت کلاینت",
+      "clientUpdate": "ویرایش کلاینت",
+      "clientDelete": "حذف کلاینت",
+      "clientAttach": "اتصال کلاینت",
+      "clientDetach": "قطع اتصال کلاینت",
+      "resellers": "ریسلرها",
+      "createReseller": "ایجاد ریسلر",
+      "editReseller": "ویرایش ریسلر",
+      "passwordKeep": "رمز (خالی = بدون تغییر)",
+      "selectGroups": "انتخاب گروه‌ها"
     },
     "groups": {
       "name": "نام",

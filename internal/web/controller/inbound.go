@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -110,6 +111,12 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	grp.GET("/:id/clients", a.getInboundGroupClients)
 	grp.POST("/:id/clients/link", a.linkClientToInboundGroup)
 	grp.POST("/:id/clients/unlink", a.unlinkClientFromInboundGroup)
+
+	// Group traffic report / reseller / activity APIs live outside the
+	// inbounds namespace on purpose: /panel/api/admin/*
+	g.POST("/report/groups", a.getGroupTrafficReport)
+	g.POST("/resellers", a.resellerAction)
+	g.POST("/activity", a.listActivity)
 }
 
 // getInbounds retrieves the list of inbounds for the logged-in user.
@@ -731,4 +738,108 @@ func (a *InboundController) unlinkClientFromInboundGroup(c *gin.Context) {
 		return
 	}
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+}
+
+// ========== Group Traffic Report ==========
+
+func (a *InboundController) getGroupTrafficReport(c *gin.Context) {
+	svc := service.GroupTrafficService{}
+	var groupIds []int
+	if idsStr := c.Query("groupIds"); idsStr != "" {
+		for _, part := range strings.Split(idsStr, ",") {
+			if v, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && v > 0 {
+				groupIds = append(groupIds, v)
+			}
+		}
+	}
+	rows, err := svc.Build(groupIds)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, rows, nil)
+}
+
+// ========== Reseller management ==========
+
+func (a *InboundController) resellerAction(c *gin.Context) {
+	var body struct {
+		Action string `json:"action"`
+		ID     int    `json:"id"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Note     string `json:"note"`
+		Enable   *bool `json:"enable"`
+		GroupIds []int `json:"groupIds"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	svc := service.ResellerService{}
+	switch body.Action {
+	case "list":
+		list, err := svc.GetResellers()
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "get"), err)
+			return
+		}
+		jsonObj(c, list, nil)
+	case "create":
+		rec, err := svc.CreateReseller(body.Username, body.Password, body.Note, body.GroupIds)
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		jsonObj(c, rec, nil)
+	case "update":
+		if body.ID <= 0 {
+			jsonMsg(c, I18nWeb(c, "get"), errors.New("id is required"))
+			return
+		}
+		if err := svc.UpdateReseller(body.ID, body.Username, body.Password, body.Note, body.Enable, body.GroupIds); err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), nil)
+	case "delete":
+		if body.ID <= 0 {
+			jsonMsg(c, I18nWeb(c, "get"), errors.New("id is required"))
+			return
+		}
+		if err := svc.DeleteReseller(body.ID); err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundDeleteSuccess"), nil)
+	default:
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("unknown action"))
+	}
+}
+
+// ========== Activity log ==========
+
+func (a *InboundController) listActivity(c *gin.Context) {
+	svc := service.ActivityService{}
+	f := service.ActivityFilter{Limit: 50}
+	f.ActorType = c.Query("actorType")
+	if v, err := strconv.Atoi(c.Query("actorId")); err == nil {
+		f.ActorId = v
+	}
+	f.Action = c.Query("action")
+	if v, err := strconv.Atoi(c.Query("groupId")); err == nil {
+		f.GroupId = v
+	}
+	if v, err := strconv.ParseInt(c.Query("since"), 10, 64); err == nil {
+		f.Since = v
+	}
+	if v, err := strconv.Atoi(c.Query("limit")); err == nil {
+		f.Limit = v
+	}
+	rows, total, err := svc.List(f)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, gin.H{"items": rows, "total": total}, nil)
 }

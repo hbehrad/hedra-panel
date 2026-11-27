@@ -2,8 +2,10 @@ import { lazy } from 'react';
 import type { ComponentType } from 'react';
 import {
   ApiOutlined,
+  AuditOutlined,
   ClusterOutlined,
   CrownOutlined,
+  PieChartOutlined,
   DashboardOutlined,
   ExportOutlined,
   GlobalOutlined,
@@ -20,6 +22,9 @@ const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
 const InboundGroupsPage = lazy(() => import('@/pages/inbounds/groups/InboundGroupsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
+const ResellersPage = lazy(() => import('@/pages/admin/ResellersPage'));
+const ActivityLogPage = lazy(() => import('@/pages/admin/ActivityLogPage'));
+const GroupReportPage = lazy(() => import('@/pages/admin/GroupReportPage'));
 const NodesPage = lazy(() => import('@/pages/nodes/NodesPage'));
 const HostsPage = lazy(() => import('@/pages/hosts/HostsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
@@ -42,6 +47,9 @@ export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/inbound-groups', titleKey: 'menu.inboundGroups', icon: TagsOutlined, component: InboundGroupsPage },
   { path: '/clients', titleKey: 'menu.clients', icon: TeamOutlined, component: ClientsPage },
   { path: '/groups', titleKey: 'menu.groups', icon: ClusterOutlined, component: GroupsPage },
+  { path: '/report/groups', titleKey: 'menu.groupReport', icon: PieChartOutlined, component: GroupReportPage },
+  { path: '/resellers', titleKey: 'menu.resellers', icon: TeamOutlined, component: ResellersPage },
+  { path: '/activity', titleKey: 'menu.activity', icon: AuditOutlined, component: ActivityLogPage },
   { path: '/nodes', titleKey: 'menu.nodes', icon: ClusterOutlined, component: NodesPage },
   { path: '/hosts', titleKey: 'menu.hosts', icon: GlobalOutlined, component: HostsPage },
   { path: '/outbound', titleKey: 'menu.outbounds', icon: ExportOutlined, component: XrayPage },

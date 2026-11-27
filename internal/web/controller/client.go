@@ -3,6 +3,7 @@ package controller
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 
 	"github.com/gin-gonic/gin"
@@ -266,6 +268,7 @@ func (a *ClientController) create(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	a.logActivity(c, "client.create", "client", payload.Client.Email, 0, fmt.Sprintf("inboundIds=%v", payload.InboundIds))
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientAddSuccess"), pendingNodeObj(a.inboundService.AnyNodePending(payload.InboundIds)), nil)
 }
 
@@ -295,6 +298,7 @@ func (a *ClientController) update(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	a.logActivity(c, "client.update", "client", email, 0, "")
 	jsonMsgObj(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientUpdateSuccess"), pendingNodeObj(a.clientService.HasPendingNode(&a.inboundService, email)), nil)
 }
 
@@ -319,6 +323,7 @@ func (a *ClientController) delete(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	a.logActivity(c, "client.delete", "client", email, 0, fmt.Sprintf("keepTraffic=%v", keepTraffic))
 	jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundClientDeleteSuccess"), nil)
 }
 
@@ -821,4 +826,18 @@ func (a *ClientController) bulkResetTraffic(c *gin.Context) {
 	jsonObj(c, gin.H{"affected": affected}, nil)
 	a.xrayService.SetToNeedRestart()
 	notifyClientsChanged()
+}
+
+// logActivity records an audit row for a client-side mutation. Failures are
+// swallowed: losing an audit line must never fail the operation it describes.
+func (a *ClientController) logActivity(c *gin.Context, action, targetType, targetName string, targetId int, details string) {
+	actorType := "admin"
+	actorId := 0
+	actorName := "admin"
+	if u := session.GetLoginUser(c); u != nil {
+		actorId = u.Id
+		actorName = u.Username
+	}
+	activitySvc := service.ActivityService{}
+	_ = activitySvc.Log(actorType, actorId, actorName, action, targetType, targetId, targetName, nil, details, c.ClientIP())
 }

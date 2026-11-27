@@ -134,6 +134,53 @@ type InboundGroupClient struct {
 
 func (InboundGroupClient) TableName() string { return "inbound_group_clients" }
 
+// Reseller is a restricted administrator ("reseller") that can only manage the
+// clients of the inbound groups the super-admin assigned to it. Reseller
+// sessions are separate from the panel admin session.
+type Reseller struct {
+	Id        int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
+	Username  string `json:"username" form:"username" gorm:"uniqueIndex;not null"`
+	Password  string `json:"-" form:"password"`
+	Note      string `json:"note" form:"note" gorm:"default:''"`
+	Enable    bool   `json:"enable" form:"enable" gorm:"default:true"`
+	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (Reseller) TableName() string { return "resellers" }
+
+// ResellerGroup binds a reseller to an inbound group. A reseller can manage
+// several groups; every group is bounded to one reseller at most by the UI
+// (the DB allows the same group on several resellers — the UI prevents it).
+type ResellerGroup struct {
+	ResellerId     int `json:"resellerId" gorm:"primaryKey;column:reseller_id;index"`
+	InboundGroupId int `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
+	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (ResellerGroup) TableName() string { return "reseller_groups" }
+
+// AdminActivityLog records a panel-side mutation for auditing. actorType is
+// "admin" (the super admin) or "reseller"; action is a short snake_case verb
+// like "client.create"; targetType/targetId/targetName describe the affected
+// row and stay readable even after the row is deleted.
+type AdminActivityLog struct {
+	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	ActorType  string `json:"actorType" gorm:"index"`
+	ActorId    int    `json:"actorId" gorm:"index"`
+	ActorName  string `json:"actorName"`
+	Action     string `json:"action" gorm:"index"`
+	TargetType string `json:"targetType"`
+	TargetId   int    `json:"targetId"`
+	TargetName string `json:"targetName"`
+	GroupId    *int   `json:"groupId" gorm:"index"`
+	Details    string `json:"details"`
+	Ip         string `json:"ip"`
+	CreatedAt  int64  `json:"createdAt" gorm:"index"`
+}
+
+func (AdminActivityLog) TableName() string { return "admin_activity_logs" }
+
 // FallbackParentInfo carries everything the frontend needs to rewrite a
 // child inbound's client link: where to connect (the master's address
 // and port) and which path matched on the master's fallbacks array.
