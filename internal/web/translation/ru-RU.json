@@ -808,7 +808,7 @@
         "selectInboundsToAdd": "Select inbounds to add",
         "selectClientsToLink": "Select clients to link",
         "name": "Name",
-        "description": "Description",
+        "desc": "Description",
         "inbounds": "Inbounds",
         "createdAt": "Created At",
         "operate": "Operate",
@@ -831,7 +831,8 @@
         "port": "Port",
         "protocol": "Protocol",
         "email": "Email",
-        "clients": "Clients"
+        "clients": "Clients",
+        "cancel": "Cancel"
       },
       "info": {
         "mode": "Режим",

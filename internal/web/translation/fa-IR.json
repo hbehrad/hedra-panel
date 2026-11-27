@@ -807,7 +807,7 @@
         "selectInboundsToAdd": "انتخاب اینباندها برای افزودن",
         "selectClientsToLink": "انتخاب کلاینت‌ها برای اتصال",
         "name": "نام",
-        "description": "توضیحات",
+        "desc": "توضیحات",
         "inbounds": "اینباندها",
         "createdAt": "تاریخ ایجاد",
         "operate": "عملیات",
@@ -830,7 +830,8 @@
         "port": "پورت",
         "protocol": "پروتکل",
         "email": "ایمیل",
-        "clients": "کلاینت‌ها"
+        "clients": "کلاینت‌ها",
+        "cancel": "انصراف"
       },
       "info": {
         "mode": "حالت",

@@ -781,6 +781,15 @@ export default function InboundFormModal({
       </FormField>
 
       <FormField
+        name="trafficRatio"
+        label={t('pages.inbounds.form.trafficRatio')}
+        tooltip={t('pages.inbounds.form.trafficRatioHelp')}
+        rules={{ validate: rhfZodValidate(InboundDbFieldsSchema.shape.trafficRatio) }}
+      >
+        <InputNumber min={0.1} step={0.1} precision={2} />
+      </FormField>
+
+      <FormField
         name="excludeFromSub"
         valueProp="checked"
         label={t('pages.inbounds.form.excludeFromSub')}
