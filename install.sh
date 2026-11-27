@@ -102,8 +102,9 @@ download_binary() {
     mv "${EXTRACTED}" /tmp/3x-ui-build/x-ui
     rm -rf /tmp/3x-ui-build/extract
 
-    # A truncated or wrong-arch binary is worse than a failed install.
-    if ! /tmp/3x-ui-build/x-ui -v 2>&1 | grep -qi 'x-ui\|version\|OS release'; then
+    # A truncated or wrong-arch binary is worse than a failed install. Only the
+    # exit status decides: `-v` prints just the version ("3.11.0") on this build.
+    if ! /tmp/3x-ui-build/x-ui -v >/dev/null 2>&1; then
         err "Downloaded binary is not executable on this host"
     fi
 
@@ -203,7 +204,7 @@ install_binary() {
     if [[ ! -f /tmp/3x-ui-build/x-ui ]]; then
         err "New binary is missing - aborting before touching the running service. Rollback not needed."
     fi
-    if ! /tmp/3x-ui-build/x-ui -v 2>&1 | head -2; then
+    if ! /tmp/3x-ui-build/x-ui -v >/dev/null 2>&1; then
         err "New binary failed to run - aborting before touching the running service."
     fi
 
