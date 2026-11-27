@@ -351,6 +351,10 @@ func (a *ClientController) attach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !guardResellerInbounds(c, body.InboundIds) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+		return
+	}
 	needRestart, err := a.clientService.AttachByEmail(&a.inboundService, email, body.InboundIds)
 	if needRestart {
 		a.xrayService.SetToNeedRestart()
@@ -797,6 +801,10 @@ func (a *ClientController) detach(c *gin.Context) {
 	var body attachDetachBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if !guardResellerInbounds(c, body.InboundIds) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
 		return
 	}
 	needRestart, err := a.clientService.DetachByEmailMany(&a.inboundService, email, body.InboundIds)

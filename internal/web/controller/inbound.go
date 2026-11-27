@@ -790,6 +790,16 @@ func (a *InboundController) getGroupTrafficReport(c *gin.Context) {
 			}
 		}
 	}
+	// A reseller only ever sees its own groups, whatever it asked for.
+	if middleware.IsResellerRequest(c) {
+		rsvc := service.ResellerService{}
+		allowed, err := rsvc.AllowedGroupIds(middleware.ResellerID(c))
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "get"), err)
+			return
+		}
+		groupIds = allowed
+	}
 	rows, err := svc.Build(groupIds)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "get"), err)

@@ -212,7 +212,7 @@ export default function AppSidebar() {
     };
   }, []);
 
-  const RESELLER_ALLOWED_PATHS = new Set(['/', '/inbounds', '/inbound-groups', '/clients']);
+  const RESELLER_ALLOWED_PATHS = new Set(['/', '/inbounds', '/inbound-groups', '/clients', '/report/groups']);
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
