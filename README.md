@@ -1,154 +1,126 @@
-# 3x-ui Traffic Multiplier / ۳x-ui ضریب ترافیک
+<div align="center">
 
-[English](#english) | [فارسی](#فارسی)
+<img src="media/hedra-banner.png" alt="HEDRA Panel" width="720" />
+
+### HEDRA Panel
+
+**پنل مدیریت Xray با قابلیت ضریب ترافیک، گروه‌های اینباند، ریسلر و گزارش مصرف**
+
+[English](#-english) | [فارسی](#-فارسی)
+
+</div>
 
 ---
 
-## English
+# 🇬🇧 English
 
 ### Overview
-Fork of [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) with **per-inbound traffic multiplier** support.
 
-This feature allows you to assign a traffic multiplier (coefficient) to each inbound. Traffic passing through that inbound will be multiplied by the coefficient when charging against the client's quota, while raw Xray counters remain unchanged.
+**HEDRA Panel** is a fork of [3x-ui](https://github.com/MHSanaei/3x-ui) built for VPN resellers and panel operators who need traffic accounting control beyond what stock 3x-ui offers. It adds four production-grade features on top of the original panel:
 
-### Use Case
-You give each user multiple inbounds under one shared quota (e.g., 100 GB). One inbound routes through an Iran tunnel server costing 2× bandwidth. Set its multiplier to `2.0` so 1 GB used = 2 GB deducted from quota.
+| Feature | What it does |
+|---|---|
+| **Traffic Multiplier** | Per-inbound coefficient (`trafficRatio`) that scales how much quota a client is charged. `2.0` = 1 GB counts as 2 GB; `0.5` = 1 GB counts as 500 MB. Raw Xray counters stay untouched. |
+| **Inbound Groups** | Group inbounds and assign them to clients as a unit. Adding/removing an inbound from a group propagates to every linked client (strict sync). |
+| **Resellers** | Restricted admin accounts bound to specific inbound groups. A reseller only sees and manages the clients of its own groups. |
+| **Activity Log & Reports** | Audit trail of every client create/update/delete, plus a per-group traffic report (upload / download / quota usage / depleted counts). |
 
-| Inbound | Multiplier | Real Traffic | Quota Charged |
-|---------|------------|--------------|---------------|
-| Normal  | 1.0        | 20 GB        | 20 GB         |
-| Tunnel  | 2.0        | 20 GB        | 40 GB         |
-| **Total** | —        | **40 GB**    | **60 GB**     |
+### Use Case: the Iran Tunnel Problem
 
-When weighted quota reaches the limit (100 GB), the client is disabled across **all** inbounds.
+You give every user 8 inbounds under one shared 100 GB quota. Seven are cheap direct routes; one is an Iran tunnel that costs 2× bandwidth.
 
-### Features
-- **Per-inbound multiplier** (`trafficRatio`) — default `1.0` (no change)
-- Supports decimals: `0.5`, `1.5`, `2.0`, `3.0`, etc.
-- Only affects **quota accounting** — raw Xray `up`/`down` counters unchanged
-- Multi-inbound clients: lowest inbound ID's multiplier wins (deterministic)
-- Works with multi-node (master/sub-node) sync
-- Database migration auto-backfills existing rows to `1.0`
-- UI field in Inbound → Basic tab → "Traffic multiplier"
-- 14 languages including Persian
+- Direct inbounds → multiplier `1.0`
+- Tunnel inbound → multiplier `2.0`
 
-### Quick Install (Auto)
+A client moves 20 GB on direct routes and 20 GB through the tunnel. Total real traffic is 40 GB, but the billed quota is **20 + 40 = 60 GB** — exactly reflecting your real cost. When billed usage reaches 100 GB, the client is disabled across **all** inbounds.
+
+### Install
+
 ```bash
-curl -sL https://raw.githubusercontent.com/hbehrad/3x-ui-trafic-multiplier/main/install.sh | bash
+curl -sL https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh | bash
 ```
 
-### Manual Build
-```bash
-# 1. Clone
-git clone https://github.com/hbehrad/3x-ui-trafic-multiplier.git
-cd 3x-ui-trafic-multiplier
+The installer downloads the pre-built binary, backs up your current binary + database + service file, installs the Xray core and geo files, and starts the service.
 
-# 2. Build frontend
+### Manual Build
+
+```bash
+git clone https://github.com/hbehrad/hedra-panel.git
+cd hedra-panel
+
+# frontend
 cd frontend && npm ci && npm run build
 
-# 3. Build backend
+# backend
 cd .. && CGO_ENABLED=1 go build -ldflags "-w -s" -o x-ui main.go
-
-# 4. Install (backup first!)
-cp x-ui /usr/local/x-ui/x-ui
-systemctl restart x-ui
 ```
 
 ### Usage
-1. Login to panel
-2. **Inbounds** → Edit any inbound
-3. **Basic** tab → **Traffic multiplier** field
-4. Enter value (e.g., `2` for 2×, `0.5` for half)
-5. Save
 
-### Configuration
-- Column: `inbounds.traffic_ratio` (NUMERIC, default `1`)
-- Invalid values (≤0, NaN, Inf) → normalized to `1`
-- Existing rows auto-migrated on panel start
+1. **Traffic multiplier** — Inbounds → Edit any inbound → **Basic** tab → `Traffic multiplier`
+2. **Inbound Groups** — sidebar → `Inbound Groups` → create a group, add inbounds to it
+3. **Client with a group** — Clients → Add Client → **Inbound Group (quick add)** dropdown above the inbound picker → every inbound in the group is added automatically
+4. **Resellers** — sidebar → `Resellers` → create a reseller, assign groups. The reseller logs in from the same page via the **Reseller Login** toggle and sees only its own groups, clients and reports
+5. **Reports** — sidebar → `Group Traffic Report` (per-group usage) and `Activity Log` (who did what, when)
 
-### Backups
-Auto-installer backs up:
-- Binary: `/usr/local/x-ui/x-ui.bak.<timestamp>`
-- Database: `/etc/x-ui/x-ui.db.bak.<timestamp>` (or PostgreSQL dump)
+### Tech Stack
+
+- Backend: Go 1.22+, Gin, GORM (SQLite / PostgreSQL)
+- Frontend: React 18, Vite, Ant Design 6, React Hook Form + Zod
+- Core: Xray-core (fetched automatically)
 
 ### Credits
-Based on [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) v3.11.0  
-Feature implementation per [issue #5791](https://github.com/MHSanaei/3x-ui/issues/5791)
+
+Based on [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) v3.11.0 — the traffic-multiplier feature implements the design from [issue #5791](https://github.com/MHSanaei/3x-ui/issues/5791).
+
+### License
+
+Same as upstream: **MIT**
 
 ---
 
-## فارسی
+# 🇮🇷 فارسی
 
 ### بررسی کلی
-فورك از [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) با پشتیبانی از **ضریب ترافیک برای هر اینباند**.
 
-این قابلیت به شما اجازه می‌دهد برای هر اینباند یک ضریب (مضرب) ترافیک تعریف کنید. ترافیک عبوری از آن اینباند در محاسبه سهمیه (quota) کلاینت در آن ضریب ضرب می‌شود، در حالی که شمارنده‌های خام Xray تغییری نمی‌کنند.
+**پنل HEDRA** یک فورک از [3x-ui](https://github.com/MHSanaei/3x-ui) است که برای ریسلرها و اپراتورهای پنل ساخته شده و چهار قابلیت تولیدی روی پنل اصلی اضافه می‌کند:
 
-### موارد کاربرد
-شما به هر کاربر چند اینباند تحت یک سهمیه مشترک می‌دهید (مثلاً ۱۰۰ گیگابایت). یکی از اینباندها از طریق تونل ایران عبور می‌کند که ۲ برابر پهنای باند مصرف می‌کند. ضریب آن را روی `2.0` بگذارید تا هر ۱ گیگ مصرف = ۲ گیگ از سهمیه کسر شود.
+| قابلیت | کار ما |
+|---|---|
+| **ضریب ترافیک** | ضریب اختصاصی برای هر اینباند (`trafficRatio`) که مقدار کسر شده از سهمیه کلاینت را ضرب می‌کند. `۲` یعنی ۱ گیگ = ۲ گیگ کسر؛ `۰.۵` یعنی ۱ گیگ = ۵۰۰ مگ. شمارنده‌های خام Xray دست‌نخورده می‌مانند. |
+| **گروه‌های اینباند** | اینباندها را گروه‌بندی کن و به‌صورت یکجا به کلاینتها اختصاص بده. افزودن/حذف اینباند از گروه روی همه کلاینتهای متصل اعمال میشود (سینک سختگیرانه). |
+| **ریسلر** | اکانتهای ادمین محدود، متصل به گروههای اینباند مشخص. ریسلر فقط کلاینتهای گروههای خودش را میبیند و مدیریت میشود. |
+| **لاگ فعالیت و گزارش** | ثبت کامل ساخت/ویرایش/حذف کلاینت + گزارش مصرف بهتفکیک گروه (آپلود / دانلود / مصرف سهمیه / تعداد تمامشده). |
 
-| اینباند | ضریب | ترافیک واقعی | سهمیه کسر شده |
-|---------|-------|--------------|----------------|
-| معمولی  | ۱.۰   | ۲۰ گیگ       | ۲۰ گیگ         |
-| تونل    | ۲.۰   | ۲۰ گیگ       | ۴۰ گیگ         |
-| **مجموع** | —    | **۴۰ گیگ**    | **۶۰ گیگ**      |
+### نصب
 
-وقتی سهمیه وزنی به حد (۱۰۰ گیگ) برسد، کلاینت در **تمام** اینباندها غیرفعال می‌شود.
-
-### امکانات
-- **ضریب برای هر اینباند** (`trafficRatio`) — پیش‌فرض `1.0` (بدون تغییر)
-- پشتیبانی از اعشار: `0.5`، `1.5`، `2.0`، `3.0` و...
-- فقط روی **محاسبه سهمیه** اثر می‌گذارد — شمارنده‌های خام Xray (`up`/`down`) تغییر نمی‌کنند
-- کلاینت‌های چند اینباندی: ضریب اینباند با ID کمتر اعمال می‌شود (قطعی)
-- سازگار با سینک چندنودی (مستر/سب-نود)
-- میگریشن خودکار دیتابیس: ردیف‌های موجود به `1.0` تنظیم می‌شوند
-- فیلد در پنل: اینباند → ویرایش → تب Basic → «ضریب ترافیک»
-- ۱۴ زبان شامل فارسی
-
-### نصب خودکار (یک خط)
 ```bash
-curl -sL https://raw.githubusercontent.com/hbehrad/3x-ui-trafic-multiplier/main/install.sh | bash
+curl -sL https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh | bash
 ```
 
-### نصب دستی
+اسکریپت نصب، باینری آماده را دانلود میکند، از باینری و دیتابیس و سرویس فعلی شما بکاپ میگیرد، Xray core و فایلهای geo را نصب و سرویس را استارت میکند.
+
+### بیلد دستی
+
 ```bash
-# ۱. کلون
-git clone https://github.com/hbehrad/3x-ui-trafic-multiplier.git
-cd 3x-ui-trafic-multiplier
-
-# ۲. بیلد فرانت‌اند
+git clone https://github.com/hbehrad/hedra-panel.git
+cd hedra-panel
 cd frontend && npm ci && npm run build
-
-# ۳. بیلد بک‌اند
 cd .. && CGO_ENABLED=1 go build -ldflags "-w -s" -o x-ui main.go
-
-# ۴. نصب (اول بکاپ بگیرید!)
-cp x-ui /usr/local/x-ui/x-ui
-systemctl restart x-ui
 ```
 
 ### نحوه استفاده
-۱. به پنل لاگین کنید  
-۲. **اینباندها** → ویرایش اینباند مورد نظر  
-۳. تب **Basic** → فیلد **ضریب ترافیک**  
-۴. مقدار دلخواه را وارد کنید (مثلا `2` برای دو برابر، `0.5` برای نصف)  
-۵. ذخیره کنید
 
-### تنظیمات فنی
-- ستون: `inbounds.traffic_ratio` (NUMERIC، پیش‌فرض `1`)
-- مقادیر نامعتبر (≤۰، NaN، Inf) → به `1` نرمال می‌شوند
-- ردیف‌های موجود در استارتاپ پنل به `1.0` میگریت می‌شوند
-
-### بکاپ‌ها
-اسکریپت نصب به‌صورت خودکار بکاپ می‌گیرد:
-- باینری: `/usr/local/x-ui/x-ui.bak.<timestamp>`
-- دیتابیس: `/etc/x-ui/x-ui.db.bak.<timestamp>` (یا دیتابیس PostgreSQL)
-
-### اعتبارات
-بر پایه [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) نسخه v3.11.0  
-پیاده‌سازی بر اساس [issue #5791](https://github.com/MHSanaei/3x-ui/issues/5791)
+۱. **ضریب ترافیک** — اینباندها → ویرایش → تب **Basic** → «ضریب ترافیک»
+۲. **گروههای اینباند** — منوی کناری → `Inbound Groups` → ساخت گروه و افزودن اینباند
+۳. **ساخت کلاینت با گروه** — کلاینتها → افزودن کلاینت → دراپداون **«گروه اینباند (افزودن سریع)»** بالای سلکتور اینباند → همه اینباندهای گروه خودکار اضافه میشوند
+۴. **ریسلر** — منوی کناری → `Resellers` → ساخت ریسلر و تخصیص گروه. ریسلر از دکمه **«ورود ریسلر»** در همان صفحه لاگین وارد میشود و فقط گروهها، کلاینتها و گزارشهای خودش را میبیند
+۵. **گزارش** — منوی کناری → `Group Traffic Report` (مصرف هر گروه) و `Activity Log` (چه کاری، چه زمانی)
 
 ---
 
-### License / مجوز
-Same as upstream: MIT / همان مجوز آپ‌استریم: MIT
+<div align="center">
+
+**HEDRA Panel** · Based on [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) · MIT License
+
+</div>

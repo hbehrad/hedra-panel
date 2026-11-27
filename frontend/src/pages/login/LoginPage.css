@@ -415,3 +415,9 @@
 .login-sponsor {
   margin-top: 20px;
 }
+
+.brand-logo {
+  display: block;
+  margin: 0 auto 12px;
+  object-fit: contain;
+}

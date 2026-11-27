@@ -46,6 +46,8 @@ const DONATE_URL = 'https://donate.sanaei.dev/';
 const SHORTCUT_MODIFIER = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
 const DOCS_URL = 'https://docs.sanaei.dev/';
 const REPO_URL = 'https://github.com/hbehrad/3x-ui-trafic-multiplier';
+
+const basePath = window.X_UI_BASE_PATH || '/';
 const LOGOUT_KEY = '__logout__';
 const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 220;
@@ -392,7 +394,8 @@ export default function AppSidebar() {
       >
         <div className="sider-brand">
           <div className="brand-block">
-            <span className="brand-text">{railCollapsed ? 'H' : 'HEDRA'}</span>
+            <img src={basePath + 'assets/hedra-icon.png'} alt="" className="brand-logo" width={22} height={22} />
+            <span className="brand-text">{railCollapsed ? '' : 'HEDRA'}</span>
           </div>
           {!railCollapsed && (
             <div className="brand-actions">
@@ -481,7 +484,8 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <span className="drawer-brand">HEDRA</span>
+            <img src={basePath + 'assets/hedra-icon.png'} alt="" className="brand-logo" width={22} height={22} />
+              <span className="drawer-brand">HEDRA</span>
           </div>
           <div className="drawer-header-actions">
             <DocsButton ariaLabel={t('menu.docs') || 'Documentation'} />
