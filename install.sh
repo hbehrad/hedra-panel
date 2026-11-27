@@ -1,11 +1,11 @@
 #!/bin/bash
 # Auto-installer for 3x-ui with traffic multiplier feature
-# Usage: curl -sL https://raw.githubusercontent.com/hbehrad/3x-ui-trafic-multiplier/main/install.sh | bash
-# Or: wget -qO- https://raw.githubusercontent.com/hbehrad/3x-ui-trafic-multiplier/main/install.sh | bash
+# Usage: curl -sL https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh | bash
+# Or: wget -qO- https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh | bash
 
 set -e
 
-REPO="hbehrad/3x-ui-trafic-multiplier"
+REPO="hbehrad/hedra-panel"
 BRANCH="main"
 INSTALL_DIR="/usr/local/x-ui"
 DB_DIR="/etc/x-ui"
