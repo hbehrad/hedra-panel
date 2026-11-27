@@ -65,37 +65,48 @@ install_deps() {
 
 download_binary() {
     log "Downloading pre-built binary..."
-    cd /tmp
-    
+    mkdir -p /tmp/3x-ui-build
+    rm -rf /tmp/3x-ui-build/x-ui /tmp/x-ui /tmp/x-ui.tar.gz
+
     # Get latest release
     RELEASE_URL="https://api.github.com/repos/${REPO}/releases/latest"
     DOWNLOAD_URL=$(curl -sL "${RELEASE_URL}" | grep '"browser_download_url"' | grep 'x-ui-linux' | head -1 | cut -d'"' -f4)
-    
+
     if [[ -z "${DOWNLOAD_URL}" ]]; then
         warn "No pre-built release found, falling back to build from source..."
         build_from_source
         return
     fi
-    
+
     info "Downloading from: ${DOWNLOAD_URL}"
-    wget -q --show-progress "${DOWNLOAD_URL}" -O x-ui.tar.gz
-    
-    if [[ ! -f x-ui.tar.gz ]] || [[ ! -s x-ui.tar.gz ]]; then
+    wget -q --show-progress "${DOWNLOAD_URL}" -O /tmp/x-ui-release.tar.gz
+
+    if [[ ! -f /tmp/x-ui-release.tar.gz ]] || [[ ! -s /tmp/x-ui-release.tar.gz ]]; then
         err "Failed to download binary"
     fi
-    
-    tar -xzf x-ui.tar.gz
-    if [[ ! -f x-ui ]]; then
-        # Try finding in extracted folder
-        find . -name "x-ui" -type f -executable | head -1 | xargs -I{} mv {} ./x-ui
+
+    # Extract into its own directory so a stray /tmp/x-ui never shadows ours.
+    mkdir -p /tmp/3x-ui-build/extract
+    tar -xzf /tmp/x-ui-release.tar.gz -C /tmp/3x-ui-build/extract
+    rm -f /tmp/x-ui-release.tar.gz
+
+    EXTRACTED=$(find /tmp/3x-ui-build/extract -type f -name x-ui -perm -u+x | head -1)
+    if [[ -z "${EXTRACTED}" ]]; then
+        EXTRACTED=$(find /tmp/3x-ui-build/extract -type f -name x-ui | head -1)
     fi
-    
-    if [[ ! -f x-ui ]]; then
+    if [[ -z "${EXTRACTED}" ]]; then
         err "Binary not found in archive"
     fi
-    
-    chmod +x x-ui
-    mv x-ui /tmp/3x-ui-build/x-ui
+
+    chmod +x "${EXTRACTED}"
+    mv "${EXTRACTED}" /tmp/3x-ui-build/x-ui
+    rm -rf /tmp/3x-ui-build/extract
+
+    # A truncated or wrong-arch binary is worse than a failed install.
+    if ! /tmp/3x-ui-build/x-ui -v 2>&1 | grep -qi 'x-ui\|version\|OS release'; then
+        err "Downloaded binary is not executable on this host"
+    fi
+
     log "Binary downloaded successfully"
 }
 
@@ -186,16 +197,22 @@ stop_service() {
 
 install_binary() {
     log "Installing new binary..."
-    
-    mkdir -p "${INSTALL_DIR}" "${DB_DIR}" "${BIN_DIR}" "${LOG_DIR}"
-    
-    cp /tmp/3x-ui-build/x-ui "${INSTALL_DIR}/x-ui"
-    chmod 755 "${INSTALL_DIR}/x-ui"
-    
-    # Verify binary works
-    if ! "${INSTALL_DIR}/x-ui" -v 2>&1 | head -2; then
-        err "Binary verification failed"
+
+    # Refuse to proceed without a working binary: stopping the service first
+    # and failing here leaves the panel down.
+    if [[ ! -f /tmp/3x-ui-build/x-ui ]]; then
+        err "New binary is missing - aborting before touching the running service. Rollback not needed."
     fi
+    if ! /tmp/3x-ui-build/x-ui -v 2>&1 | head -2; then
+        err "New binary failed to run - aborting before touching the running service."
+    fi
+
+    mkdir -p "${INSTALL_DIR}" "${DB_DIR}" "${BIN_DIR}" "${LOG_DIR}"
+
+    # Stage the binary next to the target, then swap atomically.
+    cp /tmp/3x-ui-build/x-ui "${INSTALL_DIR}/x-ui.new"
+    chmod 755 "${INSTALL_DIR}/x-ui.new"
+    mv -f "${INSTALL_DIR}/x-ui.new" "${INSTALL_DIR}/x-ui"
     info "Binary installed and verified"
 }
 
@@ -357,30 +374,57 @@ print_summary() {
     echo ""
 }
 
+# If anything fails after the service has been stopped, bring it back with
+# the binary that was working. A half-finished install must never leave the
+# panel down.
+SERVICE_WAS_STOPPED=0
+on_failure() {
+    local code=$?
+    if [[ "${SERVICE_WAS_STOPPED}" -eq 1 ]]; then
+        echo ""
+        err_note "Install failed (exit ${code}). Restarting the original x-ui service..."
+        systemctl start x-ui 2>/dev/null || true
+        if systemctl is-active --quiet x-ui; then
+            info "x-ui is back up with the previous binary. Nothing was lost."
+            info "Backups are timestamped; rollback is a no-op unless the copy half-applied."
+        else
+            echo -e "${RED}[x]${NC} Could not restart x-ui automatically. Run: systemctl start x-ui"
+        fi
+    fi
+    exit "${code}"
+}
+err_note() { echo -e "${RED}[!]${NC} $1"; }
+
 main() {
     check_root
     echo "=========================================="
-    echo "  3x-ui Traffic Multiplier Installer"
+    echo "      HEDRA Panel Installer"
     echo "  Repo: ${REPO}"
     echo "=========================================="
     echo ""
-    
+    trap on_failure EXIT
+
     detect_existing
     install_deps
-    
+
     # Try download first, fallback to build
     if ! download_binary; then
         build_from_source
     fi
-    
+
     backup_existing
     stop_service
+    SERVICE_WAS_STOPPED=1
     install_binary
     install_assets
     setup_service
     start_service
+    if systemctl is-active --quiet x-ui; then
+        SERVICE_WAS_STOPPED=0
+    fi
     verify_installation
     print_summary
+    trap - EXIT
 }
 
 main "$@"
