@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 
@@ -26,6 +27,7 @@ func ResellerContext() gin.HandlerFunc {
 			return
 		}
 		id := session.GetResellerUser(c)
+		logger.Infof("ResellerContext: session id=%d path=%s", id, c.Request.URL.Path)
 		svc := service.ResellerService{}
 		r, err := svc.GetReseller(id)
 		if err != nil || r.Reseller == nil || !r.Enable {

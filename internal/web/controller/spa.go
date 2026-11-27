@@ -68,7 +68,7 @@ func (a *XUIController) HandleNoRoutePanelSPA(c *gin.Context) bool {
 		return false
 	}
 
-	if !session.IsLogin(c) {
+	if !session.IsLogin(c) && !session.IsResellerLogin(c) {
 		if isAjax(c) {
 			pureJsonMsg(c, http.StatusUnauthorized, false, I18nWeb(c, "pages.login.loginAgain"))
 		} else {

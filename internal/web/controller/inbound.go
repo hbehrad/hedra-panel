@@ -3,6 +3,7 @@ package controller
 import (
 	"encoding/json"
 	"errors"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"net"
 	"reflect"
 	"strconv"
@@ -792,6 +793,7 @@ func (a *InboundController) getGroupTrafficReport(c *gin.Context) {
 	}
 	// A reseller only ever sees its own groups, whatever it asked for.
 	if middleware.IsResellerRequest(c) {
+		logger.Infof("getGroupTrafficReport: IsResellerRequest=%v, ResellerID=%d", middleware.IsResellerRequest(c), middleware.ResellerID(c))
 		rsvc := service.ResellerService{}
 		allowed, err := rsvc.AllowedGroupIds(middleware.ResellerID(c))
 		if err != nil {
