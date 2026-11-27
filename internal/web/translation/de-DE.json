@@ -149,7 +149,9 @@
         "emptyPassword": "Password is required",
         "wrongUsernameOrPassword": "Invalid username or password or two-factor code.",
         "successLogin": "You have successfully logged into your account."
-      }
+      },
+      "resellerLogin": "Reseller Login",
+      "adminLogin": "Admin Login"
     },
     "index": {
       "cpu": "CPU",

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -122,24 +123,49 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 // getInbounds retrieves the list of inbounds for the logged-in user.
 func (a *InboundController) getInbounds(c *gin.Context) {
 	user := session.GetLoginUser(c)
-	inbounds, err := a.inboundService.GetInbounds(user.Id)
+	userId := 0
+	if user != nil {
+		userId = user.Id
+	} else if middleware.IsResellerRequest(c) {
+		// Resellers are scoped by inbound group, not by panel user ownership.
+		inbounds, err := a.inboundService.GetAllInbounds()
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+			return
+		}
+		jsonObj(c, filterInboundsForRequest(c, inbounds), nil)
+		return
+	}
+	inbounds, err := a.inboundService.GetInbounds(userId)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
-	jsonObj(c, inbounds, nil)
+	jsonObj(c, filterInboundsForRequest(c, inbounds), nil)
 }
 
 // getInboundsSlim is the list-page variant that strips full client
 // payloads from settings.clients[]. Detail-view flows still use /get/:id.
 func (a *InboundController) getInboundsSlim(c *gin.Context) {
 	user := session.GetLoginUser(c)
-	inbounds, err := a.inboundService.GetInboundsSlim(user.Id)
+	userId := 0
+	if user != nil {
+		userId = user.Id
+	} else if middleware.IsResellerRequest(c) {
+		inbounds, err := a.inboundService.GetAllInbounds()
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+			return
+		}
+		jsonObj(c, filterInboundsForRequest(c, inbounds), nil)
+		return
+	}
+	inbounds, err := a.inboundService.GetInboundsSlim(userId)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
-	jsonObj(c, inbounds, nil)
+	jsonObj(c, filterInboundsForRequest(c, inbounds), nil)
 }
 
 // getAllInboundLinks returns every inbound's share links across all clients,
@@ -191,6 +217,10 @@ func (a *InboundController) getInbound(c *gin.Context) {
 
 // addInbound creates a new inbound configuration.
 func (a *InboundController) addInbound(c *gin.Context) {
+	if middleware.IsResellerRequest(c) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("resellers cannot create inbounds"))
+		return
+	}
 	inbound, ok := middleware.BindAndValidate[model.Inbound](c)
 	if !ok {
 		return
@@ -221,6 +251,10 @@ func (a *InboundController) addInbound(c *gin.Context) {
 // delInbound deletes an inbound configuration by its ID.
 func (a *InboundController) delInbound(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
+	if middleware.IsResellerRequest(c) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("resellers cannot delete inbounds"))
+		return
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundDeleteSuccess"), err)
 		return
@@ -268,6 +302,10 @@ func (a *InboundController) bulkDelInbounds(c *gin.Context) {
 // updateInbound updates an existing inbound configuration.
 func (a *InboundController) updateInbound(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
+	if middleware.IsResellerRequest(c) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("resellers cannot edit inbounds"))
+		return
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.inboundUpdateSuccess"), err)
 		return
@@ -843,3 +881,69 @@ func (a *InboundController) listActivity(c *gin.Context) {
 	}
 	jsonObj(c, gin.H{"items": rows, "total": total}, nil)
 }
+
+// ========== Reseller-scoped helpers ==========
+
+// filterInboundsForRequest narrows an inbound list to the ids a reseller may
+// see. Admin requests return the input untouched.
+func filterInboundsForRequest[T any](c *gin.Context, inbounds []T) []T {
+	allowed := middleware.ResellerInboundIDs(c)
+	if allowed == nil {
+		return inbounds
+	}
+	allowedSet := make(map[int]struct{}, len(allowed))
+	for _, id := range allowed {
+		allowedSet[id] = struct{}{}
+	}
+	out := make([]T, 0, len(inbounds))
+	for _, ib := range inbounds {
+		id := 0
+		switch v := any(ib).(type) {
+		case *model.Inbound:
+			id = v.Id
+		case model.Inbound:
+			id = v.Id
+		default:
+			id = int(reflect.ValueOf(ib).FieldByName("Id").Int())
+		}
+		if _, ok := allowedSet[id]; ok {
+			out = append(out, ib)
+		}
+	}
+	return out
+}
+
+// resellerInboundGuard reports whether the reseller may touch this inbound id.
+// Admin requests always pass.
+func resellerInboundGuard(c *gin.Context, id int) bool {
+	allowed := middleware.ResellerInboundIDs(c)
+	if allowed == nil {
+		return true
+	}
+	for _, a := range allowed {
+		if a == id {
+			return true
+		}
+	}
+	return false
+}
+
+// guardAllInbounds checks that every id in the list is allowed.
+func guardAllInbounds(c *gin.Context, ids []int) bool {
+	allowed := middleware.ResellerInboundIDs(c)
+	if allowed == nil {
+		return true
+	}
+	allowedSet := make(map[int]struct{}, len(allowed))
+	for _, id := range allowed {
+		allowedSet[id] = struct{}{}
+	}
+	for _, id := range ids {
+		if _, ok := allowedSet[id]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+var _ = reflect.TypeOf

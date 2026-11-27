@@ -149,7 +149,9 @@
         "emptyPassword": "Потрібен пароль",
         "wrongUsernameOrPassword": "Невірне ім’я користувача, пароль або код двофакторної аутентифікації.",
         "successLogin": "Ви успішно увійшли до свого облікового запису."
-      }
+      },
+      "resellerLogin": "Reseller Login",
+      "adminLogin": "Admin Login"
     },
     "index": {
       "cpu": "ЦП",

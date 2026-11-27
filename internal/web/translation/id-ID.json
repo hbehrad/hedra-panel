@@ -149,7 +149,9 @@
         "emptyPassword": "Kata Sandi diperlukan",
         "wrongUsernameOrPassword": "Username, kata sandi, atau kode dua faktor tidak valid.",
         "successLogin": "Anda telah berhasil masuk ke akun Anda."
-      }
+      },
+      "resellerLogin": "Reseller Login",
+      "adminLogin": "Admin Login"
     },
     "index": {
       "cpu": "CPU",

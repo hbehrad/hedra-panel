@@ -149,7 +149,9 @@
         "emptyPassword": "Por favor ingresa la contraseña.",
         "wrongUsernameOrPassword": "Nombre de usuario, contraseña o código de dos factores incorrecto.",
         "successLogin": "Has iniciado sesión en tu cuenta correctamente."
-      }
+      },
+      "resellerLogin": "Reseller Login",
+      "adminLogin": "Admin Login"
     },
     "index": {
       "cpu": "CPU",

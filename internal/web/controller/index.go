@@ -49,6 +49,9 @@ func (a *IndexController) initRouter(g *gin.RouterGroup) {
 
 	// The route carries three short fields; anything longer is refused unread.
 	g.POST("/login", middleware.MaxBodyBytes(16<<10), middleware.CSRFMiddleware(getRemoteIp), a.login)
+	g.POST("/reseller/login", middleware.MaxBodyBytes(16<<10), middleware.CSRFMiddleware(getRemoteIp), a.resellerLogin)
+	g.POST("/reseller/logout", middleware.CSRFMiddleware(getRemoteIp), a.resellerLogout)
+	g.GET("/reseller/me", a.resellerMe)
 	g.POST("/logout", middleware.CSRFMiddleware(getRemoteIp), a.logout)
 	g.POST("/getTwoFactorEnable", middleware.CSRFMiddleware(getRemoteIp), a.getTwoFactorEnable)
 }
@@ -196,4 +199,68 @@ func (a *IndexController) csrfToken(c *gin.Context) {
 func (a *IndexController) getTwoFactorEnable(c *gin.Context) {
 	status, err := a.settingService.GetTwoFactorEnable()
 	jsonObj(c, status, err)
+}
+
+// ========== Reseller login ==========
+//
+// Reseller login lives here so it can reuse the CSRF middleware the admin
+// login uses, and so the reseller session is written by the same cookie store.
+
+var resellerServiceInst service.ResellerService
+
+func (a *IndexController) resellerLogin(c *gin.Context) {
+	var form struct {
+		Username string `json:"username" form:"username"`
+		Password string `json:"password" form:"password"`
+	}
+	if err := c.ShouldBind(&form); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.invalidFormData"))
+		return
+	}
+	if form.Username == "" || form.Password == "" {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.wrongUsernameOrPassword"))
+		return
+	}
+	r, err := resellerServiceInst.FindResellerByUsername(form.Username)
+	if err != nil || !r.Enable || !resellerServiceInst.CheckPassword(r, form.Password) {
+		logger.Warningf("failed reseller login: username=%q IP=%q", form.Username, getRemoteIp(c))
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.wrongUsernameOrPassword"))
+		return
+	}
+	if err := session.SetResellerUser(c, r.Id); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "somethingWentWrong"))
+		return
+	}
+	logger.Infof("reseller logged in: id=%d username=%q", r.Id, r.Username)
+	jsonObj(c, gin.H{"reseller": true}, nil)
+}
+
+func (a *IndexController) resellerLogout(c *gin.Context) {
+	if err := session.LogoutReseller(c); err != nil {
+		pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "somethingWentWrong"))
+		return
+	}
+	pureJsonMsg(c, http.StatusOK, true, I18nWeb(c, "you have successfully logged out"))
+}
+
+// resellerMe reports the caller's reseller identity, or null for the admin.
+// The frontend uses it to hide admin-only menu items from a reseller session.
+func (a *IndexController) resellerMe(c *gin.Context) {
+	id := session.GetResellerUser(c)
+	if id == 0 {
+		jsonObj(c, gin.H{"reseller": false}, nil)
+		return
+	}
+	r, err := resellerServiceInst.GetReseller(id)
+	if err != nil {
+		jsonObj(c, gin.H{"reseller": false}, nil)
+		return
+	}
+	jsonObj(c, gin.H{
+		"reseller": true,
+		"id":       r.Id,
+		"username": r.Username,
+		"note":     r.Note,
+		"groupIds": r.GroupIds,
+	}, nil)
 }

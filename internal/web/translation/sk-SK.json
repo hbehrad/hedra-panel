@@ -149,7 +149,9 @@
         "emptyPassword": "Zadajte heslo",
         "wrongUsernameOrPassword": "Nesprávne používateľské meno, heslo alebo kód dvojfaktorového overenia.",
         "successLogin": "Úspešne ste sa prihlásili."
-      }
+      },
+      "resellerLogin": "Reseller Login",
+      "adminLogin": "Admin Login"
     },
     "index": {
       "cpu": "CPU",

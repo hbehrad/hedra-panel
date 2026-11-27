@@ -78,15 +78,16 @@ export default function LoginPage() {
     };
   }, []);
 
+  const [resellerMode, setResellerMode] = useState(false);
   const onSubmit = useCallback(async (values: LoginForm) => {
     setSubmitting(true);
     try {
-      const msg = await HttpUtil.post('/login', values);
+      const msg = await HttpUtil.post(resellerMode ? '/reseller/login' : '/login', values);
       if (msg.success) window.location.href = basePath + 'panel/';
     } finally {
       setSubmitting(false);
     }
-  }, []);
+  }, [resellerMode, basePath]);
 
   const onLangChange = useCallback((next: string) => {
     setLang(next);
@@ -246,9 +247,14 @@ export default function LoginPage() {
                         size="large"
                         block
                       >
-                        {t('login')}
+                        {resellerMode ? t('resellerLogin') : t('login')}
                       </Button>
                     </Form.Item>
+                    <div style={{ textAlign: 'center', marginTop: 8 }}>
+                      <Button type="link" size="small" onClick={() => setResellerMode((v) => !v)}>
+                        {resellerMode ? t('adminLogin') : t('resellerLogin')}
+                      </Button>
+                    </div>
                   </Form>
                 </FormProvider>
                 <SponsorSlot slot="login" variant="compact" className="login-sponsor" />

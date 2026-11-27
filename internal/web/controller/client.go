@@ -10,6 +10,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
@@ -113,7 +114,7 @@ func (a *ClientController) list(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
-	jsonObj(c, rows, nil)
+	jsonObj(c, filterClientsForReseller(c, rows), nil)
 }
 
 func (a *ClientController) renewalPreview(c *gin.Context) {
@@ -253,6 +254,10 @@ func (a *ClientController) create(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !guardResellerInbounds(c, payload.InboundIds) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+		return
+	}
 	needRestart, err := a.clientService.Create(&a.inboundService, &payload)
 	// Flagged before the error check: a partly-applied create leaves clients
 	// committed on the inbounds that succeeded, and those still need the restart.
@@ -283,6 +288,10 @@ func (a *ClientController) update(c *gin.Context) {
 		return
 	}
 	inboundFilter := parseInboundIdsQuery(c.Query("inboundIds"))
+	if !guardResellerInbounds(c, inboundFilter) {
+		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+		return
+	}
 	needRestart, err := a.clientService.UpdateByEmailJSON(&a.inboundService, email, body, inboundFilter...)
 	// Flagged before the error check: a partly-applied edit leaves the change
 	// committed on the inbounds that succeeded, and those still need the restart.
@@ -840,4 +849,54 @@ func (a *ClientController) logActivity(c *gin.Context, action, targetType, targe
 	}
 	activitySvc := service.ActivityService{}
 	_ = activitySvc.Log(actorType, actorId, actorName, action, targetType, targetId, targetName, nil, details, c.ClientIP())
+}
+
+// ========== Reseller scoping helpers ==========
+
+// filterClientsForReseller keeps only the clients attached to at least one
+// inbound the reseller may see. Admin requests return the list untouched.
+func filterClientsForReseller(c *gin.Context, rows []service.ClientWithAttachments) []service.ClientWithAttachments {
+	allowed := middleware.ResellerInboundIDs(c)
+	if allowed == nil {
+		return rows
+	}
+	allowedSet := make(map[int]struct{}, len(allowed))
+	for _, id := range allowed {
+		allowedSet[id] = struct{}{}
+	}
+	out := make([]service.ClientWithAttachments, 0, len(rows))
+	for _, row := range rows {
+		for _, id := range row.InboundIds {
+			if _, ok := allowedSet[id]; ok {
+				out = append(out, row)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// guardResellerInbounds reports whether the reseller may touch all the ids.
+func guardResellerInbounds(c *gin.Context, ids []int) bool {
+	if len(ids) == 0 {
+		return true
+	}
+	return middleware.IsAdmin(c) || allInboundsAllowed(c, ids)
+}
+
+func allInboundsAllowed(c *gin.Context, ids []int) bool {
+	allowed := middleware.ResellerInboundIDs(c)
+	if allowed == nil {
+		return true
+	}
+	allowedSet := make(map[int]struct{}, len(allowed))
+	for _, id := range allowed {
+		allowedSet[id] = struct{}{}
+	}
+	for _, id := range ids {
+		if _, ok := allowedSet[id]; !ok {
+			return false
+		}
+	}
+	return true
 }

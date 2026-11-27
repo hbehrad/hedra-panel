@@ -149,8 +149,10 @@ func (s *ResellerService) DeleteReseller(id int) error {
 // AllowedGroupIds returns the inbound-group ids a reseller may manage.
 func (s *ResellerService) AllowedGroupIds(resellerId int) ([]int, error) {
 	var ids []int
-	if err := s.db().Model(&model.ResellerGroup{}).
-		Where("reseller_id = ?", resellerId).Pluck("inbound_group_id", &ids).Error; err != nil {
+	if err := s.db().Raw(
+		`SELECT inbound_group_id FROM reseller_groups WHERE reseller_id = ? ORDER BY inbound_group_id`,
+		resellerId,
+	).Pluck("inbound_group_id", &ids).Error; err != nil {
 		return nil, err
 	}
 	if ids == nil {
@@ -160,14 +162,17 @@ func (s *ResellerService) AllowedGroupIds(resellerId int) ([]int, error) {
 }
 
 // AllowedInboundIds returns the inbound ids reachable through a reseller's
-// groups, computed with a single JOIN.
+// groups, computed with a single JOIN. A nil slice (never an error) is
+// returned when the reseller has no groups.
 func (s *ResellerService) AllowedInboundIds(resellerId int) ([]int, error) {
 	var ids []int
-	err := s.db().
-		Table("inbound_group_inbounds AS igi").
-		Joins("JOIN reseller_groups AS rg ON rg.inbound_group_id = igi.inbound_group_id").
-		Where("rg.reseller_id = ?", resellerId).
-		Distinct().Pluck("igi.inbound_id", &ids).Error
+	err := s.db().Raw(
+		`SELECT DISTINCT igi.inbound_id
+		   FROM inbound_group_inbounds igi
+		   JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
+		  WHERE rg.reseller_id = ?`,
+		resellerId,
+	).Pluck("inbound_id", &ids).Error
 	if err != nil {
 		return nil, err
 	}

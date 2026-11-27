@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/gob"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -193,4 +194,55 @@ func ClearSession(c *gin.Context) error {
 		})
 	}
 	return nil
+}
+
+// ========== Reseller session ==========
+//
+// Resellers authenticate with a username/password and get their own session
+// key, independent from the panel admin's LOGIN_USER. SetResellerUser /
+// GetResellerUser / IsResellerLogin / LogoutReseller mirror the admin
+// equivalents so middleware can treat them the same way.
+
+const resellerKey = "LOGIN_RESELLER"
+
+// SetResellerUser stores the reseller id in the current session.
+func SetResellerUser(c *gin.Context, id int) error {
+	s := sessions.Default(c)
+	s.Set(resellerKey, id)
+	return s.Save()
+}
+
+// GetResellerUser returns the logged-in reseller id, or 0 when no reseller
+// session is active.
+func GetResellerUser(c *gin.Context) int {
+	s := sessions.Default(c)
+	obj := s.Get(resellerKey)
+	if obj == nil {
+		return 0
+	}
+	switch v := obj.(type) {
+	case int:
+		return v
+	case float64:
+		return int(v)
+	case string:
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return 0
+		}
+		return n
+	}
+	return 0
+}
+
+// IsResellerLogin reports whether the request carries a reseller session.
+func IsResellerLogin(c *gin.Context) bool {
+	return GetResellerUser(c) > 0
+}
+
+// LogoutReseller clears the reseller session but keeps the admin one.
+func LogoutReseller(c *gin.Context) error {
+	s := sessions.Default(c)
+	s.Delete(resellerKey)
+	return s.Save()
 }

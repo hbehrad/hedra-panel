@@ -78,6 +78,10 @@ func (a *APIController) checkAPIAuth(c *gin.Context) {
 		c.Next()
 		return
 	}
+	if session.IsResellerLogin(c) {
+		c.Next()
+		return
+	}
 	if !session.IsLogin(c) {
 		// A presented Bearer token is not an anonymous scan: return 401 so
 		// callers can distinguish a bad/disabled token from a wrong base path
