@@ -54,9 +54,9 @@ export default function GroupReportPage() {
       render: (v: number) => <Tag color="blue">{v}</Tag> },
     { title: t('clients'), dataIndex: 'clientCount', key: 'clientCount', width: 100,
       render: (v: number) => <Tag color="green">{v}</Tag> },
-    { title: t('upload'), key: 'up', width: 110, render: (_: unknown, r: GroupReport) => SizeFormatter.formatSize(r.up) },
-    { title: t('download'), key: 'down', width: 110, render: (_: unknown, r: GroupReport) => SizeFormatter.formatSize(r.down) },
-    { title: t('total'), key: 'total', width: 110, render: (_: unknown, r: GroupReport) => <b>{SizeFormatter.formatSize(r.total)}</b> },
+    { title: t('upload'), key: 'up', width: 110, render: (_: unknown, r: GroupReport) => SizeFormatter.sizeFormat(r.up) },
+    { title: t('download'), key: 'down', width: 110, render: (_: unknown, r: GroupReport) => SizeFormatter.sizeFormat(r.down) },
+    { title: t('total'), key: 'total', width: 110, render: (_: unknown, r: GroupReport) => <b>{SizeFormatter.sizeFormat(r.total)}</b> },
     {
       title: t('status'),
       key: 'status',
@@ -88,8 +88,8 @@ export default function GroupReportPage() {
               <Button icon={<ReloadOutlined />} onClick={fetchReports} loading={loading}>{t('refresh')}</Button>
             </div>
             <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
-              <Descriptions.Item label={t('upload')}>{SizeFormatter.formatSize(totalUp)}</Descriptions.Item>
-              <Descriptions.Item label={t('download')}>{SizeFormatter.formatSize(totalDown)}</Descriptions.Item>
+              <Descriptions.Item label={t('upload')}>{SizeFormatter.sizeFormat(totalUp)}</Descriptions.Item>
+              <Descriptions.Item label={t('download')}>{SizeFormatter.sizeFormat(totalDown)}</Descriptions.Item>
               <Descriptions.Item label={t('clients')}>{totalClients}</Descriptions.Item>
             </Descriptions>
             <Table columns={columns} dataSource={rows} rowKey="groupId" loading={loading} pagination={{ pageSize: 25 }} size="small" />
@@ -108,9 +108,9 @@ export default function GroupReportPage() {
             <Descriptions.Item label={t('desc')}>{detail.description || '-'}</Descriptions.Item>
             <Descriptions.Item label={t('inbounds')}>{detail.inboundCount}</Descriptions.Item>
             <Descriptions.Item label={t('clients')}>{detail.clientCount}</Descriptions.Item>
-            <Descriptions.Item label={t('upload')}>{SizeFormatter.formatSize(detail.up)}</Descriptions.Item>
-            <Descriptions.Item label={t('download')}>{SizeFormatter.formatSize(detail.down)}</Descriptions.Item>
-            <Descriptions.Item label={t('total')}>{SizeFormatter.formatSize(detail.total)}</Descriptions.Item>
+            <Descriptions.Item label={t('upload')}>{SizeFormatter.sizeFormat(detail.up)}</Descriptions.Item>
+            <Descriptions.Item label={t('download')}>{SizeFormatter.sizeFormat(detail.down)}</Descriptions.Item>
+            <Descriptions.Item label={t('total')}>{SizeFormatter.sizeFormat(detail.total)}</Descriptions.Item>
             <Descriptions.Item label={t('depleted')}>{detail.depletedCount}</Descriptions.Item>
             <Descriptions.Item label={t('expired')}>{detail.expiredCount}</Descriptions.Item>
             <Descriptions.Item label={t('disable')}>{detail.disabledCount}</Descriptions.Item>
