@@ -48,6 +48,7 @@ const DOCS_URL = 'https://docs.sanaei.dev/';
 const REPO_URL = 'https://github.com/hbehrad/3x-ui-trafic-multiplier';
 
 const basePath = window.X_UI_BASE_PATH || '/';
+import hedraLogo from '@/assets/hedra-icon.png';
 const LOGOUT_KEY = '__logout__';
 const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 220;
@@ -394,7 +395,7 @@ export default function AppSidebar() {
       >
         <div className="sider-brand">
           <div className="brand-block">
-            <img src={basePath + 'assets/hedra-icon.png'} alt="" className="brand-logo" width={22} height={22} />
+            <img src={hedraLogo} alt="" className="brand-logo" width={22} height={22} />
             <span className="brand-text">{railCollapsed ? '' : 'HEDRA'}</span>
           </div>
           {!railCollapsed && (
@@ -484,7 +485,7 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <img src={basePath + 'assets/hedra-icon.png'} alt="" className="brand-logo" width={22} height={22} />
+            <img src={hedraLogo} alt="" className="brand-logo" width={22} height={22} />
               <span className="drawer-brand">HEDRA</span>
           </div>
           <div className="drawer-header-actions">

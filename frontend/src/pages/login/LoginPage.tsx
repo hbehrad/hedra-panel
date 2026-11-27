@@ -36,6 +36,7 @@ const HEADLINE_INTERVAL_MS = 2000;
 type LoginForm = LoginFormValues;
 
 const basePath = window.X_UI_BASE_PATH || '';
+import hedraLogo from '@/assets/hedra-icon.png';
 
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -183,7 +184,7 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  <img src={basePath + 'assets/hedra-icon.png'} alt="" className="brand-logo" width={40} height={40} />
+                  <img src={hedraLogo} alt="" className="brand-logo" width={40} height={40} />
               <span className="brand-name">HEDRA</span>
                   <span className="brand-accent" aria-hidden="true" />
                 </div>
