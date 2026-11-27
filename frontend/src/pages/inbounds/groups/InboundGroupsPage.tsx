@@ -40,6 +40,8 @@ interface Client {
   enable: boolean;
 }
 
+const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } } as const;
+
 type DrawerMode = 'closed' | 'create' | 'edit' | 'inbounds' | 'clients';
 
 export default function InboundGroupsPage() {
@@ -167,8 +169,8 @@ export default function InboundGroupsPage() {
     try {
       const msg =
         mode === 'create'
-          ? await HttpUtil.post<InboundGroup>('/panel/api/inbounds/groups', payload)
-          : await HttpUtil.post<InboundGroup>(`/panel/api/inbounds/groups/${editing!.id}`, payload);
+          ? await HttpUtil.post<InboundGroup>('/panel/api/inbounds/groups', payload, JSON_HEADERS)
+          : await HttpUtil.post<InboundGroup>(`/panel/api/inbounds/groups/${editing!.id}`, payload, JSON_HEADERS);
       if (msg.success) {
         message.success(t(mode === 'create' ? 'createSuccess' : 'updateSuccess'));
         closeModal();
@@ -184,7 +186,7 @@ export default function InboundGroupsPage() {
 
   const handleDelete = async (id: number) => {
     try {
-      const msg = await HttpUtil.post(`/panel/api/inbounds/groups/${id}/delete`);
+      const msg = await HttpUtil.post(`/panel/api/inbounds/groups/${id}/delete`, undefined, JSON_HEADERS);
       if (msg.success) {
         message.success(t('deleteSuccess'));
         fetchGroups();
@@ -200,7 +202,7 @@ export default function InboundGroupsPage() {
     if (!editing || selInbounds.length === 0) return;
     try {
       for (const inboundId of selInbounds) {
-        await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/inbounds/add`, { inboundId });
+        await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/inbounds/add`, { inboundId }, JSON_HEADERS);
       }
       message.success(t('updateSuccess'));
       setSelInbounds([]);
@@ -213,7 +215,7 @@ export default function InboundGroupsPage() {
   const handleRemoveInbound = async (inboundId: number) => {
     if (!editing) return;
     try {
-      await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/inbounds/remove`, { inboundId });
+      await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/inbounds/remove`, { inboundId }, JSON_HEADERS);
       message.success(t('updateSuccess'));
       openInbounds(editing);
     } catch {
@@ -225,7 +227,7 @@ export default function InboundGroupsPage() {
     if (!editing || selClients.length === 0) return;
     try {
       for (const clientId of selClients) {
-        await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/clients/link`, { clientId });
+        await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/clients/link`, { clientId }, JSON_HEADERS);
       }
       message.success(t('updateSuccess'));
       setSelClients([]);
@@ -238,7 +240,7 @@ export default function InboundGroupsPage() {
   const handleUnlinkClient = async (clientId: number) => {
     if (!editing) return;
     try {
-      await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/clients/unlink`, { clientId });
+      await HttpUtil.post(`/panel/api/inbounds/groups/${editing.id}/clients/unlink`, { clientId }, JSON_HEADERS);
       message.success(t('updateSuccess'));
       openClients(editing);
     } catch {
