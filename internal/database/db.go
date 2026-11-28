@@ -191,9 +191,9 @@ func initModels() error {
 		return err
 	}
 	if err := normalizeInboundSubSortIndex(); err != nil {
-	if err := normalizeInboundTrafficRatio(); err != nil {
-		return err
-	}
+		if err := normalizeInboundTrafficRatio(); err != nil {
+			return err
+		}
 		return err
 	}
 	if err := normalizeClientExternalLinkEnable(); err != nil {

@@ -100,25 +100,33 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	g.POST("/:id/fallbacks", a.setFallbacks)
 	g.POST("/pushClientTraffics", a.pushClientTraffics)
 
-	// Inbound Group routes
+	// Inbound Group routes.
+	//
+	// The inbound group is the unit of permission: a reseller owns the groups
+	// the super-admin assigned to it and may only read them. Creating a group,
+	// changing its inbound membership or managing resellers is panel-admin
+	// work — a reseller that could rename or empty a group it shares with
+	// another reseller would be able to hijack that reseller's traffic.
 	grp := g.Group("/groups")
 	grp.GET("", a.getInboundGroups)
 	grp.GET("/:id", a.getInboundGroup)
-	grp.POST("", a.createInboundGroup)
-	grp.POST("/:id", a.updateInboundGroup)
-	grp.POST("/:id/delete", a.deleteInboundGroup)
+	grp.POST("", middleware.RequireAdmin(), a.createInboundGroup)
+	grp.POST("/:id", middleware.RequireAdmin(), a.updateInboundGroup)
+	grp.POST("/:id/delete", middleware.RequireAdmin(), a.deleteInboundGroup)
 	grp.GET("/:id/inbounds", a.getGroupInbounds)
-	grp.POST("/:id/inbounds/add", a.addInboundToGroup)
-	grp.POST("/:id/inbounds/remove", a.removeInboundFromGroup)
+	grp.POST("/:id/inbounds/add", middleware.RequireAdmin(), a.addInboundToGroup)
+	grp.POST("/:id/inbounds/remove", middleware.RequireAdmin(), a.removeInboundFromGroup)
 	grp.GET("/:id/clients", a.getInboundGroupClients)
-	grp.POST("/:id/clients/link", a.linkClientToInboundGroup)
-	grp.POST("/:id/clients/unlink", a.unlinkClientFromInboundGroup)
+	grp.POST("/:id/clients/link", middleware.RequireAdmin(), a.linkClientToInboundGroup)
+	grp.POST("/:id/clients/unlink", middleware.RequireAdmin(), a.unlinkClientFromInboundGroup)
 
 	// Group traffic report / reseller / activity APIs live outside the
 	// inbounds namespace on purpose: /panel/api/admin/*
 	g.POST("/report/groups", a.getGroupTrafficReport)
-	g.POST("/resellers", a.resellerAction)
-	g.POST("/activity", a.listActivity)
+	// Reseller management and the audit log are admin-only: a reseller that
+	// could rewrite the reseller table would grant itself any group.
+	g.POST("/resellers", middleware.RequireAdmin(), a.resellerAction)
+	g.POST("/activity", middleware.RequireAdmin(), a.listActivity)
 }
 
 // getInbounds retrieves the list of inbounds for the logged-in user.
@@ -174,6 +182,24 @@ func (a *InboundController) getInboundsSlim(c *gin.Context) {
 // remark template (name-only display part) is applied consistently.
 func (a *InboundController) getAllInboundLinks(c *gin.Context) {
 	user := session.GetLoginUser(c)
+	if user == nil {
+		// A reseller session carries no panel user. The links are built from
+		// the inbounds of its own groups, so it never sees another reseller's
+		// share links.
+		inbounds, err := a.inboundService.GetAllInbounds()
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+			return
+		}
+		scoped := filterInboundsForRequest(c, inbounds)
+		links, err := a.inboundService.GetAllInboundLinksForInbounds(resolveHost(c), scoped)
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+			return
+		}
+		jsonObj(c, links, nil)
+		return
+	}
 	links, err := a.inboundService.GetAllInboundLinks(resolveHost(c), user.Id)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -187,6 +213,17 @@ func (a *InboundController) getAllInboundLinks(c *gin.Context) {
 // Avoids shipping per-client settings and traffic stats just to fill a dropdown.
 func (a *InboundController) getInboundOptions(c *gin.Context) {
 	user := session.GetLoginUser(c)
+	if user == nil {
+		// A reseller session carries no panel user: fall back to the scoped
+		// inbound list so the picker only offers reachable inbounds.
+		options, err := a.inboundService.GetAllInboundOptions()
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+			return
+		}
+		jsonObj(c, filterInboundsForRequest(c, options), nil)
+		return
+	}
 	options, err := a.inboundService.GetInboundOptions(user.Id)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -586,14 +623,18 @@ func (a *InboundController) setFallbacks(c *gin.Context) {
 
 // ========== Inbound Group Controllers ==========
 
-// getInboundGroups returns all inbound groups.
+// getInboundGroups returns the inbound groups the caller may see.
+//
+// A reseller only ever sees the groups the super-admin assigned to it; the
+// admin sees every group. The list is the entry point of the group-first
+// reseller model, so the filter has to happen here and not in the frontend.
 func (a *InboundController) getInboundGroups(c *gin.Context) {
 	groups, err := a.inboundService.GetInboundGroups()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "get"), err)
 		return
 	}
-	jsonObj(c, groups, nil)
+	jsonObj(c, filterGroupsForRequest(c, groups), nil)
 }
 
 // getInboundGroup returns a single inbound group.
@@ -601,6 +642,9 @@ func (a *InboundController) getInboundGroup(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	if !requireGroupScope(c, id) {
 		return
 	}
 	group, err := a.inboundService.GetInboundGroup(id)
@@ -668,6 +712,9 @@ func (a *InboundController) getGroupInbounds(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "get"), err)
 		return
 	}
+	if !requireGroupScope(c, id) {
+		return
+	}
 	inbounds, err := a.inboundService.GetGroupInbounds(id)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "get"), err)
@@ -727,12 +774,15 @@ func (a *InboundController) getInboundGroupClients(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "get"), err)
 		return
 	}
+	if !requireGroupScope(c, id) {
+		return
+	}
 	clients, err := a.inboundService.GetInboundGroupClients(id)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "get"), err)
 		return
 	}
-	jsonObj(c, clients, nil)
+	jsonObj(c, filterGroupClientsForRequest(c, clients), nil)
 }
 
 // linkClientToInboundGroup links a client to an inbound group (strict sync).
@@ -814,13 +864,13 @@ func (a *InboundController) getGroupTrafficReport(c *gin.Context) {
 
 func (a *InboundController) resellerAction(c *gin.Context) {
 	var body struct {
-		Action string `json:"action"`
-		ID     int    `json:"id"`
+		Action   string `json:"action"`
+		ID       int    `json:"id"`
 		Username string `json:"username"`
 		Password string `json:"password"`
 		Note     string `json:"note"`
-		Enable   *bool `json:"enable"`
-		GroupIds []int `json:"groupIds"`
+		Enable   *bool  `json:"enable"`
+		GroupIds []int  `json:"groupIds"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)

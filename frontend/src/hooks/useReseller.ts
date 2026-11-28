@@ -1,0 +1,78 @@
+import { useCallback, useEffect, useState } from 'react';
+import { HttpUtil } from '@/utils';
+
+export interface ResellerIdentity {
+  id: number;
+  username: string;
+  note?: string;
+  groupIds?: number[];
+}
+
+interface ResellerMeResponse {
+  reseller: boolean;
+  id?: number;
+  username?: string;
+  note?: string;
+  groupIds?: number[];
+}
+
+export interface ResellerContextValue {
+  /** True when the session belongs to a reseller (not the panel admin). */
+  isReseller: boolean;
+  /** The logged-in reseller's identity, or null for the admin. */
+  reseller: ResellerIdentity | null;
+  /** The inbound-group ids the reseller owns. */
+  groupIds: number[];
+  /** Re-reads the identity from the server. */
+  refresh: () => Promise<void>;
+}
+
+/**
+ * Resolves the current session's identity once and shares it across the panel.
+ *
+ * The backend is the only authority on what a reseller may see: every scoped
+ * endpoint filters by the reseller's own groups. This hook only tells the
+ * frontend which UI to render — the menu items, the read-only group page and
+ * the group picker in the client form all follow it.
+ */
+export function useReseller(): ResellerContextValue {
+  const [isReseller, setIsReseller] = useState(false);
+  const [reseller, setReseller] = useState<ResellerIdentity | null>(null);
+  const [groupIds, setGroupIds] = useState<number[]>([]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const msg = await HttpUtil.get<ResellerMeResponse>('/reseller/me');
+      const data = msg.obj;
+      if (data?.reseller) {
+        setIsReseller(true);
+        setReseller({
+          id: data.id ?? 0,
+          username: data.username ?? '',
+          note: data.note,
+          groupIds: data.groupIds ?? [],
+        });
+        setGroupIds(data.groupIds ?? []);
+      } else {
+        setIsReseller(false);
+        setReseller(null);
+        setGroupIds([]);
+      }
+    } catch {
+      // A failed probe must not flip a reseller into an admin view: keep the
+      // last known state and let the server reject anything out of scope.
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (!cancelled) await refresh();
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refresh]);
+
+  return { isReseller, reseller, groupIds, refresh };
+}

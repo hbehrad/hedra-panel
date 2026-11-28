@@ -161,6 +161,154 @@ func (s *ResellerService) AllowedGroupIds(resellerId int) ([]int, error) {
 	return ids, nil
 }
 
+// ResellerScope is the resolved permission set of a reseller request.
+//
+// The inbound group is the unit of permission: a reseller owns a set of
+// groups, those groups own a set of inbounds, and a client belongs to the
+// reseller as soon as it is attached to one of those inbounds. Everything the
+// reseller may read or write is derived from that chain, so a guard never has
+// to re-implement the "may this reseller touch this row?" question.
+type ResellerScope struct {
+	// ResellerID is the id of the logged-in reseller.
+	ResellerID int
+	// GroupIDs are the inbound groups the super-admin assigned to the reseller.
+	GroupIDs []int
+	// InboundIDs are the inbounds reachable through those groups.
+	InboundIDs []int
+}
+
+// HasGroup reports whether the reseller owns the given inbound group.
+func (s *ResellerScope) HasGroup(id int) bool {
+	if s == nil {
+		return false
+	}
+	for _, g := range s.GroupIDs {
+		if g == id {
+			return true
+		}
+	}
+	return false
+}
+
+// HasInbound reports whether the reseller may touch the given inbound.
+func (s *ResellerScope) HasInbound(id int) bool {
+	if s == nil {
+		return false
+	}
+	for _, ib := range s.InboundIDs {
+		if ib == id {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAllInbounds reports whether every id in the list is inside the scope.
+func (s *ResellerScope) HasAllInbounds(ids []int) bool {
+	for _, id := range ids {
+		if !s.HasInbound(id) {
+			return false
+		}
+	}
+	return true
+}
+
+// GroupSet returns the owned group ids as a lookup set.
+func (s *ResellerScope) GroupSet() map[int]struct{} {
+	out := make(map[int]struct{}, len(s.GroupIDs))
+	if s == nil {
+		return out
+	}
+	for _, g := range s.GroupIDs {
+		out[g] = struct{}{}
+	}
+	return out
+}
+
+// InboundSet returns the reachable inbound ids as a lookup set.
+func (s *ResellerScope) InboundSet() map[int]struct{} {
+	out := make(map[int]struct{}, len(s.InboundIDs))
+	if s == nil {
+		return out
+	}
+	for _, ib := range s.InboundIDs {
+		out[ib] = struct{}{}
+	}
+	return out
+}
+
+// Scope resolves the reseller's whole permission set in one go: the inbound
+// groups the super-admin assigned to it and the inbounds those groups own.
+//
+// Both queries are separate on purpose — the group list is the primary unit
+// of permission and the inbound list is derived from it. A reseller with no
+// groups gets an empty scope and can do nothing.
+func (s *ResellerService) Scope(resellerId int) (*ResellerScope, error) {
+	groups, err := s.AllowedGroupIds(resellerId)
+	if err != nil {
+		return nil, err
+	}
+	inbounds, err := s.AllowedInboundIds(resellerId)
+	if err != nil {
+		return nil, err
+	}
+	return &ResellerScope{
+		ResellerID: resellerId,
+		GroupIDs:   groups,
+		InboundIDs: inbounds,
+	}, nil
+}
+
+// AllowedClientEmails returns the emails of every client attached to at least
+// one inbound the reseller may reach. A reseller owns exactly these clients:
+// the ones sitting on the inbounds of its groups.
+func (s *ResellerService) AllowedClientEmails(resellerId int) ([]string, error) {
+	var emails []string
+	err := s.db().Raw(
+		`SELECT DISTINCT cl.email
+		   FROM client_inbounds ci
+		   JOIN clients cl ON cl.id = ci.client_id
+		  WHERE ci.inbound_id IN (
+		          SELECT DISTINCT igi.inbound_id
+		            FROM inbound_group_inbounds igi
+		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
+		           WHERE rg.reseller_id = ?)`,
+		resellerId,
+	).Pluck("email", &emails).Error
+	if err != nil {
+		return nil, err
+	}
+	if emails == nil {
+		emails = []string{}
+	}
+	return emails, nil
+}
+
+// ClientInScope reports whether the given client email belongs to the reseller,
+// i.e. it is attached to one of the reseller's inbounds.
+func (s *ResellerService) ClientInScope(resellerId int, email string) (bool, error) {
+	if email == "" {
+		return false, nil
+	}
+	var count int64
+	err := s.db().Raw(
+		`SELECT COUNT(DISTINCT cl.id)
+		   FROM clients cl
+		   JOIN client_inbounds ci ON ci.client_id = cl.id
+		  WHERE cl.email = ?
+		    AND ci.inbound_id IN (
+		          SELECT DISTINCT igi.inbound_id
+		            FROM inbound_group_inbounds igi
+		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
+		           WHERE rg.reseller_id = ?)`,
+		email, resellerId,
+	).Scan(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
 // AllowedInboundIds returns the inbound ids reachable through a reseller's
 // groups, computed with a single JOIN. A nil slice (never an error) is
 // returned when the reseller has no groups.
@@ -223,7 +371,7 @@ type GroupTrafficReport struct {
 	DepletedCount   int    `json:"depletedCount"`
 	ExpiredCount    int    `json:"expiredCount"`
 	DisabledCount   int    `json:"disabledCount"`
-	OnlineSupported bool  `json:"-"`
+	OnlineSupported bool   `json:"-"`
 }
 
 // ActivityService records panel mutations for auditing.
@@ -337,13 +485,13 @@ func (s *GroupTrafficService) Build(groupIds []int) ([]GroupTrafficReport, error
 
 	// Per-group inbound aggregates (raw counters, quota-weighted counters).
 	type aggRow struct {
-		GroupId   int   `gorm:"column:group_id"`
-		Clients   int   `gorm:"column:clients"`
-		Up        int64 `gorm:"column:up"`
-		Down      int64 `gorm:"column:down"`
-		Depleted  int   `gorm:"column:depleted"`
-		Expired   int   `gorm:"column:expired"`
-		Disabled  int   `gorm:"column:disabled"`
+		GroupId  int   `gorm:"column:group_id"`
+		Clients  int   `gorm:"column:clients"`
+		Up       int64 `gorm:"column:up"`
+		Down     int64 `gorm:"column:down"`
+		Depleted int   `gorm:"column:depleted"`
+		Expired  int   `gorm:"column:expired"`
+		Disabled int   `gorm:"column:disabled"`
 	}
 	// Group ids per client come from the client_inbounds join; a client is
 	// counted once per group it is attached to.

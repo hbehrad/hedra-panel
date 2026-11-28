@@ -37,6 +37,7 @@ import { pauseAnimationsUntilLeave, themeModeKey, useTheme } from '@/hooks/useTh
 import type { ThemeMode } from '@/hooks/useTheme';
 import { useAllSettings } from '@/api/queries/useAllSettings';
 import { useCommandPalette } from '@/components/command-palette/useCommandPalette';
+import { useReseller } from '@/hooks/useReseller';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
 import './AppSidebar.css';
 
@@ -198,21 +199,11 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
 
-  const [isReseller, setIsReseller] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const msg = await HttpUtil.get<{ reseller: boolean }>('/reseller/me');
-        if (!cancelled) setIsReseller(!!msg.obj?.reseller);
-      } catch {
-        /* ignore */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // A reseller only ever sees the pages that operate on its own groups:
+  // the dashboard, its inbounds, its groups (read-only), its clients and the
+  // group traffic report. Everything else is panel-admin work. The identity is
+  // shared with the group page, which gats the same flag.
+  const { isReseller } = useReseller();
 
   const RESELLER_ALLOWED_PATHS = new Set(['/', '/inbounds', '/inbound-groups', '/clients', '/report/groups']);
 
@@ -394,7 +385,7 @@ export default function AppSidebar() {
       >
         <div className="sider-brand">
           <div className="brand-block">
-            <img src={basePath + "assets/hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
+            <img src={basePath + "hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
             <span className="brand-text">{railCollapsed ? '' : 'HEDRA'}</span>
           </div>
           {!railCollapsed && (
@@ -484,7 +475,7 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <img src={basePath + "assets/hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
+            <img src={basePath + "hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
               <span className="drawer-brand">HEDRA</span>
           </div>
           <div className="drawer-header-actions">

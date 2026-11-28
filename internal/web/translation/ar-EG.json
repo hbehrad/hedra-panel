@@ -884,7 +884,8 @@
           "switchFailed": "تعذّر التبديل: فشل الهدف في الفحص أو في اختبار REALITY الحقيقي",
           "switched": "تم التبديل إلى {target}"
         }
-      }
+      },
+      "myInboundGroups": "مجموعاتي الواردة"
     },
     "clients": {
       "tabBasics": "أساسي",

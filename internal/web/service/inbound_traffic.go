@@ -1,7 +1,7 @@
 package service
 
 import (
-		"cmp"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -191,7 +191,7 @@ func (s *InboundService) addInboundTraffic(tx *gorm.DB, traffics []*xray.Traffic
 }
 
 func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTraffic) (err error) {
-		if len(traffics) == 0 {
+	if len(traffics) == 0 {
 		return nil
 	}
 	traffics, err = canonicalizeClientTraffic(tx, traffics)
@@ -256,9 +256,9 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 		if rErr != nil {
 			return fmt.Errorf("resolve inbound traffic ratios: %w", rErr)
 		}
-	_ = ratios // silence unused when ratioEmails is empty
+		_ = ratios // silence unused when ratioEmails is empty
 	}
-		
+
 	now := time.Now().UnixMilli()
 	// Use atomic per-row UPDATE instead of read-modify-write Save. tx.Save
 	// issues UPDATEs in slice order, which varies between concurrent callers;

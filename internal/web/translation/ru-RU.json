@@ -884,7 +884,8 @@
           "switchFailed": "Не удалось переключить: цель не прошла проверку или реальный тест REALITY",
           "switched": "Переключено на {target}"
         }
-      }
+      },
+      "myInboundGroups": "Мои группы"
     },
     "clients": {
       "tabBasics": "Основные",

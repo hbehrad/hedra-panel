@@ -371,6 +371,20 @@ type InboundOption struct {
 }
 
 func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) {
+	return s.inboundOptions("inbounds.user_id = ?", userId)
+}
+
+// GetAllInboundOptions returns the options projection for every inbound on the
+// panel. Resellers have no panel user id, so their pickers use this variant
+// and narrow the result to their scope afterwards.
+func (s *InboundService) GetAllInboundOptions() ([]InboundOption, error) {
+	return s.inboundOptions("1 = 1")
+}
+
+// inboundOptions builds the lightweight inbound projection used by the client
+// pickers. The where clause is supplied by the caller so the admin (scoped by
+// user id) and the reseller (scoped afterwards by group) share one query.
+func (s *InboundService) inboundOptions(where string, args ...any) ([]InboundOption, error) {
 	db := database.GetDB()
 	var rows []struct {
 		Id                int    `gorm:"column:id"`
@@ -391,7 +405,7 @@ func (s *InboundService) GetInboundOptions(userId int) ([]InboundOption, error) 
 	err := db.Table("inbounds").
 		Select("inbounds.id, inbounds.remark, inbounds.tag, inbounds.protocol, inbounds.port, inbounds.enable, inbounds.stream_settings, inbounds.settings, inbounds.listen, inbounds.share_addr, inbounds.share_addr_strategy, inbounds.node_id, COALESCE(nodes.address, '') AS node_address, inbounds.disable_flow").
 		Joins("LEFT JOIN nodes ON nodes.id = inbounds.node_id").
-		Where("inbounds.user_id = ?", userId).
+		Where(where, args...).
 		Order("inbounds.id ASC").
 		Scan(&rows).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2221,7 +2235,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 		oldInbound.Total = inbound.Total
 		oldInbound.Remark = inbound.Remark
 		oldInbound.SubSortIndex = inbound.SubSortIndex
-	oldInbound.TrafficRatio = inbound.TrafficRatio
+		oldInbound.TrafficRatio = inbound.TrafficRatio
 		oldInbound.ExcludeFromSub = inbound.ExcludeFromSub
 		oldInbound.Enable = inbound.Enable
 		oldInbound.ExpiryTime = inbound.ExpiryTime

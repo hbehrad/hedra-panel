@@ -51,7 +51,13 @@ func GetLoginUser(c *gin.Context) *model.User {
 			return u
 		}
 	}
-	s := sessions.Default(c)
+	// No session middleware ran for this request, so there is no logged-in
+	// user to load. Treating it as anonymous is safe; sessions.Default here
+	// would panic instead.
+	s := resellerSession(c)
+	if s == nil {
+		return nil
+	}
 	obj := s.Get(loginUserKey)
 	if obj == nil {
 		return nil
@@ -212,10 +218,34 @@ func SetResellerUser(c *gin.Context, id int) error {
 	return s.Save()
 }
 
+// sessionContextKey is the key the gin-contrib/sessions middleware stores the
+// session under. Reading the map directly avoids calling sessions.Default,
+// which panics when the middleware was never mounted — a panic inside an
+// authorization check would take down the whole panel instead of just
+// rejecting the request.
+const sessionContextKey = "github.com/gin-contrib/sessions"
+
+// resellerSession returns the request's session, or nil when no session
+// middleware ran for this request. A request without a session carries no
+// reseller, so every reseller check fails closed rather than panicking.
+func resellerSession(c *gin.Context) sessions.Session {
+	raw, ok := c.Get(sessionContextKey)
+	if !ok {
+		return nil
+	}
+	if s, ok := raw.(sessions.Session); ok {
+		return s
+	}
+	return nil
+}
+
 // GetResellerUser returns the logged-in reseller id, or 0 when no reseller
 // session is active.
 func GetResellerUser(c *gin.Context) int {
-	s := sessions.Default(c)
+	s := resellerSession(c)
+	if s == nil {
+		return 0
+	}
 	obj := s.Get(resellerKey)
 	if obj == nil {
 		return 0

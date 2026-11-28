@@ -884,7 +884,8 @@
           "switchFailed": "No se pudo cambiar: el destino no superó la comprobación o la prueba REALITY real",
           "switched": "Cambiado a {target}"
         }
-      }
+      },
+      "myInboundGroups": "Mis grupos de entrada"
     },
     "clients": {
       "tabBasics": "Básico",

@@ -884,7 +884,8 @@
           "switchFailed": "Não foi possível trocar: o destino falhou na verificação ou no teste REALITY real",
           "switched": "Trocado para {target}"
         }
-      }
+      },
+      "myInboundGroups": "Meus grupos de entrada"
     },
     "clients": {
       "tabBasics": "Básico",

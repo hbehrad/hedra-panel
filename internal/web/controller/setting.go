@@ -66,8 +66,12 @@ func NewSettingController(g *gin.RouterGroup) *SettingController {
 }
 
 // initRouter sets up the routes for settings management.
+//
+// Panel settings are admin-only: a reseller must not be able to read the panel
+// credentials, mint an API token or restart the panel.
 func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g = g.Group("/setting")
+	g.Use(middleware.RequireAdmin())
 
 	g.POST("/all", a.getAllSetting)
 	g.POST("/defaultSettings", a.getDefaultSettings)

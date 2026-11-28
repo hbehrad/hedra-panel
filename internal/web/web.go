@@ -262,6 +262,9 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	g.GET("/pwa-register.js", controller.ServePWARegister)
 	g.GET("/service-worker.js", controller.ServePWAServiceWorker)
 	g.GET("/icons/:name", controller.ServePWAIcon)
+	// The panel logo lives at the root of the embedded dist (Vite copies
+	// frontend/public/* there), which the /assets/ route does not reach.
+	g.GET("/hedra-icon.:ext", controller.ServeBrandLogo)
 
 	s.index = controller.NewIndexController(g)
 	s.panel = controller.NewXUIController(g)

@@ -184,7 +184,7 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  <img src={basePath + "assets/hedra-icon.png"} alt="HEDRA logo" className="brand-logo" width={80} height={80} />
+                  <img src={basePath + "hedra-icon.png"} alt="HEDRA logo" className="brand-logo" width={80} height={80} />
               <span className="brand-name">HEDRA</span>
                   <span className="brand-accent" aria-hidden="true" />
                 </div>

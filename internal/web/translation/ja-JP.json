@@ -884,7 +884,8 @@
           "switchFailed": "切り替えできません：ターゲットが確認または実際の REALITY テストに失敗しました",
           "switched": "{target} に切り替えました"
         }
-      }
+      },
+      "myInboundGroups": "マイグループ"
     },
     "clients": {
       "tabBasics": "基本",

@@ -16,12 +16,13 @@ import { PlusOutlined } from '@ant-design/icons';
 import { HttpUtil } from '@/utils';
 import type { Msg } from '@/utils';
 import AppSidebar from '@/layouts/AppSidebar';
+import { useReseller } from '@/hooks/useReseller';
 
 interface InboundGroup {
   id: number;
   name: string;
   description: string;
-  inbound_count: number;
+  inboundCount: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -46,6 +47,7 @@ type DrawerMode = 'closed' | 'create' | 'edit' | 'inbounds' | 'clients';
 
 export default function InboundGroupsPage() {
   const { t } = useTranslation();
+  const { isReseller } = useReseller();
   const [groups, setGroups] = useState<InboundGroup[]>([]);
   const [inbounds, setInbounds] = useState<Inbound[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -253,8 +255,8 @@ export default function InboundGroupsPage() {
     { title: t('desc'), dataIndex: 'description', key: 'description' },
     {
       title: t('inbounds'),
-      dataIndex: 'inbound_count',
-      key: 'inbound_count',
+      dataIndex: 'inboundCount',
+      key: 'inboundCount',
       render: (count: number) => <Tag color="blue">{count}</Tag>,
     },
     {
@@ -268,10 +270,17 @@ export default function InboundGroupsPage() {
       key: 'operate',
       render: (_: unknown, record: InboundGroup) => (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button type="link" size="small" onClick={() => openEdit(record)}>{t('edit')}</Button>
+          {/* A reseller may read its own groups but never change their shape:
+              renaming a group or emptying it would alter what the panel
+              administrator granted, and the group may be shared. */}
+          {!isReseller && (
+            <Button type="link" size="small" onClick={() => openEdit(record)}>{t('edit')}</Button>
+          )}
           <Button type="link" size="small" onClick={() => openInbounds(record)}>{t('inbounds')}</Button>
           <Button type="link" size="small" onClick={() => openClients(record)}>{t('clients')}</Button>
-          <Button type="link" danger size="small" onClick={() => handleDelete(record.id)}>{t('delete')}</Button>
+          {!isReseller && (
+            <Button type="link" danger size="small" onClick={() => handleDelete(record.id)}>{t('delete')}</Button>
+          )}
         </div>
       ),
     },
@@ -294,10 +303,12 @@ export default function InboundGroupsPage() {
         <Layout.Content id="content-layout" className="content-area">
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h2 style={{ margin: 0 }}>{t('inboundGroups')}</h2>
-              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                {t('createInboundGroup')}
-              </Button>
+              <h2 style={{ margin: 0 }}>{isReseller ? t('myInboundGroups') : t('inboundGroups')}</h2>
+              {!isReseller && (
+                <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                  {t('createInboundGroup')}
+                </Button>
+              )}
             </div>
             <Table
               columns={columns}
@@ -358,32 +369,38 @@ export default function InboundGroupsPage() {
               { title: t('remark'), dataIndex: 'remark', key: 'remark' },
               { title: t('tag'), dataIndex: 'tag', key: 'tag' },
               { title: t('port'), dataIndex: 'port', key: 'port' },
-              {
-                title: t('operate'),
-                key: 'op',
-                render: (_: unknown, r: Inbound) => (
-                  <Button type="link" danger size="small" onClick={() => handleRemoveInbound(r.id)}>
-                    {t('remove')}
-                  </Button>
-                ),
-              },
+              ...(isReseller
+                ? []
+                : [
+                    {
+                      title: t('operate'),
+                      key: 'op',
+                      render: (_: unknown, r: Inbound) => (
+                        <Button type="link" danger size="small" onClick={() => handleRemoveInbound(r.id)}>
+                          {t('remove')}
+                        </Button>
+                      ),
+                    },
+                  ]),
             ]}
           />
         </div>
-        <div>
-          <h4>{t('addInbounds')}</h4>
-          <Select
-            mode="multiple"
-            style={{ width: '100%', marginBottom: 8 }}
-            placeholder={t('selectInboundsToAdd')}
-            options={availInbounds.map((i) => ({ value: i.id, label: `${i.remark} (${i.tag}:${i.port})` }))}
-            value={selInbounds}
-            onChange={setSelInbounds}
-          />
-          <Button type="primary" onClick={handleAddInbounds} disabled={selInbounds.length === 0}>
-            {t('add')}
-          </Button>
-        </div>
+        {!isReseller && (
+          <div>
+            <h4>{t('addInbounds')}</h4>
+            <Select
+              mode="multiple"
+              style={{ width: '100%', marginBottom: 8 }}
+              placeholder={t('selectInboundsToAdd')}
+              options={availInbounds.map((i) => ({ value: i.id, label: `${i.remark} (${i.tag}:${i.port})` }))}
+              value={selInbounds}
+              onChange={setSelInbounds}
+            />
+            <Button type="primary" onClick={handleAddInbounds} disabled={selInbounds.length === 0}>
+              {t('add')}
+            </Button>
+          </div>
+        )}
       </Modal>
 
       {/* Manage Clients Modal */}
@@ -409,32 +426,38 @@ export default function InboundGroupsPage() {
                 render: (v: boolean) =>
                   v ? <Tag color="success">{t('enable')}</Tag> : <Tag color="error">{t('disable')}</Tag>,
               },
-              {
-                title: t('operate'),
-                key: 'op',
-                render: (_: unknown, r: Client) => (
-                  <Button type="link" danger size="small" onClick={() => handleUnlinkClient(r.id)}>
-                    {t('unlink')}
-                  </Button>
-                ),
-              },
+              ...(isReseller
+                ? []
+                : [
+                    {
+                      title: t('operate'),
+                      key: 'op',
+                      render: (_: unknown, r: Client) => (
+                        <Button type="link" danger size="small" onClick={() => handleUnlinkClient(r.id)}>
+                          {t('unlink')}
+                        </Button>
+                      ),
+                    },
+                  ]),
             ]}
           />
         </div>
-        <div>
-          <h4>{t('linkClients')}</h4>
-          <Select
-            mode="multiple"
-            style={{ width: '100%', marginBottom: 8 }}
-            placeholder={t('selectClientsToLink')}
-            options={availClients.map((c) => ({ value: c.id, label: c.email }))}
-            value={selClients}
-            onChange={setSelClients}
-          />
-          <Button type="primary" onClick={handleLinkClients} disabled={selClients.length === 0}>
-            {t('link')}
-          </Button>
-        </div>
+        {!isReseller && (
+          <div>
+            <h4>{t('linkClients')}</h4>
+            <Select
+              mode="multiple"
+              style={{ width: '100%', marginBottom: 8 }}
+              placeholder={t('selectClientsToLink')}
+              options={availClients.map((c) => ({ value: c.id, label: c.email }))}
+              value={selClients}
+              onChange={setSelClients}
+            />
+            <Button type="primary" onClick={handleLinkClients} disabled={selClients.length === 0}>
+              {t('link')}
+            </Button>
+          </div>
+        )}
       </Modal>
     </Layout>
   );

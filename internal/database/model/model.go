@@ -8,8 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"math"
+	"strconv"
 	"strings"
 
 	"gorm.io/gorm"
@@ -57,7 +57,7 @@ type Inbound struct {
 	Up                   int64                `json:"up" form:"up"`                                                                                                                                                 // Upload traffic in bytes
 	Down                 int64                `json:"down" form:"down"`                                                                                                                                             // Download traffic in bytes
 	Total                int64                `json:"total" form:"total"`                                                                                                                                           // Total traffic limit in bytes
-	TrafficRatio         float64              `json:"trafficRatio" form:"trafficRatio" gorm:"column:traffic_ratio;default:1" validate:"omitempty,gt=0" example:"1"`                                                   // Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)
+	TrafficRatio         float64              `json:"trafficRatio" form:"trafficRatio" gorm:"column:traffic_ratio;default:1" validate:"omitempty,gt=0" example:"1"`                                                 // Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)
 	Remark               string               `json:"remark" form:"remark" example:"VLESS-443"`                                                                                                                     // Human-readable remark
 	SubSortIndex         int                  `json:"subSortIndex" form:"subSortIndex" gorm:"default:1" validate:"omitempty" example:"1"`                                                                           // Sort order of this inbound's links in subscription output only (lower first; negatives allowed; 0/omitted → 1; ties by id)
 	ExcludeFromSub       bool                 `json:"excludeFromSub" form:"excludeFromSub" gorm:"column:exclude_from_sub;default:false" example:"false"`                                                            // Whether to omit this inbound from subscription output while keeping it operational
@@ -111,14 +111,17 @@ type InboundGroup struct {
 	Description string `json:"description" form:"description" gorm:"default:''" example:"Iran tunnel inbounds"`
 	CreatedAt   int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 	UpdatedAt   int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	// InboundCount is filled by the group listing query through a
+	// COUNT(inbound_group_inbounds) join. It is not a stored column.
+	InboundCount int `json:"inboundCount" gorm:"column:inbound_count;->" example:"3"`
 }
 
 func (InboundGroup) TableName() string { return "inbound_groups" }
 
 // InboundGroupInbound links inbounds to inbound groups (many-to-many).
 type InboundGroupInbound struct {
-	InboundGroupId int `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
-	InboundId      int `json:"inboundId" gorm:"primaryKey;column:inbound_id;index"`
+	InboundGroupId int   `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
+	InboundId      int   `json:"inboundId" gorm:"primaryKey;column:inbound_id;index"`
 	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
 }
 
@@ -127,8 +130,8 @@ func (InboundGroupInbound) TableName() string { return "inbound_group_inbounds" 
 // InboundGroupClient links clients to inbound groups (many-to-many).
 // A client can belong to multiple inbound groups.
 type InboundGroupClient struct {
-	InboundGroupId int `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
-	ClientId       int `json:"clientId" gorm:"primaryKey;column:client_id;index"`
+	InboundGroupId int   `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
+	ClientId       int   `json:"clientId" gorm:"primaryKey;column:client_id;index"`
 	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
 }
 
@@ -153,8 +156,8 @@ func (Reseller) TableName() string { return "resellers" }
 // several groups; every group is bounded to one reseller at most by the UI
 // (the DB allows the same group on several resellers — the UI prevents it).
 type ResellerGroup struct {
-	ResellerId     int `json:"resellerId" gorm:"primaryKey;column:reseller_id;index"`
-	InboundGroupId int `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
+	ResellerId     int   `json:"resellerId" gorm:"primaryKey;column:reseller_id;index"`
+	InboundGroupId int   `json:"inboundGroupId" gorm:"primaryKey;column:inbound_group_id;index"`
 	CreatedAt      int64 `json:"createdAt" gorm:"autoCreateTime:milli"`
 }
 
@@ -193,12 +196,12 @@ type FallbackParentInfo struct {
 
 // OutboundTraffics tracks traffic statistics for Xray outbound connections.
 type OutboundTraffics struct {
-	Id    int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
-	Tag   string `json:"tag" form:"tag" gorm:"unique"`
-	Up    int64  `json:"up" form:"up" gorm:"default:0"`
-	Down  int64  `json:"down" form:"down" gorm:"default:0"`
-	Total int64  `json:"total" form:"total" gorm:"default:0"`
-	TrafficRatio         float64              `json:"trafficRatio" form:"trafficRatio" gorm:"column:traffic_ratio;default:1" validate:"omitempty,gt=0" example:"1"`                                                   // Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)
+	Id           int     `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
+	Tag          string  `json:"tag" form:"tag" gorm:"unique"`
+	Up           int64   `json:"up" form:"up" gorm:"default:0"`
+	Down         int64   `json:"down" form:"down" gorm:"default:0"`
+	Total        int64   `json:"total" form:"total" gorm:"default:0"`
+	TrafficRatio float64 `json:"trafficRatio" form:"trafficRatio" gorm:"column:traffic_ratio;default:1" validate:"omitempty,gt=0" example:"1"` // Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)
 }
 
 // InboundClientIps stores IP addresses associated with inbound clients for access control.

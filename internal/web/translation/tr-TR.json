@@ -884,7 +884,8 @@
           "switchFailed": "Geçilemedi: hedef denetimi veya gerçek REALITY testini geçemedi",
           "switched": "{target} hedefine geçildi"
         }
-      }
+      },
+      "myInboundGroups": "Gruplarım"
     },
     "clients": {
       "tabBasics": "Temel",

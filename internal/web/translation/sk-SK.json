@@ -884,7 +884,8 @@
           "switchFailed": "Prepnutie zlyhalo: cieľ neprešiel kontrolou alebo skutočným testom REALITY",
           "switched": "Prepnuté na {target}"
         }
-      }
+      },
+      "myInboundGroups": "Moje skupiny inbound"
     },
     "clients": {
       "tabBasics": "Základné údaje",

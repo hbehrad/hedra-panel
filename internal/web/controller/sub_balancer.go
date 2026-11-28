@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 )
 
@@ -20,6 +21,8 @@ type SubBalancerController struct {
 func NewSubBalancerController(g *gin.RouterGroup) *SubBalancerController {
 	a := &SubBalancerController{}
 	g = g.Group("/sub-balancers")
+	// Balancers rewrite the JSON subscription output of the panel: admin-only.
+	g.Use(middleware.RequireAdmin())
 	g.GET("", a.list)
 	g.POST("", a.create)
 	g.POST("/:id", a.update)

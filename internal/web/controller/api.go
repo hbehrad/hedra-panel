@@ -230,18 +230,23 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	clients := api.Group("/clients")
 	NewClientController(clients)
-	NewGroupController(clients)
+	// Client-name groups are a panel-wide naming feature: they span every
+	// client regardless of the inbound groups, so they stay admin-only.
+	NewGroupController(clients, middleware.RequireAdmin())
 
 	// Server API
 	server := api.Group("/server")
+	server.Use(middleware.RequireAdmin())
 	a.serverController = NewServerController(server)
 
 	// Nodes API — multi-panel management
 	nodes := api.Group("/nodes")
+	nodes.Use(middleware.RequireAdmin())
 	a.nodeController = NewNodeController(nodes)
 
 	// Hosts API — per-inbound override endpoints for subscription links
 	hosts := api.Group("/hosts")
+	hosts.Use(middleware.RequireAdmin())
 	a.hostController = NewHostController(hosts)
 
 	// Settings + Xray config management live under the API surface too, so the
@@ -254,10 +259,12 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	NewSubBalancerController(api)
 
 	// REALITY watch — spare targets and automatic replacement per REALITY inbound
-	NewRealityWatchController(api.Group("/realityWatch"))
+	realityWatch := api.Group("/realityWatch")
+	realityWatch.Use(middleware.RequireAdmin())
+	NewRealityWatchController(realityWatch)
 
 	// Extra routes
-	api.POST("/backuptotgbot", a.BackuptoTgbot)
+	api.POST("/backuptotgbot", middleware.RequireAdmin(), a.BackuptoTgbot)
 	api.POST(mcp.Path, a.requireMCPEnabled, gin.WrapH(mcp.NewHandler(router)))
 }
 

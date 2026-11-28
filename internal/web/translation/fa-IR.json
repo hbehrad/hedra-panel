@@ -884,7 +884,8 @@
           "switchFailed": "تعویض ممکن نشد: تارگت بررسی یا تست واقعی REALITY را رد نکرد",
           "switched": "به {target} تعویض شد"
         }
-      }
+      },
+      "myInboundGroups": "گروه‌های من"
     },
     "clients": {
       "tabBasics": "پایه",

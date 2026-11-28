@@ -3,6 +3,7 @@ package controller
 import (
 	"strconv"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"github.com/gin-gonic/gin"
@@ -15,6 +16,8 @@ type RealityWatchController struct {
 
 func NewRealityWatchController(g *gin.RouterGroup) *RealityWatchController {
 	a := &RealityWatchController{}
+	// REALITY watch swaps the target of an inbound: admin-only.
+	g.Use(middleware.RequireAdmin())
 	g.GET("/list", a.list)
 	g.GET("/status/:id", a.status)
 	g.POST("/save/:id", a.save)

@@ -884,7 +884,8 @@
           "switchFailed": "Не вдалося перемкнути: ціль не пройшла перевірку або справжній тест REALITY",
           "switched": "Перемкнено на {target}"
         }
-      }
+      },
+      "myInboundGroups": "Мої групи"
     },
     "clients": {
       "tabBasics": "Основні",

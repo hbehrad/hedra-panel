@@ -133,6 +133,10 @@ func (a *ClientController) listPaged(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
+	// A reseller only ever sees the clients sitting on the inbounds of its
+	// own groups. The scope is injected server-side, never read from the
+	// query string.
+	params.ScopeInboundIDs = resellerInboundIds(c)
 	resp, err := a.clientService.ListPaged(&a.inboundService, &a.settingService, params)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -190,6 +194,9 @@ func (a *ClientController) get(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !requireClientScope(c, email) {
+		return
+	}
 	rec, err := a.clientService.GetRecordByEmail(nil, email)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -210,6 +217,11 @@ func (a *ClientController) getBySubId(c *gin.Context) {
 	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
+		return
+	}
+	// A reseller may only resolve a sub id that belongs to one of its own
+	// clients, otherwise it could probe the whole panel's subscriptions.
+	if !requireClientsScope(c, recordEmails(records)) {
 		return
 	}
 	results := make([]gin.H, 0, len(records))
@@ -236,6 +248,9 @@ func (a *ClientController) getByTgId(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
+	if !requireClientsScope(c, recordEmails(records)) {
+		return
+	}
 	results := make([]gin.H, 0, len(records))
 	for _, rec := range records {
 		payload, err := a.buildClientPayload(rec)
@@ -254,8 +269,8 @@ func (a *ClientController) create(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if !guardResellerInbounds(c, payload.InboundIds) {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+	// The reseller may only create a client on inbounds of its own groups.
+	if !requireInboundsScope(c, payload.InboundIds) {
 		return
 	}
 	needRestart, err := a.clientService.Create(&a.inboundService, &payload)
@@ -288,9 +303,21 @@ func (a *ClientController) update(c *gin.Context) {
 		return
 	}
 	inboundFilter := parseInboundIdsQuery(c.Query("inboundIds"))
-	if !guardResellerInbounds(c, inboundFilter) {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+	// Three things have to hold for an edit: the client belongs to the reseller,
+	// every inbound the query narrows to is inside the reseller's groups, and
+	// — because an omitted key keeps the stored value — the body carries no
+	// target outside the scope. Checking only the filter would let a reseller
+	// rewrite a client that lives on an inbound it does not own.
+	if !requireClientScope(c, email) {
 		return
+	}
+	if !requireInboundsScope(c, inboundFilter) {
+		return
+	}
+	if bodyInbounds, present := bodyInboundIds(body); present {
+		if !requireInboundsScope(c, bodyInbounds) {
+			return
+		}
 	}
 	needRestart, err := a.clientService.UpdateByEmailJSON(&a.inboundService, email, body, inboundFilter...)
 	// Flagged before the error check: a partly-applied edit leaves the change
@@ -312,8 +339,13 @@ func (a *ClientController) update(c *gin.Context) {
 }
 
 func (a *ClientController) delete(c *gin.Context) {
+	// The email can arrive in the path or the query string; the guard has to
+	// see the resolved value, not the (often empty) path parameter.
 	email, ok := clientEmailParam(c)
 	if !ok {
+		return
+	}
+	if !requireClientScope(c, email) {
 		return
 	}
 	keepTraffic := c.Query("keepTraffic") == "1"
@@ -351,8 +383,10 @@ func (a *ClientController) attach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if !guardResellerInbounds(c, body.InboundIds) {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+	if !requireClientScope(c, email) {
+		return
+	}
+	if !requireInboundsScope(c, body.InboundIds) {
 		return
 	}
 	needRestart, err := a.clientService.AttachByEmail(&a.inboundService, email, body.InboundIds)
@@ -372,6 +406,9 @@ func (a *ClientController) attach(c *gin.Context) {
 }
 
 func (a *ClientController) setExternalLinks(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	var body externalLinksBody
 	if err := c.ShouldBindJSON(&body); err != nil {
@@ -387,6 +424,12 @@ func (a *ClientController) setExternalLinks(c *gin.Context) {
 }
 
 func (a *ClientController) resetAllTraffics(c *gin.Context) {
+	// These operate on every client on the panel, not on one reseller's
+	// groups: a reseller resetting all traffic would wipe other
+	// resellers' counters.
+	if !requireAdmin(c) {
+		return
+	}
 	needRestart, err := a.clientService.ResetAllTraffics()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -413,6 +456,9 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 	var req bulkAdjustRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if !requireClientsScope(c, req.Emails) {
 		return
 	}
 	var result service.BulkAdjustResult
@@ -454,6 +500,12 @@ func (a *ClientController) bulkAttach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !requireClientsScope(c, req.Emails) {
+		return
+	}
+	if !requireInboundsScope(c, req.InboundIds) {
+		return
+	}
 	result, needRestart, err := a.clientService.BulkAttach(&a.inboundService, req.Emails, req.InboundIds)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -477,6 +529,12 @@ func (a *ClientController) bulkDetach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !requireClientsScope(c, req.Emails) {
+		return
+	}
+	if !requireInboundsScope(c, req.InboundIds) {
+		return
+	}
 	result, needRestart, err := a.clientService.BulkDetach(&a.inboundService, req.Emails, req.InboundIds)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -493,6 +551,9 @@ func (a *ClientController) bulkDelete(c *gin.Context) {
 	var req bulkDeleteRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if !requireClientsScope(c, req.Emails) {
 		return
 	}
 	result, needRestart, err := a.clientService.BulkDelete(&a.inboundService, req.Emails, req.KeepTraffic)
@@ -525,6 +586,9 @@ func (a *ClientController) bulkSetEnable(c *gin.Context, enable bool) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !requireClientsScope(c, req.Emails) {
+		return
+	}
 	result, needRestart, err := a.clientService.BulkSetEnable(&a.inboundService, req.Emails, enable)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -543,6 +607,13 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	// Bulk create targets whole groups of inbounds at once, so every payload is
+	// checked against the scope before anything is committed.
+	for _, p := range payloads {
+		if !requireInboundsScope(c, p.InboundIds) {
+			return
+		}
+	}
 	result, needRestart, err := a.clientService.BulkCreate(&a.inboundService, payloads)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -556,6 +627,12 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 }
 
 func (a *ClientController) delDepleted(c *gin.Context) {
+	// These operate on every client on the panel, not on one reseller's
+	// groups: a reseller resetting all traffic would wipe other
+	// resellers' counters.
+	if !requireAdmin(c) {
+		return
+	}
 	deleted, needRestart, err := a.clientService.DelDepleted(&a.inboundService)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -572,6 +649,12 @@ func (a *ClientController) delDepleted(c *gin.Context) {
 // envelope. The frontend renders it in a read-only CodeMirror viewer (Copy /
 // Download), so this hands back data rather than streaming a file attachment.
 func (a *ClientController) export(c *gin.Context) {
+	// These operate on every client on the panel, not on one reseller's
+	// groups: a reseller resetting all traffic would wipe other
+	// resellers' counters.
+	if !requireAdmin(c) {
+		return
+	}
 	items, err := a.clientService.ExportAll()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -588,6 +671,12 @@ type importClientsRequest struct {
 // mirroring the inbound import flow. The data string is itself a JSON-encoded
 // []ClientCreatePayload, so it is unmarshalled in a second step.
 func (a *ClientController) importClients(c *gin.Context) {
+	// These operate on every client on the panel, not on one reseller's
+	// groups: a reseller resetting all traffic would wipe other
+	// resellers' counters.
+	if !requireAdmin(c) {
+		return
+	}
 	var req importClientsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -615,6 +704,12 @@ func (a *ClientController) importClients(c *gin.Context) {
 }
 
 func (a *ClientController) delOrphans(c *gin.Context) {
+	// These operate on every client on the panel, not on one reseller's
+	// groups: a reseller resetting all traffic would wipe other
+	// resellers' counters.
+	if !requireAdmin(c) {
+		return
+	}
 	deleted, err := a.clientService.DeleteOrphans()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -625,6 +720,9 @@ func (a *ClientController) delOrphans(c *gin.Context) {
 }
 
 func (a *ClientController) resetTrafficByEmail(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	needRestart, err := a.clientService.ResetTrafficByEmail(&a.inboundService, email)
 	if err != nil {
@@ -644,6 +742,9 @@ type trafficUpdateRequest struct {
 }
 
 func (a *ClientController) updateTrafficByEmail(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	var req trafficUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -659,17 +760,28 @@ func (a *ClientController) updateTrafficByEmail(c *gin.Context) {
 }
 
 func (a *ClientController) getIps(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	infos, err := a.inboundService.GetClientIpsWithNodes(email)
 	jsonObj(c, infos, err)
 }
 
 func (a *ClientController) clientIpsByGuid(c *gin.Context) {
+	// Panel-wide: the live-IP map is only useful for the owning reseller.
 	data, err := a.inboundService.GetClientIpsByGuid()
-	jsonObj(c, data, err)
+	if err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	jsonObj(c, filterClientIpsForRequest(c, data), nil)
 }
 
 func (a *ClientController) clearIps(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	if err := a.inboundService.ClearClientIps(email); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.updateSuccess"), err)
@@ -679,11 +791,17 @@ func (a *ClientController) clearIps(c *gin.Context) {
 }
 
 func (a *ClientController) getHwids(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	infos, err := a.clientService.ListClientHwids(c.Param("email"))
 	jsonObj(c, infos, err)
 }
 
 func (a *ClientController) clearHwids(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	if err := a.clientService.ClearClientHwids(c.Param("email")); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.updateSuccess"), err)
 		return
@@ -692,6 +810,9 @@ func (a *ClientController) clearHwids(c *gin.Context) {
 }
 
 func (a *ClientController) deleteHwid(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -705,6 +826,9 @@ func (a *ClientController) deleteHwid(c *gin.Context) {
 }
 
 func (a *ClientController) setHwidBlocked(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("invalid device id"))
@@ -726,19 +850,29 @@ func (a *ClientController) onlines(c *gin.Context) {
 }
 
 func (a *ClientController) onlinesByGuid(c *gin.Context) {
-	jsonObj(c, a.inboundService.GetOnlineClientsByGuid(), nil)
+	// Panel-wide: filter to the reseller's own inbounds instead of guarding an
+	// email that this route does not even carry.
+	jsonObj(c, filterOnlineGuidsForRequest(c, a.inboundService.GetOnlineClientsByGuid()), nil)
 }
 
 func (a *ClientController) activeInbounds(c *gin.Context) {
-	jsonObj(c, a.inboundService.GetActiveInboundsByGuid(), nil)
+	// Panel-wide: a reseller only learns which of its own inbounds are busy.
+	jsonObj(c, filterActiveInboundsForRequest(c, a.inboundService.GetActiveInboundsByGuid()), nil)
 }
 
 func (a *ClientController) lastOnline(c *gin.Context) {
 	data, err := a.inboundService.GetClientsLastOnline()
-	jsonObj(c, data, err)
+	if err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	jsonObj(c, filterLastOnlineForRequest(c, data), nil)
 }
 
 func (a *ClientController) getTrafficByEmail(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	traffic, err := a.inboundService.GetClientTrafficByEmail(email)
 	if err != nil {
@@ -749,6 +883,9 @@ func (a *ClientController) getTrafficByEmail(c *gin.Context) {
 }
 
 func (a *ClientController) getUsageHistory(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	email := c.Param("email")
 	history, err := a.clientService.GetUsageHistory(email)
 	if err != nil {
@@ -759,6 +896,11 @@ func (a *ClientController) getUsageHistory(c *gin.Context) {
 }
 
 func (a *ClientController) getSubLinks(c *gin.Context) {
+	// The subscription content is keyed by sub id alone: without this guard a
+	// reseller could read any subscription on the panel by guessing one.
+	if !allowedSubIdForCaller(c, c.Param("subId")) {
+		return
+	}
 	links, err := a.inboundService.GetSubLinks(resolveHost(c), c.Param("subId"))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -768,6 +910,9 @@ func (a *ClientController) getSubLinks(c *gin.Context) {
 }
 
 func (a *ClientController) getClientLinks(c *gin.Context) {
+	if !requireClientScope(c, c.Param("email")) {
+		return
+	}
 	links, err := a.inboundService.GetAllClientLinks(resolveHost(c), c.Param("email"))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -781,6 +926,11 @@ func (a *ClientController) generateHappLink(c *gin.Context) {
 	clientID, err := strconv.Atoi(c.Param("id"))
 	if err != nil || clientID < 1 {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), service.ErrHappLinkUnavailable)
+		return
+	}
+	// The route carries a client id, so the guard has to resolve the client's
+	// email before it can check it against the reseller's scope.
+	if !requireClientIdScope(c, clientID) {
 		return
 	}
 	result, err := a.happGenerator.Generate(c.Request.Context(), clientID, c.Request.Host)
@@ -803,8 +953,10 @@ func (a *ClientController) detach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if !guardResellerInbounds(c, body.InboundIds) {
-		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("reseller has no access to one or more selected inbounds"))
+	if !requireClientScope(c, email) {
+		return
+	}
+	if !requireInboundsScope(c, body.InboundIds) {
 		return
 	}
 	needRestart, err := a.clientService.DetachByEmailMany(&a.inboundService, email, body.InboundIds)
@@ -833,6 +985,9 @@ func (a *ClientController) bulkResetTraffic(c *gin.Context) {
 	var req bulkResetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if !requireClientsScope(c, req.Emails) {
 		return
 	}
 	affected, err := a.clientService.BulkResetTraffic(&a.inboundService, req.Emails)
@@ -907,4 +1062,38 @@ func allInboundsAllowed(c *gin.Context, ids []int) bool {
 		}
 	}
 	return true
+}
+
+// recordEmails collects the emails of a client record slice so a scope guard
+// can check a whole lookup result in one call.
+func recordEmails(records []*model.ClientRecord) []string {
+	emails := make([]string, 0, len(records))
+	for _, rec := range records {
+		if rec == nil {
+			continue
+		}
+		emails = append(emails, rec.Email)
+	}
+	return emails
+}
+
+// bodyInboundIds reports the inbound ids named by a partial-update body and
+// whether the key was present at all.
+//
+// The distinction matters: an omitted key keeps the stored value, so it must
+// not be treated as "attach to nothing", while an explicit list is the real
+// target set the reseller is moving the client onto.
+func bodyInboundIds(body []byte) ([]int, bool) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, false
+	}
+	if _, ok := raw["inboundIds"]; !ok {
+		return nil, false
+	}
+	var ids []int
+	if err := json.Unmarshal(raw["inboundIds"], &ids); err != nil {
+		return nil, false
+	}
+	return ids, true
 }

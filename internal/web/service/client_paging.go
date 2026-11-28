@@ -63,6 +63,13 @@ type ClientPageParams struct {
 	HasTgID    string `form:"hasTgId"`
 	HasComment string `form:"hasComment"`
 	Group      string `form:"group"`
+
+	// ScopeInboundIDs restricts the result to the clients attached to one of
+	// these inbounds. It is deliberately not a query parameter: the panel admin
+	// leaves it empty (no restriction) and the reseller controller fills it with
+	// the inbounds of the groups the reseller owns. Reading it from the form
+	// would let a reseller widen its own scope.
+	ScopeInboundIDs []int `form:"-"`
 }
 
 // ClientPageResponse is the shape returned by ListPaged. `Total` is the
@@ -244,6 +251,13 @@ func (q clientQuery) applyParams(tx *gorm.DB, params ClientPageParams, onlines [
 		tx = tx.Where(cond, args...)
 	}
 
+	// The reseller scope is applied first and unconditionally: it is not a
+	// user-supplied filter, so no other predicate may be able to defeat it.
+	if len(params.ScopeInboundIDs) > 0 {
+		where("EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = c.id AND ci.inbound_id IN ?)",
+			params.ScopeInboundIDs)
+	}
+
 	if needle := strings.TrimSpace(params.Search); needle != "" {
 		cond, args := clientSearchCond(caseVariants(needle))
 		where(cond, args...)
@@ -394,19 +408,33 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	onlines := inboundSvc.GetOnlineClients()
 	q := newClientQuery(db, time.Now().UnixMilli(), expireDiffMs, trafficDiffBytes)
 
+	// The total count and the summary cards describe the whole (scoped) set,
+	// not the filtered page the caller is looking at: the cards must keep
+	// counting every client even while the table shows three of them. So the
+	// totals are computed from a scope-only parameter set, and the reseller
+	// scope rides along on both so a reseller never sees panel-wide numbers.
+	//
+	// Authored, not filtered: stripping everything except the scope keeps the
+	// cards whole-panel for the admin and own-groups-only for a reseller.
+	scopeOnly := ClientPageParams{ScopeInboundIDs: params.ScopeInboundIDs}
+
+	// The whole (scoped) set, then the same set with the page filters applied.
+	wholeSet, _ := q.applyParams(q.from(), scopeOnly, onlines)
+	pageSet, narrowed := q.applyParams(q.from(), params, onlines)
+
 	var total int64
-	if err := db.Model(&model.ClientRecord{}).Count(&total).Error; err != nil {
+	if err := wholeSet.Count(&total).Error; err != nil {
 		return nil, err
 	}
 
-	summary, err := q.summary(onlines, int(total))
+	summary, err := q.summary(scopeOnly, onlines, int(total))
 	if err != nil {
 		return nil, err
 	}
 
 	filtered := total
-	if scoped, narrowed := q.applyParams(q.from(), params, onlines); narrowed {
-		if err := scoped.Count(&filtered).Error; err != nil {
+	if narrowed {
+		if err := pageSet.Count(&filtered).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -501,13 +529,23 @@ func (q clientQuery) pageRows(params ClientPageParams, onlines []string, offset,
 	return items, nil
 }
 
-func (q clientQuery) summary(onlines []string, total int) (ClientsSummary, error) {
+// summary builds the dashboard cards. It takes the full params rather than
+// just the online set because the reseller scope has to be re-applied to every
+// aggregate: the cards count the reseller's clients, not the panel's.
+func (q clientQuery) summary(params ClientPageParams, onlines []string, total int) (ClientsSummary, error) {
 	s := ClientsSummary{
 		Total:    total,
 		Online:   []string{},
 		Depleted: []string{},
 		Expiring: []string{},
 		Deactive: []string{},
+	}
+
+	// A fresh scoped base for each aggregate, so no caller has to remember to
+	// apply the scope itself.
+	scopedFrom := func() *gorm.DB {
+		tx, _ := q.applyParams(q.from(), params, onlines)
+		return tx
 	}
 
 	var counts struct {
@@ -518,7 +556,7 @@ func (q clientQuery) summary(onlines []string, total int) (ClientsSummary, error
 	}
 	// SUM over an empty table yields NULL, which not every driver scans into an
 	// int; COALESCE keeps a panel with no clients from erroring out.
-	if err := q.from().Select(
+	if err := scopedFrom().Select(
 		"COALESCE(SUM(CASE WHEN " + q.activeExpr() + " THEN 1 ELSE 0 END), 0) AS active," +
 			" COALESCE(SUM(CASE WHEN " + q.depletedExpr() + " THEN 1 ELSE 0 END), 0) AS depleted," +
 			" COALESCE(SUM(CASE WHEN " + q.expiringExpr() + " THEN 1 ELSE 0 END), 0) AS expiring," +
@@ -547,7 +585,7 @@ func (q clientQuery) summary(onlines []string, total int) (ClientsSummary, error
 			continue
 		}
 		var emails []string
-		if err := q.from().Where(b.cond).
+		if err := scopedFrom().Where(b.cond).
 			Order("c.id ASC").Limit(clientSummaryEmailCap).
 			Pluck("c.email", &emails).Error; err != nil {
 			return s, err
@@ -557,7 +595,7 @@ func (q clientQuery) summary(onlines []string, total int) (ClientsSummary, error
 		}
 	}
 
-	online, onlineCount, err := q.onlineEmails(onlines)
+	online, onlineCount, err := q.onlineEmails(params, onlines)
 	if err != nil {
 		return s, err
 	}
@@ -569,12 +607,18 @@ func (q clientQuery) summary(onlines []string, total int) (ClientsSummary, error
 // onlineEmails intersects the emails xray reports as connected with the enabled
 // clients this panel stores. The online set lives in memory and is bounded by
 // live connections, so it drives the query rather than a scan of every client.
-func (q clientQuery) onlineEmails(onlines []string) ([]string, int, error) {
+func (q clientQuery) onlineEmails(params ClientPageParams, onlines []string) ([]string, int, error) {
 	matched := []string{}
 	count := 0
 	for _, batch := range chunkStrings(onlines, sqlInChunk) {
 		var page []string
-		if err := q.db.Model(&model.ClientRecord{}).
+		tx := q.db.Model(&model.ClientRecord{})
+		if len(params.ScopeInboundIDs) > 0 {
+			tx = tx.Where(
+				"EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = clients.id AND ci.inbound_id IN ?)",
+				params.ScopeInboundIDs)
+		}
+		if err := tx.
 			Where("COALESCE(enable, FALSE) = TRUE AND email IN ?", batch).
 			Order("id ASC").
 			Pluck("email", &page).Error; err != nil {

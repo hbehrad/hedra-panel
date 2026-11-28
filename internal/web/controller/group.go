@@ -14,13 +14,19 @@ type GroupController struct {
 	xrayService   service.XrayService
 }
 
-func NewGroupController(g *gin.RouterGroup) *GroupController {
+// NewGroupController mounts the client-name group routes. Callers pass the
+// guards they want applied to the whole group; the panel API passes
+// middleware.RequireAdmin because these groups are panel-wide.
+func NewGroupController(g *gin.RouterGroup, guards ...gin.HandlerFunc) *GroupController {
 	a := &GroupController{}
-	a.initRouter(g)
+	a.initRouter(g, guards...)
 	return a
 }
 
-func (a *GroupController) initRouter(g *gin.RouterGroup) {
+func (a *GroupController) initRouter(g *gin.RouterGroup, guards ...gin.HandlerFunc) {
+	if len(guards) > 0 {
+		g.Use(guards...)
+	}
 	g.GET("/groups", a.list)
 	g.GET("/groups/:name/emails", a.emails)
 	g.POST("/groups/create", a.create)

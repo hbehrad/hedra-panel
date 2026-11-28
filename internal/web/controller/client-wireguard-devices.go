@@ -7,7 +7,11 @@ import (
 )
 
 func (a *ClientController) wireguardDevices(c *gin.Context) {
-	devices, err := a.clientService.WireguardDevices(c.Query("email"))
+	email := c.Query("email")
+	if !requireClientScope(c, email) {
+		return
+	}
+	devices, err := a.clientService.WireguardDevices(email)
 	jsonObj(c, devices, err)
 }
 
@@ -31,7 +35,11 @@ func (a *ClientController) addWireguardDevice(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
-	a.finishWireguardDeviceWrite(c, a.clientService.AddWireguardDevice(c.Query("email"), body.Name))
+	email := c.Query("email")
+	if !requireClientScope(c, email) {
+		return
+	}
+	a.finishWireguardDeviceWrite(c, a.clientService.AddWireguardDevice(email, body.Name))
 }
 
 func (a *ClientController) updateWireguardDevice(c *gin.Context) {
@@ -40,11 +48,19 @@ func (a *ClientController) updateWireguardDevice(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
-	a.finishWireguardDeviceWrite(c, a.clientService.UpdateWireguardDevice(c.Query("email"), c.Param("deviceId"), patch))
+	email := c.Query("email")
+	if !requireClientScope(c, email) {
+		return
+	}
+	a.finishWireguardDeviceWrite(c, a.clientService.UpdateWireguardDevice(email, c.Param("deviceId"), patch))
 }
 
 func (a *ClientController) deleteWireguardDevice(c *gin.Context) {
-	a.finishWireguardDeviceWrite(c, a.clientService.DeleteWireguardDevice(c.Query("email"), c.Param("deviceId")))
+	email := c.Query("email")
+	if !requireClientScope(c, email) {
+		return
+	}
+	a.finishWireguardDeviceWrite(c, a.clientService.DeleteWireguardDevice(email, c.Param("deviceId")))
 }
 
 func (a *ClientController) setWireguardDeviceLimit(c *gin.Context) {
@@ -55,5 +71,9 @@ func (a *ClientController) setWireguardDeviceLimit(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
-	a.finishWireguardDeviceWrite(c, a.clientService.SetWireguardDeviceLimit(c.Query("email"), body.Limit))
+	email := c.Query("email")
+	if !requireClientScope(c, email) {
+		return
+	}
+	a.finishWireguardDeviceWrite(c, a.clientService.SetWireguardDeviceLimit(email, body.Limit))
 }

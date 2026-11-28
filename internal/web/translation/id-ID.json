@@ -884,7 +884,8 @@
           "switchFailed": "Tidak bisa mengganti: target gagal pemeriksaan atau tes REALITY nyata",
           "switched": "Diganti ke {target}"
         }
-      }
+      },
+      "myInboundGroups": "Grup masuk saya"
     },
     "clients": {
       "tabBasics": "Dasar",

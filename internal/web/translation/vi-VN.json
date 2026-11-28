@@ -884,7 +884,8 @@
           "switchFailed": "Không chuyển được: mục tiêu không qua phép kiểm tra hoặc kiểm tra REALITY thật",
           "switched": "Đã chuyển sang {target}"
         }
-      }
+      },
+      "myInboundGroups": "Nhóm nhập của tôi"
     },
     "clients": {
       "tabBasics": "Cơ bản",

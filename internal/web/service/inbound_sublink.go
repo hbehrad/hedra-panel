@@ -40,13 +40,20 @@ func (s *InboundService) GetSubLinks(host, subId string) ([]string, error) {
 }
 
 func (s *InboundService) GetAllInboundLinks(host string, userId int) ([]string, error) {
-	provider := subLinkProvider()
-	if provider == nil {
-		return nil, common.NewError("sub link provider not registered")
-	}
 	inbounds, err := s.GetInbounds(userId)
 	if err != nil {
 		return nil, err
+	}
+	return s.GetAllInboundLinksForInbounds(host, inbounds)
+}
+
+// GetAllInboundLinksForInbounds renders the share links of the given inbounds.
+// The reseller path passes the inbounds of its own groups, so it never sees a
+// link that belongs to another reseller's traffic.
+func (s *InboundService) GetAllInboundLinksForInbounds(host string, inbounds []*model.Inbound) ([]string, error) {
+	provider := subLinkProvider()
+	if provider == nil {
+		return nil, common.NewError("sub link provider not registered")
 	}
 	return provider.LinksForInbounds(host, inbounds), nil
 }

@@ -388,6 +388,122 @@ export const sections: readonly Section[] = [
         ],
       },
       {
+        method: 'GET',
+        path: '/panel/api/inbounds/groups',
+        summary:
+          'List inbound groups, each carrying a server-computed inboundCount (the number of inbounds attached via inbound_group_inbounds). A reseller session sees only the groups the super-admin assigned to it; the panel admin sees every group, so the response is already scoped — never filter it again on the client.',
+        responseSchema: 'InboundGroup',
+        responseSchemaArray: true,
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/inbounds/groups/:id',
+        summary: 'Fetch a single inbound group by numeric ID.',
+        responseSchema: 'InboundGroup',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+        errorResponse: '{\n  "success": false,\n  "msg": "reseller is not allowed to manage this resource"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups',
+        summary:
+          'Create an inbound group. Panel-admin only: a group is the unit a reseller is granted, so letting a reseller create one would let it mint its own scope.',
+        body: '{\n  "name": "milad",\n  "description": "Milad’s inbounds"\n}',
+        responseSchema: 'InboundGroup',
+        errorResponse: '{\n  "success": false,\n  "msg": "this action is restricted to the panel administrator"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups/:id',
+        summary:
+          'Rename or re-describe an inbound group. The id in the path wins over any id in the body. Panel-admin only.',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+        body: '{\n  "name": "milad-eu",\n  "description": "Milad’s EU inbounds"\n}',
+        responseSchema: 'InboundGroup',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups/:id/delete',
+        summary:
+          'Delete an inbound group and its membership rows. Panel-admin only.',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/inbounds/groups/:id/inbounds',
+        summary:
+          'List the inbounds that belong to a group. This is where a reseller’s reach comes from: the inbounds listed here are exactly the ones it may manage clients on.',
+        responseSchema: 'Inbound',
+        responseSchemaArray: true,
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups/:id/inbounds/add',
+        summary:
+          'Attach one inbound to a group. The membership is the grant, so this is panel-admin only — adding an inbound to a group a reseller owns widens that reseller’s scope.',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+        body: '{\n  "inboundId": 3\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups/:id/inbounds/remove',
+        summary:
+          'Detach one inbound from a group. Panel-admin only: removing an inbound shrinks what the group’s resellers can reach, and the panel administrator decides that.',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+        body: '{\n  "inboundId": 3\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/inbounds/groups/:id/clients',
+        summary:
+          'List the clients attached to the inbounds of a group, filtered to the caller’s own clients. A reseller only ever sees its own clients here.',
+        responseSchema: 'ClientRecord',
+        responseSchemaArray: true,
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups/:id/clients/link',
+        summary:
+          'Attach one client to a group. Panel-admin only: the link decides which reseller a client belongs to.',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+        body: '{\n  "clientId": 12\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/groups/:id/clients/unlink',
+        summary:
+          'Detach one client from a group. Panel-admin only: detaching hands the client to no reseller at all, so it is not a reseller’s decision.',
+        params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
+        body: '{\n  "clientId": 12\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/activity',
+        summary:
+          'Audit-log page for the panel: newest first, with optional actorType, actorId, action, groupId, since (unix ms) and limit filters. Panel-admin only — a reseller reading the log could learn the identities of other resellers.',
+        response:
+          '{\n  "success": true,\n  "obj": {\n    "items": [\n      { "id": 1, "actorType": "reseller", "actorName": "milad", "action": "client.create", "targetType": "client", "targetName": "alice@x" }\n    ],\n    "total": 1\n  }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/report/groups',
+        summary:
+          'Per-group traffic report over one or more groups, sent as the groupIds query parameter (comma-separated; omit it for every group the caller may see). A reseller session can only ever ask about its own groups: the requested ids are replaced by the groups assigned to it, so a reseller asking for somebody else’s group id gets its own report instead — it cannot be used to read across groups.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "groupId": 1, "groupName": "milad", "clientCount": 3, "up": 1024, "down": 2048 }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/inbounds/resellers',
+        summary:
+          'Reseller administration, dispatched on the body’s action field: list, create, update, delete. A reseller is a login that is granted a set of inbound groups and can only manage the clients on those groups’ inbounds. Panel-admin only — a reseller that could rewrite this table would grant itself every group.',
+        body: '{\n  "action": "create",\n  "username": "milad",\n  "password": "secret",\n  "note": "Iran reseller",\n  "groupIds": [1]\n}',
+        responseSchema: 'Reseller',
+        errorResponse: '{\n  "success": false,\n  "msg": "this action is restricted to the panel administrator"\n}',
+      },
+      {
         method: 'POST',
         path: '/panel/api/inbounds/pushClientTraffics',
         summary:

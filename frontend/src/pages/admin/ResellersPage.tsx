@@ -21,7 +21,7 @@ import AppSidebar from '@/layouts/AppSidebar';
 interface InboundGroup {
   id: number;
   name: string;
-  inbound_count: number;
+  inboundCount: number;
 }
 
 interface Reseller {
@@ -210,7 +210,7 @@ export default function ResellersPage() {
               value={formGroups}
               onChange={setFormGroups}
               placeholder={t('selectGroups')}
-              options={groups.map((g) => ({ value: g.id, label: `${g.name} (${g.inbound_count})` }))}
+              options={groups.map((g) => ({ value: g.id, label: `${g.name} (${g.inboundCount})` }))}
             />
           </Form.Item>
           <Form.Item label={t('enable')}>

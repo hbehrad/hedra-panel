@@ -277,7 +277,7 @@ export default function ClientFormModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
-  const [inboundGroups, setInboundGroups] = useState<{ id: number; name: string; inbound_count: number }[]>([]);
+  const [inboundGroups, setInboundGroups] = useState<{ id: number; name: string; inboundCount: number }[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [groupsLoading, setGroupsLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -625,7 +625,7 @@ export default function ClientFormModal({
     (async () => {
       setGroupsLoading(true);
       try {
-        const msg = await HttpUtil.get<{ id: number; name: string; inbound_count: number }[]>(
+        const msg = await HttpUtil.get<{ id: number; name: string; inboundCount: number }[]>(
           '/panel/api/inbounds/groups',
         );
         if (!cancelled && msg.success && msg.obj) setInboundGroups(msg.obj);
@@ -1287,7 +1287,7 @@ export default function ClientFormModal({
                             onChange={handleGroupSelect}
                             options={inboundGroups.map((g) => ({
                               value: g.id,
-                              label: `${g.name} (${g.inbound_count})`,
+                              label: `${g.name} (${g.inboundCount})`,
                             }))}
                           />
                         </Form.Item>

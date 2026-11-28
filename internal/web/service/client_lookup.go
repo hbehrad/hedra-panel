@@ -25,6 +25,19 @@ func (s *ClientService) GetRecordByEmail(tx *gorm.DB, email string) (*model.Clie
 	return row, nil
 }
 
+// GetRecordByID resolves a client record by its primary key. Lookups that are
+// keyed by client id (a happ link, say) use it to reach the email the
+// authorization guards are written against.
+func (s *ClientService) GetRecordByID(id int) (*model.ClientRecord, error) {
+	tx := database.GetDB()
+	row := &model.ClientRecord{}
+	err := tx.Where("id = ?", id).First(row).Error
+	if err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
 // EffectiveFlow returns the client's flow from the first flow-capable inbound
 // it is attached to (lowest inbound_id with a non-empty flow_override). The
 // canonical clients.Flow column is unreliable for multi-inbound clients: a

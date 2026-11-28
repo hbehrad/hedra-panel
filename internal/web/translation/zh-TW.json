@@ -884,7 +884,8 @@
           "switchFailed": "無法切換：目標未通過檢查或真實 REALITY 測試",
           "switched": "已切換到 {target}"
         }
-      }
+      },
+      "myInboundGroups": "我的入站組"
     },
     "clients": {
       "tabBasics": "基本",
