@@ -10,7 +10,6 @@ export interface ClientStats {
   down: number;
   total: number;
   trafficRatio: number;
-  trafficRatio: number;
   expiryTime: number;
   enable?: boolean;
   inboundId?: number;
@@ -28,7 +27,6 @@ export type DBInboundInit = Partial<{
   up: number;
   down: number;
   total: number;
-  trafficRatio: number;
   trafficRatio: number;
   remark: string;
   enable: boolean;
@@ -80,7 +78,6 @@ export class DBInbound {
   up: number;
   down: number;
   total: number;
-  trafficRatio: number;
   trafficRatio: number;
   remark: string;
   enable: boolean;

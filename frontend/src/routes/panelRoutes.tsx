@@ -42,7 +42,12 @@ export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/inbounds', titleKey: 'menu.inbounds', icon: ImportOutlined, component: InboundsPage },
   { path: '/clients', titleKey: 'menu.clients', icon: TeamOutlined, component: ClientsPage },
   { path: '/groups', titleKey: 'menu.groups', icon: ClusterOutlined, component: GroupsPage },
-  { path: '/report/groups', titleKey: 'menu.groupReport', icon: PieChartOutlined, component: GroupReportPage },
+  {
+    path: '/report/groups',
+    titleKey: 'menu.groupReport',
+    icon: PieChartOutlined,
+    component: GroupReportPage,
+  },
   { path: '/resellers', titleKey: 'menu.resellers', icon: TeamOutlined, component: ResellersPage },
   { path: '/activity', titleKey: 'menu.activity', icon: AuditOutlined, component: ActivityLogPage },
   { path: '/nodes', titleKey: 'menu.nodes', icon: ClusterOutlined, component: NodesPage },

@@ -896,6 +896,7 @@ export const InboundSchema = z.object({
   subSortIndex: z.number().int(),
   tag: z.string(),
   total: z.number().int(),
+  trafficRatio: z.number().gt(0),
   trafficReset: z.enum(['never', 'hourly', 'daily', 'weekly', 'monthly']),
   trafficResetDay: z.number().int().min(1).max(31),
   up: z.number().int(),
@@ -921,6 +922,16 @@ export const InboundFallbackSchema = z.object({
   xver: z.number().int(),
 });
 export type InboundFallback = z.infer<typeof InboundFallbackSchema>;
+
+export const InboundGroupSchema = z.object({
+  createdAt: z.number().int(),
+  description: z.string(),
+  id: z.number().int(),
+  inboundCount: z.number().int(),
+  name: z.string(),
+  updatedAt: z.number().int(),
+});
+export type InboundGroup = z.infer<typeof InboundGroupSchema>;
 
 export const InboundOptionSchema = z.object({
   awgServer: z.lazy(() => ServerSettingsSchema).nullable().optional(),
@@ -1128,6 +1139,7 @@ export const OutboundTrafficsSchema = z.object({
   id: z.number().int(),
   tag: z.string(),
   total: z.number().int(),
+  trafficRatio: z.number().gt(0),
   up: z.number().int(),
 });
 export type OutboundTraffics = z.infer<typeof OutboundTrafficsSchema>;
@@ -1237,6 +1249,27 @@ export const RealityWatchStatusSchema = z.object({
   target: z.string(),
 });
 export type RealityWatchStatus = z.infer<typeof RealityWatchStatusSchema>;
+
+export const ResellerSchema = z.object({
+  createdAt: z.number().int(),
+  enable: z.boolean(),
+  id: z.number().int(),
+  note: z.string(),
+  updatedAt: z.number().int(),
+  username: z.string(),
+});
+export type Reseller = z.infer<typeof ResellerSchema>;
+
+export const ResellerRecordSchema = z.object({
+  createdAt: z.number().int(),
+  enable: z.boolean(),
+  groupIds: z.array(z.number().int()),
+  id: z.number().int(),
+  note: z.string(),
+  updatedAt: z.number().int(),
+  username: z.string(),
+});
+export type ResellerRecord = z.infer<typeof ResellerRecordSchema>;
 
 export const ServerSettingsSchema = z.object({
   contentPaddingAddition: z.string().optional(),

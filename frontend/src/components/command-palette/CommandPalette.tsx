@@ -76,7 +76,10 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
     'masque',
   ],
   '/clients': ['clients', 'users', 'sub', 'traffic', 'quota'],
-  '/groups': ['groups', 'tags', 'batch'],
+  '/groups': ['groups', 'tags', 'batch', 'inbound groups'],
+  '/report/groups': ['group report', 'traffic report', 'group traffic', 'usage'],
+  '/resellers': ['resellers', 'reseller', 'dealers', 'partners', 'scope'],
+  '/activity': ['activity', 'audit', 'log', 'history'],
   '/nodes': ['nodes', 'servers', 'cluster', 'remote nodes'],
   '/hosts': ['hosts', 'sni', 'domains'],
   '/outbound': ['outbounds', 'freedom', 'blackhole', 'socks', 'http', 'warp', 'nord', 'pia'],
@@ -84,7 +87,6 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/settings': ['settings', 'config', 'port', 'password', 'ssl', 'telegram'],
   '/xray': ['xray', 'templates', 'balancer', 'dns'],
   '/api-docs': ['api', 'api docs', 'swagger', 'rest api', 'endpoints'],
-  '/sponsors': ['sponsors', 'sponsor', 'partners'],
 };
 
 export default function CommandPalette() {

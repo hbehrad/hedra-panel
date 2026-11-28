@@ -131,10 +131,10 @@
     "themeDark": "Tối",
     "themeUltraDark": "Siêu tối",
     "themeSystem": "Hệ thống",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Quyên góp"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "Đã chuyển sang {target}"
         }
       },
-      "myInboundGroups": "Nhóm nhập của tôi"
+      "inboundGroups": "Nhóm inbound",
+      "tag": "Thẻ"
     },
     "clients": {
       "tabBasics": "Cơ bản",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "Nhãn quảng cáo",
       "fieldGroup": "Nhóm",
       "changes": "Thay đổi",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "Nhóm inbound",
+      "selectGroup": "Chọn một nhóm để tự động gán các inbound của nhóm đó"
     },
     "groups": {
       "name": "Tên",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "tùy chọn",
+      "inboundMembers": "Thành viên inbound của nhóm",
+      "inboundCount": "Số inbound",
+      "addInboundsToGroup": "Thêm inbound vào nhóm",
+      "groupDescription": "Mô tả"
     },
     "nodes": {
       "restartXray": "Khởi động lại Xray",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "Nhập một số duy nhất từ 0 đến 65535"
       },
       "dragToReorder": "Kéo để sắp xếp lại {name}"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Tắt",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "Hành động",
+      "createdAt": "Thời điểm tạo",
+      "desc": "Mô tả",
+      "name": "Tên",
+      "operate": "Menu"
+    },
+    "sponsors": {
+      "title": "Nhà tài trợ",
+      "intro": "Các đối tác này hỗ trợ sự phát triển của bảng điều khiển.",
+      "tag": "Nhà tài trợ",
+      "visit": "Truy cập",
+      "become": "Trở thành nhà tài trợ",
+      "yourBrand": "Thương hiệu của bạn ở đây",
+      "yourBrandText": "Tiếp cận hàng nghìn người dùng bảng điều khiển bằng một liên kết trên trang này."
     }
   },
   "tgbot": {

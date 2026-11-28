@@ -72,7 +72,8 @@ import ClientTrafficCell from '@/components/clients/ClientTrafficCell';
 import ClientSpeedTag, { isActiveSpeed } from '@/components/clients/ClientSpeedTag';
 import ClientCardComment from '@/components/clients/ClientCardComment';
 import AppSidebar from '@/layouts/AppSidebar';
-import { IntlUtil, SizeFormatter } from '@/utils';
+import { HttpUtil, IntlUtil, SizeFormatter } from '@/utils';
+import type { InboundGroup } from '@/schemas/inbound';
 import { setMessageInstance } from '@/utils/messageBus';
 import { LazyMount } from '@/components/utility';
 import {
@@ -393,6 +394,16 @@ export default function ClientsPage() {
     refetch: refetchHosts,
   } = useHostsQuery();
   const hostsError = hosts.length > 0 ? '' : hostsFetchError;
+
+  // Inbound groups for the client form group→inbounds auto-fill.
+  const [inboundGroups, setInboundGroups] = useState<InboundGroup[]>([]);
+  useEffect(() => {
+    HttpUtil.get<InboundGroup[]>('/panel/api/inbounds/groups', undefined, { silent: true })
+      .then((msg) => {
+        if (msg?.success && Array.isArray(msg.obj)) setInboundGroups(msg.obj);
+      })
+      .catch(() => {});
+  }, []);
 
   const [togglingEmail, setTogglingEmail] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -1939,6 +1950,7 @@ export default function ClientsPage() {
             attachedExternalLinks={editingExternalLinks}
             tunnelAllowedIPs={editingTunnelAllowedIPs}
             inbounds={inbounds}
+            inboundGroups={inboundGroups}
             tgBotEnable={tgBotEnable}
             groups={allGroups}
             save={onSave}

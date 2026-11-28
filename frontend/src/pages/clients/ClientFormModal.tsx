@@ -52,6 +52,7 @@ import type {
 import { useFail2banStatusQuery, getLimitIpNotice } from '@/api/queries/useFail2banStatusQuery';
 import ClientRenewalFields from './ClientRenewalFields';
 import { ClientFormSchema, ClientCreateFormSchema, type ClientFormValues } from '@/schemas/client';
+import type { InboundGroup } from '@/schemas/inbound';
 import './ClientFormModal.css';
 
 const FLOW_OPTIONS = Object.values(TLS_FLOW_CONTROL);
@@ -105,6 +106,7 @@ interface ClientFormModalProps {
   mode: Mode;
   client: ClientRecord | null;
   inbounds: InboundOption[];
+  inboundGroups?: InboundGroup[];
   attachedExternalLinks?: ExternalLink[];
   attachedIds?: number[];
   tunnelAllowedIPs?: Record<number, string>;
@@ -246,6 +248,7 @@ export default function ClientFormModal({
   tunnelAllowedIPs = {},
   tgBotEnable = false,
   groups = [],
+  inboundGroups = [],
   save,
   resetTraffic,
   onOpenChange,
@@ -278,6 +281,8 @@ export default function ClientFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
   const [resetting, setResetting] = useState(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
+  const [groupInboundsLoading, setGroupInboundsLoading] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
   const [ipsClearing, setIpsClearing] = useState(false);
@@ -301,6 +306,49 @@ export default function ClientFormModal({
   const fail2ban = useFail2banStatusQuery();
   const limitIpDisabled = !fail2ban.usable;
   const limitIpNotice = getLimitIpNotice(fail2ban, t);
+
+  // When a group is selected, fetch its inbounds and auto-fill the selection.
+  // Only inbounds the client form can actually attach are picked: the picker
+  // ignores every other protocol, so selecting one would leave a hidden id in
+  // the form that the admin never sees.
+  const attachableInboundIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const row of inbounds || []) {
+      if (row && MULTI_CLIENT_PROTOCOLS.has(row.protocol || '')) ids.add(row.id);
+    }
+    return ids;
+  }, [inbounds]);
+
+  async function loadGroupInbounds(groupId: number | null) {
+    setSelectedGroupId(groupId);
+    if (!groupId) {
+      // User cleared the group: keep current selection (user manually picked inbounds)
+      return;
+    }
+    setGroupInboundsLoading(true);
+    try {
+      const msg = (await HttpUtil.get<Array<{ id: number; tag: string; remark: string }>>(
+        `/panel/api/inbounds/groups/${encodeURIComponent(groupId)}/inbounds`,
+      )) as ApiMsg<Array<{ id: number; tag: string; remark: string }>>;
+      if (msg?.success && Array.isArray(msg.obj)) {
+        const ids = msg.obj.map((ib) => ib.id).filter((id) => attachableInboundIds.has(id));
+        methods.setValue('inboundIds', ids);
+      }
+    } catch {
+      // Silently fail — user can still pick manually
+    } finally {
+      setGroupInboundsLoading(false);
+    }
+  }
+
+  const groupOptions = useMemo(
+    () =>
+      (inboundGroups || []).map((g) => ({
+        label: g.name,
+        value: g.id,
+      })),
+    [inboundGroups],
+  );
 
   // Declared ahead of the seeding effect below (which needs them to resolve
   // which specific wg/awg inbound this client is attached to, for seeding
@@ -327,6 +375,9 @@ export default function ClientFormModal({
     if (!open) return;
     setIpsModalOpen(false);
     setHwidsModalOpen(false);
+    // The group dropdown is a shortcut, not a field: it never survives a
+    // reopen, so a stale group never claims to own the seeded inbounds.
+    setSelectedGroupId(null);
 
     if (isEdit && client) {
       const et = Number(client.expiryTime) || 0;
@@ -1227,6 +1278,25 @@ export default function ClientFormModal({
                             </FormField>
                           </Col>
                         </Row>
+                      )}
+
+                      {/* Inbound group selector — picks all inbounds from a group at once */}
+                      {inboundGroups.length > 0 && (
+                        <Form.Item
+                          label={t('pages.clients.inboundGroup')}
+                          htmlFor={`${uid}-inbound-group`}
+                        >
+                          <Select
+                            id={`${uid}-inbound-group`}
+                            allowClear
+                            loading={groupInboundsLoading}
+                            value={selectedGroupId}
+                            onChange={(val) => loadGroupInbounds(val)}
+                            options={groupOptions}
+                            placeholder={t('pages.clients.selectGroup')}
+                            style={{ width: '100%' }}
+                          />
+                        </Form.Item>
                       )}
 
                       <Form.Item

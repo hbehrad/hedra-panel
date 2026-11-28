@@ -1,28 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layout } from 'antd';
-import {
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Switch,
-  Table,
-  Tag,
-  message,
-} from 'antd';
+import { Button, Card, Form, Input, Modal, Select, Switch, Table, Tag, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import { HttpUtil } from '@/utils';
-import type { Msg } from '@/utils';
-import AppSidebar from '@/layouts/AppSidebar';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-interface InboundGroup {
-  id: number;
-  name: string;
-  inboundCount: number;
-}
+import { HttpUtil } from '@/utils';
+import AppSidebar from '@/layouts/AppSidebar';
+import { selectTagRender } from '@/components/form';
+import type { InboundGroup } from '@/schemas/inbound';
 
 interface Reseller {
   id: number;
@@ -37,9 +23,9 @@ const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } } as cons
 
 export default function ResellersPage() {
   const { t } = useTranslation();
-  const [resellers, setResellers] = useState<Reseller[]>([]);
-  const [groups, setGroups] = useState<InboundGroup[]>([]);
-  const [loading, setLoading] = useState(false);
+  const uid = useId();
+  const [messageApi, messageContextHolder] = message.useMessage();
+  const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Reseller | null>(null);
   const [formUsername, setFormUsername] = useState('');
@@ -48,32 +34,58 @@ export default function ResellersPage() {
   const [formGroups, setFormGroups] = useState<number[]>([]);
   const [formEnable, setFormEnable] = useState(true);
 
-  const fetchResellers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const msg = await HttpUtil.post<Reseller[]>('/panel/api/inbounds/resellers', { action: 'list' }, JSON_HEADERS);
-      if (msg.success && msg.obj) setResellers(msg.obj);
-      else if (!msg.success) message.error(msg.msg || t('somethingWentWrong'));
-    } catch {
-      message.error(t('somethingWentWrong'));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const resellersQuery = useQuery({
+    queryKey: ['resellers'],
+    queryFn: async () => {
+      try {
+        const msg = await HttpUtil.post<Reseller[]>(
+          '/panel/api/inbounds/resellers',
+          { action: 'list' },
+          JSON_HEADERS,
+        );
+        if (!msg.success) {
+          messageApi.error(msg.msg || t('pages.admin.somethingWentWrong'));
+          return [];
+        }
+        return msg.obj ?? [];
+      } catch {
+        messageApi.error(t('pages.admin.somethingWentWrong'));
+        return [];
+      }
+    },
+    staleTime: 10_000,
+  });
+  const resellers = useMemo(() => resellersQuery.data ?? [], [resellersQuery.data]);
+  const loading = resellersQuery.isFetching;
 
-  const fetchGroups = useCallback(async () => {
-    try {
-      const msg = await HttpUtil.get<InboundGroup[]>('/panel/api/inbounds/groups');
-      if (msg.success && msg.obj) setGroups(msg.obj);
-    } catch {
-      /* silent */
-    }
-  }, []);
+  const groupsQuery = useQuery({
+    queryKey: ['inbound-groups'],
+    queryFn: async () => {
+      try {
+        const msg = await HttpUtil.get<InboundGroup[]>('/panel/api/inbounds/groups');
+        return msg.success && msg.obj ? msg.obj : [];
+      } catch {
+        /* silent */
+        return [];
+      }
+    },
+    staleTime: 30_000,
+  });
+  const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
 
-  useEffect(() => {
-    fetchResellers();
-    fetchGroups();
-  }, [fetchResellers, fetchGroups]);
+  const refreshResellers = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['resellers'] });
+  }, [queryClient]);
+
+  const saveMut = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      HttpUtil.post('/panel/api/inbounds/resellers', payload, JSON_HEADERS),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: number) =>
+      HttpUtil.post('/panel/api/inbounds/resellers', { action: 'delete', id }, JSON_HEADERS),
+  });
 
   const openCreate = () => {
     setEditing(null);
@@ -98,73 +110,95 @@ export default function ResellersPage() {
   const handleSave = async () => {
     const username = formUsername.trim();
     if (!username) {
-      message.error(t('name'));
+      messageApi.error(t('pages.admin.name'));
       return;
     }
+    const payload: Record<string, unknown> = {
+      username,
+      note: formNote,
+      groupIds: formGroups,
+      enable: formEnable,
+    };
+    if (formPassword.trim()) payload.password = formPassword.trim();
     try {
-      const payload: Record<string, unknown> = { username, note: formNote, groupIds: formGroups, enable: formEnable };
-      if (formPassword.trim()) payload.password = formPassword.trim();
       const msg = editing
-        ? await HttpUtil.post('/panel/api/inbounds/resellers', { action: 'update', id: editing.id, ...payload }, JSON_HEADERS)
-        : await HttpUtil.post('/panel/api/inbounds/resellers', { action: 'create', ...payload }, JSON_HEADERS);
+        ? await saveMut.mutateAsync({ action: 'update', id: editing.id, ...payload })
+        : await saveMut.mutateAsync({ action: 'create', ...payload });
       if (msg.success) {
-        message.success(t(editing ? 'updateSuccess' : 'createSuccess'));
+        messageApi.success(
+          editing ? t('pages.admin.updateSuccess') : t('pages.admin.createSuccess'),
+        );
         setModalOpen(false);
-        fetchResellers();
+        refreshResellers();
       } else {
-        message.error(msg.msg || t('somethingWentWrong'));
+        messageApi.error(msg.msg || t('pages.admin.somethingWentWrong'));
       }
     } catch (e) {
       const err = e as { response?: { data?: { msg?: string } }; message?: string };
-      message.error(err.response?.data?.msg || err.message || t('somethingWentWrong'));
+      messageApi.error(
+        err.response?.data?.msg || err.message || t('pages.admin.somethingWentWrong'),
+      );
     }
   };
 
   const handleDelete = async (id: number) => {
     try {
-      const msg = await HttpUtil.post('/panel/api/inbounds/resellers', { action: 'delete', id }, JSON_HEADERS);
+      const msg = await deleteMut.mutateAsync(id);
       if (msg.success) {
-        message.success(t('deleteSuccess'));
-        fetchResellers();
+        messageApi.success(t('pages.admin.deleteSuccess'));
+        refreshResellers();
       } else {
-        message.error(msg.msg || t('somethingWentWrong'));
+        messageApi.error(msg.msg || t('pages.admin.somethingWentWrong'));
       }
     } catch {
-      message.error(t('somethingWentWrong'));
+      messageApi.error(t('pages.admin.somethingWentWrong'));
     }
   };
 
   const columns = [
-    { title: t('name'), dataIndex: 'username', key: 'username' },
-    { title: t('desc'), dataIndex: 'note', key: 'note' },
+    { title: t('pages.admin.name'), dataIndex: 'username', key: 'username' },
+    { title: t('pages.admin.desc'), dataIndex: 'note', key: 'note' },
     {
-      title: t('groups'),
+      title: t('pages.admin.groups'),
       key: 'groups',
       render: (_: unknown, r: Reseller) => (
-        <>{r.groupIds.map((gid) => (
-          <Tag key={gid} color="blue" style={{ marginBottom: 2 }}>{groups.find((g) => g.id === gid)?.name || gid}</Tag>
-        ))}</>
+        <>
+          {r.groupIds.map((gid) => (
+            <Tag key={gid} color="blue" style={{ marginBottom: 2 }}>
+              {groups.find((g) => g.id === gid)?.name || gid}
+            </Tag>
+          ))}
+        </>
       ),
     },
     {
       title: t('enable'),
       dataIndex: 'enable',
       key: 'enable',
-      render: (v: boolean) => v ? <Tag color="success">{t('enable')}</Tag> : <Tag color="error">{t('disable')}</Tag>,
+      render: (v: boolean) =>
+        v ? (
+          <Tag color="success">{t('enable')}</Tag>
+        ) : (
+          <Tag color="error">{t('pages.admin.disable')}</Tag>
+        ),
     },
     {
-      title: t('createdAt'),
+      title: t('pages.admin.createdAt'),
       dataIndex: 'createdAt',
       key: 'createdAt',
       render: (ts: number) => new Date(ts).toLocaleString(),
     },
     {
-      title: t('operate'),
+      title: t('pages.admin.operate'),
       key: 'op',
       render: (_: unknown, r: Reseller) => (
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button type="link" size="small" onClick={() => openEdit(r)}>{t('edit')}</Button>
-          <Button type="link" danger size="small" onClick={() => handleDelete(r.id)}>{t('delete')}</Button>
+          <Button type="link" size="small" onClick={() => openEdit(r)}>
+            {t('edit')}
+          </Button>
+          <Button type="link" danger size="small" onClick={() => handleDelete(r.id)}>
+            {t('delete')}
+          </Button>
         </div>
       ),
     },
@@ -172,49 +206,86 @@ export default function ResellersPage() {
 
   return (
     <Layout className="groups-page">
+      {messageContextHolder}
       <AppSidebar />
       <Layout className="content-shell">
         <Layout.Content id="content-layout" className="content-area">
           <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h2 style={{ margin: 0 }}>{t('resellers')}</h2>
-              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>{t('createReseller')}</Button>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 16,
+              }}
+            >
+              <h2 style={{ margin: 0 }}>{t('pages.admin.resellers')}</h2>
+              <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={openCreate}>
+                {t('pages.admin.createReseller')}
+              </Button>
             </div>
-            <Table columns={columns} dataSource={resellers} rowKey="id" loading={loading} pagination={{ pageSize: 20 }} />
+            <Table
+              columns={columns}
+              dataSource={resellers}
+              rowKey="id"
+              loading={loading}
+              pagination={{ pageSize: 20 }}
+            />
           </Card>
         </Layout.Content>
       </Layout>
 
       <Modal
-        title={editing ? t('editReseller') : t('createReseller')}
+        title={editing ? t('pages.admin.editReseller') : t('pages.admin.createReseller')}
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={handleSave}
+        confirmLoading={saveMut.isPending}
         okText={editing ? t('save') : t('create')}
         cancelText={t('cancel')}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item label={t('name')} required>
-            <Input value={formUsername} onChange={(e) => setFormUsername(e.target.value)} maxLength={64} />
+          <Form.Item label={t('pages.admin.name')} required htmlFor={`${uid}-username`}>
+            <Input
+              id={`${uid}-username`}
+              value={formUsername}
+              onChange={(e) => setFormUsername(e.target.value)}
+              maxLength={64}
+            />
           </Form.Item>
-          <Form.Item label={editing ? t('passwordKeep') : t('password')} required={!editing}>
-            <Input.Password value={formPassword} onChange={(e) => setFormPassword(e.target.value)} placeholder={editing ? '••••••' : ''} />
+          <Form.Item
+            label={editing ? t('pages.admin.passwordKeep') : t('password')}
+            required={!editing}
+            htmlFor={`${uid}-password`}
+          >
+            <Input.Password
+              id={`${uid}-password`}
+              value={formPassword}
+              onChange={(e) => setFormPassword(e.target.value)}
+              placeholder={editing ? '••••••' : ''}
+            />
           </Form.Item>
-          <Form.Item label={t('desc')}>
-            <Input value={formNote} onChange={(e) => setFormNote(e.target.value)} />
+          <Form.Item label={t('pages.admin.desc')} htmlFor={`${uid}-note`}>
+            <Input
+              id={`${uid}-note`}
+              value={formNote}
+              onChange={(e) => setFormNote(e.target.value)}
+            />
           </Form.Item>
-          <Form.Item label={t('groups')}>
+          <Form.Item label={t('pages.admin.groups')} htmlFor={`${uid}-groups`}>
             <Select
+              id={`${uid}-groups`}
               mode="multiple"
+              tagRender={selectTagRender}
               value={formGroups}
               onChange={setFormGroups}
-              placeholder={t('selectGroups')}
+              placeholder={t('pages.admin.selectGroups')}
               options={groups.map((g) => ({ value: g.id, label: `${g.name} (${g.inboundCount})` }))}
             />
           </Form.Item>
-          <Form.Item label={t('enable')}>
-            <Switch checked={formEnable} onChange={setFormEnable} />
+          <Form.Item label={t('enable')} htmlFor={`${uid}-enable`}>
+            <Switch id={`${uid}-enable`} checked={formEnable} onChange={setFormEnable} />
           </Form.Item>
         </Form>
       </Modal>

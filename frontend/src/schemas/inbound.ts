@@ -36,13 +36,17 @@ export type LastOnlineMap = z.infer<typeof LastOnlineMapSchema>;
 export type InboundFormValues = z.infer<typeof InboundFormSchema>;
 
 // Inbound groups
+//
+// The inbound group is the unit of permission: a reseller owns the groups the
+// admin assigned to it. The list endpoint fills inboundCount through a COUNT
+// join and the single-group endpoint does not, so the count defaults to 0.
 export const InboundGroupSchema = z.object({
   id: z.number(),
   name: z.string(),
-  description: z.string(),
-  inboundCount: z.number(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
+  description: z.string().default(''),
+  inboundCount: z.number().default(0),
+  createdAt: z.number().default(0),
+  updatedAt: z.number().default(0),
 });
 
 export const InboundGroupListSchema = z.array(InboundGroupSchema);

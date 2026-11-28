@@ -131,10 +131,10 @@
     "themeDark": "Dark",
     "themeUltraDark": "Ultra Dark",
     "themeSystem": "System",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Spenden"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "Switched to {target}"
         }
       },
-      "myInboundGroups": "Meine Inbound-Gruppen"
+      "inboundGroups": "Eingangsgruppen",
+      "tag": "Tag"
     },
     "clients": {
       "tabBasics": "Basics",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "Ad tag",
       "fieldGroup": "Group",
       "changes": "Changes",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "Eingangsgruppe",
+      "selectGroup": "Wählen Sie eine Gruppe, um ihre Eingänge automatisch zuzuweisen"
     },
     "groups": {
       "name": "Name",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "optional",
+      "inboundMembers": "Eingänge der Gruppe",
+      "inboundCount": "Anzahl der Eingänge",
+      "addInboundsToGroup": "Eingänge zur Gruppe hinzufügen",
+      "groupDescription": "Beschreibung"
     },
     "hosts": {
       "addHost": "Add Host",
@@ -2741,6 +2722,52 @@
       "routingScript": "Routing Script",
       "routingScriptDesc": "Path to a .lua file defining HandleRoute, absolute or relative to the Xray bin folder. The script then picks every route and Xray ignores all routing rules, the panel's api rule included: send the api inbound to the api outbound or traffic stats and live client changes stop. Xray will not start if the file is missing or invalid.",
       "routingScriptActive": "A routing script is set under {section}, so Xray ignores these rules."
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Disable",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "Aktion",
+      "createdAt": "Erstellt am",
+      "desc": "Beschreibung",
+      "name": "Name",
+      "operate": "Menü"
+    },
+    "sponsors": {
+      "title": "Sponsoren",
+      "intro": "Diese Partner unterstützen die Entwicklung dieses Panels.",
+      "tag": "Sponsor",
+      "visit": "Besuchen",
+      "become": "Sponsor werden",
+      "yourBrand": "Ihre Marke hier",
+      "yourBrandText": "Erreichen Sie Tausende von Panel-Nutzern mit einem Link auf dieser Seite."
     }
   },
   "tgbot": {

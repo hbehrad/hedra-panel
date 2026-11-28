@@ -11,6 +11,17 @@ import (
 	"testing"
 )
 
+// configScripts are the scripts that configure the panel after an install or
+// an update. install.sh is binary-only in this fork: it installs the service,
+// backs up the previous binary and leaves the existing settings (and the
+// database) untouched, so it has no configuration step to regress on.
+var configScripts = []struct {
+	script   string
+	function string
+}{
+	{script: "update.sh", function: "config_after_update"},
+}
+
 func scriptFunction(t *testing.T, script, name string) string {
 	t.Helper()
 	source, err := os.ReadFile(script)
@@ -105,9 +116,6 @@ func runScriptConfig(t *testing.T, script, path string, defaults bool, mode stri
 		}
 	}
 	function := "config_after_update"
-	if script == "install.sh" {
-		function = "config_after_install"
-	}
 	driver := `set -u
 red= green= yellow= blue= plain=
 xui_folder=$TEST_SETTINGS_DIR
@@ -131,16 +139,8 @@ _install_xui_service_unit() { printf 'unit\n' >> "$TEST_SETTINGS_DIR/lifecycle";
 setup_fail2ban() { printf 'fail2ban\n' >> "$TEST_SETTINGS_DIR/lifecycle"; }
 `
 	driver += scriptFunction(t, script, "gen_random_string") + scriptFunction(t, script, function)
-	if script == "install.sh" {
-		for _, helper := range []string{"is_port_in_use", "normalize_panel_port", "select_panel_port"} {
-			driver += scriptFunction(t, script, helper)
-		}
-	}
 	if continueSetup {
 		parent := "update_x-ui"
-		if script == "install.sh" {
-			parent = "install_x-ui"
-		}
 		body := scriptFunction(t, script, parent)
 		start := strings.Index(body, "\n    "+function)
 		if start < 0 {
@@ -173,7 +173,8 @@ func readScriptState(t *testing.T, dir, name string) string {
 }
 
 func TestScriptConfigPreservesCustomBasePaths(t *testing.T) {
-	for _, script := range []string{"install.sh", "update.sh"} {
+	for _, target := range configScripts {
+		script := target.script
 		for _, path := range []string{"/", "", "/a/", "/ab/", "/abc/", "/mypanel/", "/failed/", "/my panel/"} {
 			for _, defaults := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/path=%q/defaults=%t", script, path, defaults), func(t *testing.T) {
@@ -195,41 +196,32 @@ func TestScriptConfigPreservesCustomBasePaths(t *testing.T) {
 					}
 					for _, field := range []string{"username", "password"} {
 						actual := readScriptState(t, dir, field)
-						if defaults && script == "install.sh" {
-							if !regexp.MustCompile(`^[A-Za-z0-9]{10}$`).MatchString(actual) || actual == "admin" {
-								t.Errorf("%s was not securely initialized: %q", field, actual)
+						want := "admin"
+						if !defaults {
+							want = "custom-" + field
+							if field == "username" {
+								want = "custom-user"
 							}
-						} else {
-							want := "admin"
-							if !defaults {
-								want = "custom-" + field
-								if field == "username" {
-									want = "custom-user"
-								}
-							}
-							if actual != want {
-								t.Errorf("%s = %q, want preserved %q", field, actual, want)
-							}
+						}
+						if actual != want {
+							t.Errorf("%s = %q, want preserved %q", field, actual, want)
 						}
 					}
 					wantRestarts := ""
-					if initialize && script == "update.sh" {
+					if initialize {
 						wantRestarts = "restart x-ui\n"
 					}
 					if actual := readScriptState(t, dir, "restarts"); actual != wantRestarts {
 						t.Errorf("path-related restarts = %q, want %q", actual, wantRestarts)
 					}
 					wantWrites := 0
-					if initialize || (defaults && script == "install.sh") {
+					if initialize {
 						wantWrites = 1
 					}
 					if n := strings.Count(readScriptState(t, dir, "writes"), "\n"); n != wantWrites {
 						t.Errorf("configuration writes = %d, want %d across two runs", n, wantWrites)
 					}
 					wantPort := "54321"
-					if initialize && defaults && script == "install.sh" {
-						wantPort = "41234"
-					}
 					if actual := readScriptState(t, dir, "port"); actual != wantPort {
 						t.Errorf("port = %q, want %q", actual, wantPort)
 					}
@@ -245,10 +237,10 @@ func TestScriptConfigPreservesCustomBasePaths(t *testing.T) {
 }
 
 func TestScriptConfigRejectsUnreadableSettings(t *testing.T) {
-	for _, script := range []string{"install.sh", "update.sh"} {
+	for _, target := range configScripts {
 		for _, mode := range []string{"failure", "empty", "missing_field", "malformed", "duplicate", "diagnostic"} {
-			t.Run(script+"/"+mode, func(t *testing.T) {
-				dir, out, err := runScriptConfig(t, script, "/", true, mode, 1, false)
+			t.Run(target.script+"/"+mode, func(t *testing.T) {
+				dir, out, err := runScriptConfig(t, target.script, "/", true, mode, 1, false)
 				if err == nil || !strings.Contains(out, "Unable to read webBasePath") {
 					t.Errorf("settings read should stop with an actionable error; got %v\n%s", err, out)
 				}
@@ -263,25 +255,40 @@ func TestScriptConfigRejectsUnreadableSettings(t *testing.T) {
 }
 
 func TestScriptConfigReadFailureKeepsServiceSetup(t *testing.T) {
-	for _, script := range []string{"install.sh", "update.sh"} {
-		t.Run(script, func(t *testing.T) {
-			dir, out, err := runScriptConfig(t, script, "/a/", true, "failure", 1, true)
+	for _, target := range configScripts {
+		t.Run(target.script, func(t *testing.T) {
+			dir, out, err := runScriptConfig(t, target.script, "/a/", true, "failure", 1, true)
 			if err != nil || !strings.Contains(out, "Unable to read webBasePath") {
 				t.Errorf("service setup should continue after the settings warning: %v\n%s", err, out)
 			}
-			wantLifecycle, wantServices := "fail2ban\n", ""
-			if script == "install.sh" {
-				wantLifecycle = "unit\nfail2ban\n"
-				wantServices = "daemon-reload\nenable x-ui\nstart x-ui\n"
-			}
 			for name, want := range map[string]string{
 				"path": "/a/", "username": "admin", "password": "admin", "writes": "",
-				"lifecycle": wantLifecycle, "restarts": wantServices,
+				"lifecycle": "fail2ban\n", "restarts": "",
 			} {
 				if actual := readScriptState(t, dir, name); actual != want {
 					t.Errorf("%s = %q, want %q", name, actual, want)
 				}
 			}
 		})
+	}
+}
+
+// install.sh is binary-only: it must not touch the panel's credentials, its
+// webBasePath or its port. A configuration step creeping back in would reset
+// a live panel's settings on every reinstall.
+func TestInstallScriptLeavesPanelSettingsAlone(t *testing.T) {
+	source, err := os.ReadFile("install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{
+		"setting -username",
+		"setting -password",
+		"setting -webBasePath",
+		"setting -port",
+	} {
+		if strings.Contains(string(source), forbidden) {
+			t.Errorf("install.sh configures the panel (%q); it must only install the binary", forbidden)
+		}
 	}
 }

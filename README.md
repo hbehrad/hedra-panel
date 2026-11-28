@@ -58,8 +58,8 @@ cd .. && CGO_ENABLED=1 go build -ldflags "-w -s" -o x-ui main.go
 ### Usage
 
 1. **Traffic multiplier** — Inbounds → Edit any inbound → **Basic** tab → `Traffic multiplier`
-2. **Inbound Groups** — sidebar → `Inbound Groups` → create a group, add inbounds to it
-3. **Client with a group** — Clients → Add Client → **Inbound Group (quick add)** dropdown above the inbound picker → every inbound in the group is added automatically
+2. **Inbound Groups** — sidebar → `Groups` → **Inbound groups** button → create a group, add/remove its inbounds. Inbound groups have no page of their own; they organize the inbounds a client gets
+3. **Client with a group** — Clients → Add Client → **Inbound group** dropdown above the inbound picker → every inbound in the group is added automatically
 4. **Resellers** — sidebar → `Resellers` → create a reseller, assign groups. The reseller logs in from the same page via the **Reseller Login** toggle and sees only its own groups, clients and reports
 5. **Reports** — sidebar → `Group Traffic Report` (per-group usage) and `Activity Log` (who did what, when)
 
@@ -112,8 +112,8 @@ cd .. && CGO_ENABLED=1 go build -ldflags "-w -s" -o x-ui main.go
 ### نحوه استفاده
 
 ۱. **ضریب ترافیک** — اینباندها → ویرایش → تب **Basic** → «ضریب ترافیک»
-۲. **گروههای اینباند** — منوی کناری → `Inbound Groups` → ساخت گروه و افزودن اینباند
-۳. **ساخت کلاینت با گروه** — کلاینتها → افزودن کلاینت → دراپداون **«گروه اینباند (افزودن سریع)»** بالای سلکتور اینباند → همه اینباندهای گروه خودکار اضافه میشوند
+۲. **گروههای اینباند** — منوی کناری → `Groups` → دکمه **«گروههای اینباند»** → ساخت گروه و افزودن/حذف اینباند. گروه اینباند صفحه جدا ندارد؛ فقط اینباندهایی که یک کلاینت میگیرد را سازماندهی میکند
+۳. **ساخت کلاینت با گروه** — کلاینتها → افزودن کلاینت → دراپداون **«گروه اینباند»** بالای سلکتور اینباند → همه اینباندهای گروه خودکار اضافه میشوند
 ۴. **ریسلر** — منوی کناری → `Resellers` → ساخت ریسلر و تخصیص گروه. ریسلر از دکمه **«ورود ریسلر»** در همان صفحه لاگین وارد میشود و فقط گروهها، کلاینتها و گزارشهای خودش را میبیند
 ۵. **گزارش** — منوی کناری → `Group Traffic Report` (مصرف هر گروه) و `Activity Log` (چه کاری، چه زمانی)
 

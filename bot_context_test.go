@@ -30,6 +30,14 @@ func readRepoFile(t *testing.T, path string) string {
 	return string(b)
 }
 
+// repoFileExists reports whether a repository file is present. A checkout
+// without the CI configuration (a fork, a source tarball) cannot be checked
+// against it, so those assertions skip instead of failing.
+func repoFileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 // section returns the text between two markers, so a table is matched only
 // inside the heading that owns it.
 func section(t *testing.T, doc, from, to string) string {
@@ -46,6 +54,9 @@ func section(t *testing.T, doc, from, to string) string {
 }
 
 func TestAnalystContextLocaleFileCount(t *testing.T) {
+	if !repoFileExists(analystContextPath) {
+		t.Skipf("%s is not part of this checkout", analystContextPath)
+	}
 	doc := readRepoFile(t, analystContextPath)
 	m := regexp.MustCompile("`internal/web/translation/` \\((\\d+) files\\)").FindStringSubmatch(doc)
 	if m == nil {
@@ -73,6 +84,12 @@ func itoa(n int) string {
 }
 
 func TestAnalystContextNamesRealCIJobs(t *testing.T) {
+	if !repoFileExists(analystContextPath) {
+		t.Skipf("%s is not part of this checkout", analystContextPath)
+	}
+	if !repoFileExists(ciWorkflowPath) {
+		t.Skipf("%s is not part of this checkout", ciWorkflowPath)
+	}
 	doc := readRepoFile(t, analystContextPath)
 	ci := readRepoFile(t, ciWorkflowPath)
 	table := section(t, doc, "## What CI runs", "**What CI does NOT prove.**")
@@ -94,6 +111,11 @@ func TestAnalystContextNamesRealPaths(t *testing.T) {
 	// the analyst, so all three get their paths pinned.
 	// internal/web/dist and frontend/node_modules are build output: absent from a
 	// fresh clone, created by `make dist-stub` and `npm ci`.
+	for _, src := range []string{analystContextPath, analystInstructionsPath, reviewPath} {
+		if !repoFileExists(src) {
+			t.Skipf("%s is not part of this checkout", src)
+		}
+	}
 	generated := map[string]bool{
 		"internal/web/dist/":      true,
 		"frontend/node_modules":   true,
@@ -123,6 +145,9 @@ func TestAnalystContextNamesRealPaths(t *testing.T) {
 }
 
 func TestAnalystContextSkipGatesExist(t *testing.T) {
+	if !repoFileExists(analystContextPath) {
+		t.Skipf("%s is not part of this checkout", analystContextPath)
+	}
 	doc := readRepoFile(t, analystContextPath)
 	table := section(t, doc, "**What CI does NOT prove.**", "Mutation testing")
 	// [A-Z0-9_] and not [A-Z_]: XRAY_E2E_BINARY carries a digit, and excluding it
@@ -159,6 +184,12 @@ func TestAnalystContextSkipGatesExist(t *testing.T) {
 // REVIEW.md tells the reviewer which CI job proves what, and which skip gates
 // mean a green run proved nothing. Both go stale silently on a rename.
 func TestReviewNamesRealCIJobsAndGates(t *testing.T) {
+	if !repoFileExists(reviewPath) {
+		t.Skipf("%s is not part of this checkout", reviewPath)
+	}
+	if !repoFileExists(ciWorkflowPath) {
+		t.Skipf("%s is not part of this checkout", ciWorkflowPath)
+	}
 	doc := readRepoFile(t, reviewPath)
 	ci := readRepoFile(t, ciWorkflowPath)
 	// Hyphenated only: a single-word job name is indistinguishable from prose.
@@ -185,6 +216,9 @@ func TestReviewNamesRealCIJobsAndGates(t *testing.T) {
 // The i18n rule is the one REVIEW.md states as a number, so it is the one that
 // goes wrong silently when a locale is added.
 func TestReviewLocaleFileCount(t *testing.T) {
+	if !repoFileExists(reviewPath) {
+		t.Skipf("%s is not part of this checkout", reviewPath)
+	}
 	doc := readRepoFile(t, reviewPath)
 	m := regexp.MustCompile(`(\d+) locale files`).FindStringSubmatch(doc)
 	if m == nil {
@@ -205,7 +239,7 @@ func TestBotPromptsFitGitHubExpressionLimit(t *testing.T) {
 	const limit = 21000
 	files, err := filepath.Glob(".github/workflows/claude-*.yml")
 	if err != nil || len(files) == 0 {
-		t.Fatalf("glob bot workflows: %v (%d files)", err, len(files))
+		t.Skipf("no bot workflows in this checkout (%v)", err)
 	}
 	checked := 0
 	for _, path := range files {

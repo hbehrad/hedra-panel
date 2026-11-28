@@ -131,10 +131,10 @@
     "themeDark": "داكن",
     "themeUltraDark": "داكن فائق",
     "themeSystem": "النظام",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "تبرع"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "تم التبديل إلى {target}"
         }
       },
-      "myInboundGroups": "مجموعاتي الواردة"
+      "inboundGroups": "مجموعات الدخول",
+      "tag": "الوسم"
     },
     "clients": {
       "tabBasics": "أساسي",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "وسم الإعلان",
       "fieldGroup": "المجموعة",
       "changes": "التغييرات",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "مجموعة الدخول",
+      "selectGroup": "اختر مجموعة لتعيين مدخلاتها تلقائيًا"
     },
     "groups": {
       "name": "الاسم",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "اختياري",
+      "inboundMembers": "أعضاء المجموعة",
+      "inboundCount": "عدد المدخلات",
+      "addInboundsToGroup": "إضافة مدخلات إلى المجموعة",
+      "groupDescription": "الوصف"
     },
     "nodes": {
       "restartXray": "إعادة تشغيل Xray",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "أدخل رقماً واحداً بين 0 و65535"
       },
       "dragToReorder": "اسحب لتغيير ترتيب {name}"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "تعطيل",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "الإجراء",
+      "createdAt": "تاريخ الإنشاء",
+      "desc": "الوصف",
+      "name": "الاسم",
+      "operate": "القائمة"
+    },
+    "sponsors": {
+      "title": "الرعاة",
+      "intro": "يدعم هذه الشركاء تطوير هذه اللوحة.",
+      "tag": "راعٍ",
+      "visit": "زيارة",
+      "become": "كن راعيًا",
+      "yourBrand": "علامتك التجارية هنا",
+      "yourBrandText": "اوصل إلى آلاف المستخدمين عبر رابط في هذه الصفحة."
     }
   },
   "tgbot": {

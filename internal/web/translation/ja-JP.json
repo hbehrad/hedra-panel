@@ -131,10 +131,10 @@
     "themeDark": "ダーク",
     "themeUltraDark": "ウルトラダーク",
     "themeSystem": "システム",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "寄付"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "{target} に切り替えました"
         }
       },
-      "myInboundGroups": "マイグループ"
+      "inboundGroups": "インバウンドグループ",
+      "tag": "タグ"
     },
     "clients": {
       "tabBasics": "基本",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "広告タグ",
       "fieldGroup": "グループ",
       "changes": "変更",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "インバウンドグループ",
+      "selectGroup": "グループを選択すると、そのインバウンドが自動的に選択されます"
     },
     "groups": {
       "name": "名前",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "任意",
+      "inboundMembers": "グループ内のインバウンド",
+      "inboundCount": "インバウンド数",
+      "addInboundsToGroup": "グループにインバウンドを追加",
+      "groupDescription": "説明"
     },
     "nodes": {
       "restartXray": "Xrayを再起動",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "0〜65535 の単一の数値を入力してください"
       },
       "dragToReorder": "ドラッグして {name} を並べ替え"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "無効化",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "操作",
+      "createdAt": "作成日時",
+      "desc": "説明",
+      "name": "名前",
+      "operate": "メニュー"
+    },
+    "sponsors": {
+      "title": "スポンサー",
+      "intro": "これらのパートナーがこのパネルの開発を支援しています。",
+      "tag": "スポンサー",
+      "visit": "見てみる",
+      "become": "スポンサーになる",
+      "yourBrand": "ここにあなたのブランド",
+      "yourBrandText": "このページのリンクで何千人ものパネル利用者に届きます。"
     }
   },
   "tgbot": {

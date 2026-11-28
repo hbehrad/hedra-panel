@@ -12,11 +12,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
+	xuilogger "github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/global"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"github.com/gin-gonic/gin"
+	"github.com/op/go-logging"
 )
 
 // A successful import must schedule the panel restart itself: the browser's
@@ -37,7 +41,13 @@ func TestImportDBSchedulesPanelRestart(t *testing.T) {
 		t.Fatalf("read upload: %v", err)
 	}
 
-	newHostTestDB(t)
+	// The import backs up and replaces the file at config.GetDBPath(), so the
+	// live database has to live there — not under a name of the test's own.
+	xuilogger.InitLogger(logging.ERROR)
+	gin.SetMode(gin.TestMode)
+	t.Setenv("XUI_DB_FOLDER", t.TempDir())
+	dbtest.InitDB(t, config.GetDBPath())
+
 	binDir := t.TempDir()
 	t.Setenv("XUI_BIN_FOLDER", binDir)
 	t.Setenv("XUI_LOG_FOLDER", t.TempDir())

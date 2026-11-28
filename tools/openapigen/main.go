@@ -43,6 +43,8 @@ func run(root, outDir string) error {
 				"SubBalancer",
 				"ClientTrafficWindow",
 				"ClientChangeLog",
+				"InboundGroup",
+				"Reseller",
 			),
 			AliasAllow: setOf("Protocol"),
 			Overrides: map[string][]walkOverride{
@@ -131,6 +133,7 @@ func run(root, outDir string) error {
 				"HwidSlotStatus",
 				"ClientUsageHistory",
 				"ClientNodeUsage",
+				"ResellerRecord",
 			),
 			AliasAllow: setOf("ProcessState"),
 		},

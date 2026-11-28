@@ -37,7 +37,7 @@ func (s *ResellerService) GetResellers() ([]ResellerRecord, error) {
 	}
 	out := make([]ResellerRecord, 0, len(rows))
 	for i := range rows {
-		r := ResellerRecord{Reseller: &rows[i], GroupIds: byReseller[rows[i].Id]}
+		r := ResellerRecord{Reseller: rows[i], GroupIds: byReseller[rows[i].Id]}
 		if r.GroupIds == nil {
 			r.GroupIds = []int{}
 		}
@@ -62,7 +62,7 @@ func (s *ResellerService) GetReseller(id int) (*ResellerRecord, error) {
 		groupIds = []int{}
 	}
 	sort.Ints(groupIds)
-	return &ResellerRecord{Reseller: &r, GroupIds: groupIds}, nil
+	return &ResellerRecord{Reseller: r, GroupIds: groupIds}, nil
 }
 
 // FindResellerByUsername is used by the reseller login.
@@ -350,9 +350,11 @@ func (s *ResellerService) syncGroups(tx *gorm.DB, resellerId int, groupIds []int
 	return nil
 }
 
-// ResellerRecord is the API representation of a reseller.
+// ResellerRecord is the API representation of a reseller: the reseller row
+// plus the inbound-group ids it owns. The row is embedded by value so the
+// JSON stays flat and the OpenAPI generator can inline its fields.
 type ResellerRecord struct {
-	*model.Reseller
+	model.Reseller
 	GroupIds []int `json:"groupIds"`
 }
 

@@ -58,6 +58,8 @@ import {
 } from '@/schemas/client';
 import { parseMsg } from '@/utils/zodValidate';
 import HostGroupSelect from './HostGroupSelect';
+import InboundGroupFormModal from './InboundGroupFormModal';
+import type { InboundGroup } from '@/schemas/inbound';
 
 const ClientRecordListSchema = z
   .array(ClientRecordSchema)
@@ -120,6 +122,17 @@ export default function GroupsPage() {
   const loading = groupsQuery.isFetching;
   const fetched = groupsQuery.data !== undefined || groupsQuery.isError;
   const fetchError = groupsQuery.error ? (groupsQuery.error as Error).message : '';
+
+  // Inbound groups for the group management modal.
+  const [inboundGroups, setInboundGroups] = useState<InboundGroup[]>([]);
+  const [inboundGroupModalOpen, setInboundGroupModalOpen] = useState(false);
+  useEffect(() => {
+    HttpUtil.get<InboundGroup[]>('/panel/api/inbounds/groups', undefined, {
+      silent: true,
+    }).then((msg) => {
+      if (msg?.success && Array.isArray(msg.obj)) setInboundGroups(msg.obj);
+    });
+  }, []);
 
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: keys.clients.root() });
@@ -660,6 +673,12 @@ export default function GroupsPage() {
                           >
                             {!isMobile && t('pages.groups.addGroup')}
                           </Button>
+                          <Button
+                            icon={<TagsOutlined aria-hidden />}
+                            onClick={() => setInboundGroupModalOpen(true)}
+                          >
+                            {!isMobile && t('pages.inbounds.inboundGroups')}
+                          </Button>
                         </div>
                       }
                     >
@@ -813,6 +832,19 @@ export default function GroupsPage() {
             }}
           />
         </LazyMount>
+
+        <InboundGroupFormModal
+          open={inboundGroupModalOpen}
+          onOpenChange={setInboundGroupModalOpen}
+          groups={inboundGroups}
+          onSaved={() => {
+            HttpUtil.get<InboundGroup[]>('/panel/api/inbounds/groups', undefined, {
+              silent: true,
+            }).then((msg) => {
+              if (msg?.success && Array.isArray(msg.obj)) setInboundGroups(msg.obj);
+            });
+          }}
+        />
       </Layout>
     </ConfigProvider>
   );

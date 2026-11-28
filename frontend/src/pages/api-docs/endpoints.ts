@@ -401,7 +401,8 @@ export const sections: readonly Section[] = [
         summary: 'Fetch a single inbound group by numeric ID.',
         responseSchema: 'InboundGroup',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
-        errorResponse: '{\n  "success": false,\n  "msg": "reseller is not allowed to manage this resource"\n}',
+        errorResponse:
+          '{\n  "success": false,\n  "msg": "reseller is not allowed to manage this resource"\n}',
       },
       {
         method: 'POST',
@@ -410,7 +411,8 @@ export const sections: readonly Section[] = [
           'Create an inbound group. Panel-admin only: a group is the unit a reseller is granted, so letting a reseller create one would let it mint its own scope.',
         body: '{\n  "name": "milad",\n  "description": "Milad’s inbounds"\n}',
         responseSchema: 'InboundGroup',
-        errorResponse: '{\n  "success": false,\n  "msg": "this action is restricted to the panel administrator"\n}',
+        errorResponse:
+          '{\n  "success": false,\n  "msg": "this action is restricted to the panel administrator"\n}',
       },
       {
         method: 'POST',
@@ -424,8 +426,7 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/inbounds/groups/:id/delete',
-        summary:
-          'Delete an inbound group and its membership rows. Panel-admin only.',
+        summary: 'Delete an inbound group and its membership rows. Panel-admin only.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
       },
       {
@@ -500,8 +501,9 @@ export const sections: readonly Section[] = [
         summary:
           'Reseller administration, dispatched on the body’s action field: list, create, update, delete. A reseller is a login that is granted a set of inbound groups and can only manage the clients on those groups’ inbounds. Panel-admin only — a reseller that could rewrite this table would grant itself every group.',
         body: '{\n  "action": "create",\n  "username": "milad",\n  "password": "secret",\n  "note": "Iran reseller",\n  "groupIds": [1]\n}',
-        responseSchema: 'Reseller',
-        errorResponse: '{\n  "success": false,\n  "msg": "this action is restricted to the panel administrator"\n}',
+        responseSchema: 'ResellerRecord',
+        errorResponse:
+          '{\n  "success": false,\n  "msg": "this action is restricted to the panel administrator"\n}',
       },
       {
         method: 'POST',

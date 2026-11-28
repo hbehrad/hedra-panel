@@ -131,10 +131,10 @@
     "themeDark": "Gelap",
     "themeUltraDark": "Gelap Ultra",
     "themeSystem": "Sistem",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Donasi"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "Diganti ke {target}"
         }
       },
-      "myInboundGroups": "Grup masuk saya"
+      "inboundGroups": "Grup inbound",
+      "tag": "Tag"
     },
     "clients": {
       "tabBasics": "Dasar",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "Tag iklan",
       "fieldGroup": "Grup",
       "changes": "Perubahan",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "Grup inbound",
+      "selectGroup": "Pilih grup untuk otomatis memilih inbound-nya"
     },
     "groups": {
       "name": "Nama",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "opsional",
+      "inboundMembers": "Anggota inbound",
+      "inboundCount": "Jumlah inbound",
+      "addInboundsToGroup": "Tambahkan inbound ke grup",
+      "groupDescription": "Deskripsi"
     },
     "nodes": {
       "restartXray": "Mulai ulang Xray",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "Masukkan satu angka antara 0 dan 65535"
       },
       "dragToReorder": "Seret untuk mengurutkan ulang {name}"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Nonaktifkan",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "Tindakan",
+      "createdAt": "Dibuat pada",
+      "desc": "Deskripsi",
+      "name": "Nama",
+      "operate": "Menu"
+    },
+    "sponsors": {
+      "title": "Sponsor",
+      "intro": "Mitra-mitra ini mendukung pengembangan panel ini.",
+      "tag": "Sponsor",
+      "visit": "Kunjungi",
+      "become": "Jadilah sponsor",
+      "yourBrand": "Merek Anda di sini",
+      "yourBrandText": "Jangkau ribuan pengguna panel dengan tautan di halaman ini."
     }
   },
   "tgbot": {

@@ -995,6 +995,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "subSortIndex": 1,
     "tag": "in-443-tcp",
     "total": 0,
+    "trafficRatio": 1,
     "trafficReset": "never",
     "trafficResetDay": 1,
     "up": 0
@@ -1014,6 +1015,14 @@ export const EXAMPLES: Record<string, unknown> = {
     "path": "",
     "sortOrder": 0,
     "xver": 0
+  },
+  "InboundGroup": {
+    "createdAt": 0,
+    "description": "Iran tunnel inbounds",
+    "id": 1,
+    "inboundCount": 3,
+    "name": "multi-location-iran",
+    "updatedAt": 0
   },
   "InboundOption": {
     "awgServer": null,
@@ -1210,6 +1219,7 @@ export const EXAMPLES: Record<string, unknown> = {
     "id": 0,
     "tag": "",
     "total": 0,
+    "trafficRatio": 1,
     "up": 0
   },
   "PanelRestart": {
@@ -1321,6 +1331,25 @@ export const EXAMPLES: Record<string, unknown> = {
       "www.example.com:443"
     ],
     "target": "old.example.com:443"
+  },
+  "Reseller": {
+    "createdAt": 0,
+    "enable": false,
+    "id": 0,
+    "note": "",
+    "updatedAt": 0,
+    "username": ""
+  },
+  "ResellerRecord": {
+    "createdAt": 0,
+    "enable": false,
+    "groupIds": [
+      0
+    ],
+    "id": 0,
+    "note": "",
+    "updatedAt": 0,
+    "username": ""
   },
   "ServerSettings": {
     "contentPaddingAddition": "",
@@ -1482,14 +1511,6 @@ export const EXAMPLES: Record<string, unknown> = {
     "password": "",
     "username": ""
   },
-  "InboundGroup": {
-    "id": 1,
-    "name": "milad",
-    "description": "Milad's Iran inbounds",
-    "inboundCount": 3,
-    "createdAt": 1700000000000,
-    "updatedAt": 1700000000000
-  },
   "WireguardDevice": {
     "allowedIPs": [
       ""
@@ -1500,11 +1521,5 @@ export const EXAMPLES: Record<string, unknown> = {
     "preSharedKey": "",
     "privateKey": "",
     "publicKey": ""
-  },
-  "Reseller": {
-    "id": 1,
-    "username": "milad",
-    "note": "Milad Reseller",
-    "groupIds": [1]
   }
 };

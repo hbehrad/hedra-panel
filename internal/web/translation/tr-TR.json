@@ -131,10 +131,10 @@
     "themeDark": "Koyu",
     "themeUltraDark": "Ultra koyu",
     "themeSystem": "Sistem",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Bağış yap"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "{target} hedefine geçildi"
         }
       },
-      "myInboundGroups": "Gruplarım"
+      "inboundGroups": "Gelen grup",
+      "tag": "Etiket"
     },
     "clients": {
       "tabBasics": "Temel",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "Reklam etiketi",
       "fieldGroup": "Grup",
       "changes": "Değişiklikler",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "Gelen grubu",
+      "selectGroup": "Gelenleri otomatik seçmek için bir grup seçin"
     },
     "groups": {
       "name": "İsim",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "isteğe bağlı",
+      "inboundMembers": "Grup üyeleri",
+      "inboundCount": "Gelen sayısı",
+      "addInboundsToGroup": "Gruba gelen ekle",
+      "groupDescription": "Açıklama"
     },
     "nodes": {
       "restartXray": "Xray yeniden başlat",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "0 ile 65535 arasında tek bir sayı girin"
       },
       "dragToReorder": "{name} öğesini yeniden sıralamak için sürükleyin"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Devre Dışı Bırak",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "İşlem",
+      "createdAt": "Oluşturulma",
+      "desc": "Açıklama",
+      "name": "Ad",
+      "operate": "Menü"
+    },
+    "sponsors": {
+      "title": "Sponsorlar",
+      "intro": "Bu iş ortakları panelin geliştirilmesini destekliyor.",
+      "tag": "Sponsor",
+      "visit": "Ziyaret et",
+      "become": "Sponsor ol",
+      "yourBrand": "Markanız burada",
+      "yourBrandText": "Bu sayfadaki bir bağlantıyla binlerce panel kullanıcısına ulaşın."
     }
   },
   "tgbot": {

@@ -45,7 +45,7 @@ func ResellerContext() gin.HandlerFunc {
 		id := session.GetResellerUser(c)
 		svc := service.ResellerService{}
 		r, err := svc.GetReseller(id)
-		if err != nil || r.Reseller == nil || !r.Enable {
+		if err != nil || r == nil || !r.Enable {
 			_ = session.LogoutReseller(c)
 			c.AbortWithStatus(http.StatusForbidden)
 			return

@@ -131,10 +131,10 @@
     "themeDark": "Tmavá",
     "themeUltraDark": "Ultra tmavá",
     "themeSystem": "Systém",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Podporiť"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "Prepnuté na {target}"
         }
       },
-      "myInboundGroups": "Moje skupiny inbound"
+      "inboundGroups": "Skupiny inboundov",
+      "tag": "Značka"
     },
     "clients": {
       "tabBasics": "Základné údaje",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "Reklamný štítok",
       "fieldGroup": "Skupina",
       "changes": "Zmeny",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "Skupina inboundov",
+      "selectGroup": "Vyberte skupinu a jej inboundy sa automaticky označia"
     },
     "groups": {
       "name": "Názov",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "voliteľné",
+      "inboundMembers": "Inboundy skupiny",
+      "inboundCount": "Počet inboundov",
+      "addInboundsToGroup": "Pridať inboundy do skupiny",
+      "groupDescription": "Popis"
     },
     "hosts": {
       "addHost": "Pridať adresu servera",
@@ -2741,6 +2722,52 @@
       "routingScript": "Skript smerovania",
       "routingScriptDesc": "Cesta k súboru .lua s funkciou HandleRoute, absolútna alebo vzhľadom na priečinok bin Xray. Skript vyberá každú trasu a Xray ignoruje všetky pravidlá vrátane pravidla api panelu. Vstup api preto smerujte na výstup api, inak prestanú fungovať štatistiky spotreby aj zmeny klientov za behu. Ak súbor chýba alebo je neplatný, Xray sa nespustí.",
       "routingScriptActive": "V časti {section} je nastavený skript smerovania, preto Xray tieto pravidlá ignoruje."
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Vypnúť",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "Akcia",
+      "createdAt": "Vytvorené",
+      "desc": "Popis",
+      "name": "Názov",
+      "operate": "Ponuka"
+    },
+    "sponsors": {
+      "title": "Sponzori",
+      "intro": "Títo partneri podporujú vývoj tohto panela.",
+      "tag": "Sponzor",
+      "visit": "Navštíviť",
+      "become": "Staň sa sponzorom",
+      "yourBrand": "Vaša značka tu",
+      "yourBrandText": "Oslovte tisíce používateľov panela odkazom na tejto stránke."
     }
   },
   "tgbot": {

@@ -54,6 +54,12 @@ const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 220;
 const SIDEBAR_PINNED_KEY = 'sidebar-pinned';
 
+// A reseller only ever sees the dashboard, its own clients, and the group
+// traffic report. Inbound groups and the inbound list are panel-admin
+// surfaces: the group defines the reseller's scope, and changing it would
+// alter what another reseller is allowed to reach.
+const RESELLER_ALLOWED_PATHS = new Set(['/', '/clients', '/report/groups']);
+
 let hoveredAcrossRemounts = false;
 
 function DonateButton({ ariaLabel }: { ariaLabel: string }) {
@@ -201,19 +207,15 @@ export default function AppSidebar() {
 
   const { isReseller } = useReseller();
 
-  // A reseller only ever sees the dashboard, its own clients, and the group
-  // traffic report. Inbound groups and the inbound list are panel-admin
-  // surfaces: the group defines the reseller's scope, and changing it would
-  // alter what another reseller is allowed to reach.
-  const RESELLER_ALLOWED_PATHS = new Set(['/', '/clients', '/report/groups']);
-
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
-      ...PANEL_ROUTES.filter((route) => !isReseller || RESELLER_ALLOWED_PATHS.has(route.path)).map((route) => ({
-        key: route.path,
-        icon: route.icon,
-        title: t(route.titleKey),
-      })),
+      ...PANEL_ROUTES.filter((route) => !isReseller || RESELLER_ALLOWED_PATHS.has(route.path)).map(
+        (route) => ({
+          key: route.path,
+          icon: route.icon,
+          title: t(route.titleKey),
+        }),
+      ),
       { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
     ],
     [t, isReseller],
@@ -385,7 +387,13 @@ export default function AppSidebar() {
       >
         <div className="sider-brand">
           <div className="brand-block">
-            <img src={basePath + "hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
+            <img
+              src={basePath + 'hedra-icon.png'}
+              alt="HEDRA"
+              className="brand-logo"
+              width={36}
+              height={36}
+            />
             <span className="brand-text">{railCollapsed ? '' : 'HEDRA'}</span>
           </div>
           {!railCollapsed && (
@@ -475,8 +483,14 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <img src={basePath + "hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
-              <span className="drawer-brand">HEDRA</span>
+            <img
+              src={basePath + 'hedra-icon.png'}
+              alt="HEDRA"
+              className="brand-logo"
+              width={36}
+              height={36}
+            />
+            <span className="drawer-brand">HEDRA</span>
           </div>
           <div className="drawer-header-actions">
             <DocsButton ariaLabel={t('menu.docs') || 'Documentation'} />

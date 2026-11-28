@@ -131,10 +131,10 @@
     "themeDark": "Тёмная",
     "themeUltraDark": "Ультратёмная",
     "themeSystem": "Системная",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Пожертвовать"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "Переключено на {target}"
         }
       },
-      "myInboundGroups": "Мои группы"
+      "inboundGroups": "Группы входящих",
+      "tag": "Тег"
     },
     "clients": {
       "tabBasics": "Основные",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "Ад-тег",
       "fieldGroup": "Группа",
       "changes": "Изменения",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "Группа входящих",
+      "selectGroup": "Выберите группу, чтобы автоматически назначить её входящие"
     },
     "groups": {
       "name": "Имя",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "необязательно",
+      "inboundMembers": "Входящие группы",
+      "inboundCount": "Количество входящих",
+      "addInboundsToGroup": "Добавить входящие в группу",
+      "groupDescription": "Описание"
     },
     "nodes": {
       "restartXray": "Перезапустить Xray",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "Введите одно число от 0 до 65535"
       },
       "dragToReorder": "Перетащите, чтобы изменить порядок {name}"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Отключить",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "Действие",
+      "createdAt": "Создано",
+      "desc": "Описание",
+      "name": "Название",
+      "operate": "Меню"
+    },
+    "sponsors": {
+      "title": "Спонсоры",
+      "intro": "Эти партнёры поддерживают развитие этой панели.",
+      "tag": "Спонсор",
+      "visit": "Перейти",
+      "become": "Стать спонсором",
+      "yourBrand": "Ваш бренд здесь",
+      "yourBrandText": "Охватите тысячи пользователей панели ссылкой на этой странице."
     }
   },
   "tgbot": {

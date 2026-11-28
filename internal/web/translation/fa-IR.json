@@ -131,10 +131,10 @@
     "themeDark": "تیره",
     "themeUltraDark": "تیره فوق‌العاده",
     "themeSystem": "سیستم",
-    "inboundGroups": "گروه‌های اینباند",
     "groupReport": "گزارش مصرف گروه‌ها",
     "resellers": "ریسلرها",
-    "activity": "لاگ فعالیت"
+    "activity": "لاگ فعالیت",
+    "donate": "کمک مالی"
   },
   "pages": {
     "login": {
@@ -311,12 +311,14 @@
       "timeRange": "بازه زمانی"
     },
     "inbounds": {
+      "inboundGroups": "گروه‌های اینباند",
+      "tag": "تگ",
+      "remark": "نام",
       "totalDownUp": "دریافت/ارسال کل",
       "totalUsage": "‌‌‌مصرف کل",
       "inboundCount": "کل ورودی‌ها",
       "operate": "منو",
       "enable": "فعال",
-      "remark": "نام",
       "node": "نود",
       "deployTo": "استقرار روی",
       "localPanel": "پنل لوکال",
@@ -884,8 +886,7 @@
           "switchFailed": "تعویض ممکن نشد: تارگت بررسی یا تست واقعی REALITY را رد نکرد",
           "switched": "به {target} تعویض شد"
         }
-      },
-      "myInboundGroups": "گروه‌های من"
+      }
     },
     "clients": {
       "tabBasics": "پایه",
@@ -1003,6 +1004,8 @@
       "duration": "مدت",
       "attachedInbounds": "اینباندهای متصل",
       "selectInbound": "یک یا چند اینباند انتخاب کنید",
+      "inboundGroup": "گروه اینباند",
+      "selectGroup": "یک گروه انتخاب کنید تا اینباند‌های آن به طور خودکار انتخاب شوند",
       "selectAllInbounds": "انتخاب همه",
       "clearAllInbounds": "پاک کردن همه",
       "noSubId": "این کلاینت subId ندارد، لینک اشتراک‌گذاری وجود ندارد.",
@@ -1202,34 +1205,7 @@
       "fieldLimitHwid": "سقف HWID",
       "fieldAdTag": "برچسب تبلیغاتی",
       "fieldGroup": "گروه",
-      "changes": "تغییرات",
-      "somethingWentWrong": "خطایی رخ داد",
-      "createSuccess": "با موفقیت ایجاد شد",
-      "updateSuccess": "با موفقیت به‌روزرسانی شد",
-      "deleteSuccess": "با موفقیت حذف شد",
-      "groups": "گروه‌ها",
-      "clients": "کلاینت‌ها",
-      "inbounds": "اینباندها",
-      "depleted": "تمام‌شده",
-      "expired": "منقضی",
-      "details": "جزئیات",
-      "actor": "کاربر",
-      "target": "هدف",
-      "refresh": "بروزرسانی",
-      "total": "مجموع",
-      "status": "وضعیت",
-      "activityLog": "لاگ فعالیت",
-      "groupTrafficReport": "گزارش مصرف گروه‌ها",
-      "clientCreate": "ساخت کلاینت",
-      "clientUpdate": "ویرایش کلاینت",
-      "clientDelete": "حذف کلاینت",
-      "clientAttach": "اتصال کلاینت",
-      "clientDetach": "قطع اتصال کلاینت",
-      "resellers": "ریسلرها",
-      "createReseller": "ایجاد ریسلر",
-      "editReseller": "ویرایش ریسلر",
-      "passwordKeep": "رمز (خالی = بدون تغییر)",
-      "selectGroups": "انتخاب گروه‌ها"
+      "changes": "تغییرات"
     },
     "groups": {
       "name": "نام",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "inboundMembers": "اعضای اینباند",
+      "inboundCount": "تعداد اینباند",
+      "addInboundsToGroup": "افزودن اینباند به گروه",
+      "optional": "اختیاری",
+      "groupDescription": "توضیحات"
     },
     "nodes": {
       "restartXray": "راه‌اندازی مجدد Xray",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "یک عدد بین 0 تا 65535 وارد کنید"
       },
       "dragToReorder": "برای تغییر ترتیب {name} بکشید"
+    },
+    "admin": {
+      "somethingWentWrong": "خطایی رخ داد",
+      "createSuccess": "با موفقیت ایجاد شد",
+      "updateSuccess": "با موفقیت به‌روزرسانی شد",
+      "deleteSuccess": "با موفقیت حذف شد",
+      "groups": "گروه‌ها",
+      "clients": "کلاینت‌ها",
+      "inbounds": "اینباندها",
+      "depleted": "تمام‌شده",
+      "expired": "منقضی",
+      "details": "جزئیات",
+      "actor": "کاربر",
+      "target": "هدف",
+      "refresh": "بروزرسانی",
+      "total": "مجموع",
+      "status": "وضعیت",
+      "activityLog": "لاگ فعالیت",
+      "groupTrafficReport": "گزارش مصرف گروه‌ها",
+      "clientCreate": "ساخت کلاینت",
+      "clientUpdate": "ویرایش کلاینت",
+      "clientDelete": "حذف کلاینت",
+      "clientAttach": "اتصال کلاینت",
+      "clientDetach": "قطع اتصال کلاینت",
+      "resellers": "ریسلرها",
+      "createReseller": "ایجاد ریسلر",
+      "editReseller": "ویرایش ریسلر",
+      "passwordKeep": "رمز (خالی = بدون تغییر)",
+      "selectGroups": "انتخاب گروه‌ها",
+      "disable": "غیرفعال‌سازی",
+      "upload": "آپلود",
+      "download": "دانلود",
+      "action": "عملیات",
+      "createdAt": "تاریخ ایجاد",
+      "desc": "توضیحات",
+      "name": "نام",
+      "operate": "منو"
+    },
+    "sponsors": {
+      "title": "حامیان",
+      "intro": "این همراهان از توسعه این پنل حمایت می‌کنند.",
+      "tag": "حامی",
+      "visit": "مشاهده",
+      "become": "حامی شوید",
+      "yourBrand": "برند شما اینجا",
+      "yourBrandText": "با یک لینک در این صفحه به هزاران کاربر پنل برسید."
     }
   },
   "tgbot": {

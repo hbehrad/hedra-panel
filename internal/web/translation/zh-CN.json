@@ -131,10 +131,10 @@
     "themeDark": "深色",
     "themeUltraDark": "极致深色",
     "themeSystem": "跟随系统",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "捐赠"
   },
   "pages": {
     "login": {
@@ -885,7 +885,8 @@
           "switched": "已切换到 {target}"
         }
       },
-      "myInboundGroups": "我的入站组"
+      "inboundGroups": "入站组",
+      "tag": "标签"
     },
     "clients": {
       "tabBasics": "基本",
@@ -1203,33 +1204,8 @@
       "fieldAdTag": "广告标签",
       "fieldGroup": "分组",
       "changes": "变更",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "inboundGroup": "入站组",
+      "selectGroup": "选择一个组以自动选中其所有入站"
     },
     "groups": {
       "name": "名称",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "optional": "可选",
+      "inboundMembers": "组内入站",
+      "inboundCount": "入站数量",
+      "addInboundsToGroup": "向组添加入站",
+      "groupDescription": "描述"
     },
     "nodes": {
       "restartXray": "重启 Xray",
@@ -2741,6 +2722,52 @@
         "badVlessRoute": "请输入 0 到 65535 之间的单个数字"
       },
       "dragToReorder": "拖动以重新排列 {name}"
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "禁用",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "操作",
+      "createdAt": "创建时间",
+      "desc": "描述",
+      "name": "名称",
+      "operate": "菜单"
+    },
+    "sponsors": {
+      "title": "赞助商",
+      "intro": "这些合作伙伴支持本面板的开发。",
+      "tag": "赞助",
+      "visit": "查看",
+      "become": "成为赞助商",
+      "yourBrand": "在此展示您的品牌",
+      "yourBrandText": "通过本页链接触达数千名面板用户。"
     }
   },
   "tgbot": {

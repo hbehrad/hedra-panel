@@ -3746,6 +3746,13 @@ export const SCHEMAS: Record<string, unknown> = {
         "format": "int64",
         "type": "integer"
       },
+      "trafficRatio": {
+        "description": "Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)",
+        "example": 1,
+        "exclusiveMinimum": true,
+        "minimum": 0,
+        "type": "number"
+      },
       "trafficReset": {
         "description": "Traffic reset schedule",
         "enum": [
@@ -3791,6 +3798,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "subSortIndex",
       "tag",
       "total",
+      "trafficRatio",
       "trafficReset",
       "trafficResetDay",
       "up"
@@ -3855,6 +3863,45 @@ export const SCHEMAS: Record<string, unknown> = {
       "path",
       "sortOrder",
       "xver"
+    ],
+    "type": "object"
+  },
+  "InboundGroup": {
+    "description": "InboundGroup represents a group of inbounds that can be assigned to clients\nas a unit. When a client is linked to an inbound group, all inbounds in the\ngroup are automatically attached to the client. Changes to the group's\ninbound membership are propagated to all linked clients (strict sync).",
+    "properties": {
+      "createdAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "description": {
+        "example": "Iran tunnel inbounds",
+        "type": "string"
+      },
+      "id": {
+        "example": 1,
+        "type": "integer"
+      },
+      "inboundCount": {
+        "description": "InboundCount is filled by the group listing query through a\nCOUNT(inbound_group_inbounds) join. It is not a stored column.",
+        "example": 3,
+        "type": "integer"
+      },
+      "name": {
+        "example": "multi-location-iran",
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "int64",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "createdAt",
+      "description",
+      "id",
+      "inboundCount",
+      "name",
+      "updatedAt"
     ],
     "type": "object"
   },
@@ -4725,6 +4772,13 @@ export const SCHEMAS: Record<string, unknown> = {
         "format": "int64",
         "type": "integer"
       },
+      "trafficRatio": {
+        "description": "Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)",
+        "example": 1,
+        "exclusiveMinimum": true,
+        "minimum": 0,
+        "type": "number"
+      },
       "up": {
         "format": "int64",
         "type": "integer"
@@ -4735,6 +4789,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "id",
       "tag",
       "total",
+      "trafficRatio",
       "up"
     ],
     "type": "object"
@@ -5190,6 +5245,81 @@ export const SCHEMAS: Record<string, unknown> = {
       "serverNames",
       "spares",
       "target"
+    ],
+    "type": "object"
+  },
+  "Reseller": {
+    "description": "Reseller is a restricted administrator (\"reseller\") that can only manage the\nclients of the inbound groups the super-admin assigned to it. Reseller\nsessions are separate from the panel admin session.",
+    "properties": {
+      "createdAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "enable": {
+        "type": "boolean"
+      },
+      "id": {
+        "type": "integer"
+      },
+      "note": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "username": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "createdAt",
+      "enable",
+      "id",
+      "note",
+      "updatedAt",
+      "username"
+    ],
+    "type": "object"
+  },
+  "ResellerRecord": {
+    "description": "ResellerRecord is the API representation of a reseller: the reseller row\nplus the inbound-group ids it owns. The row is embedded by value so the\nJSON stays flat and the OpenAPI generator can inline its fields.",
+    "properties": {
+      "createdAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "enable": {
+        "type": "boolean"
+      },
+      "groupIds": {
+        "items": {
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "id": {
+        "type": "integer"
+      },
+      "note": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "username": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "createdAt",
+      "enable",
+      "groupIds",
+      "id",
+      "note",
+      "updatedAt",
+      "username"
     ],
     "type": "object"
   },
@@ -5803,30 +5933,5 @@ export const SCHEMAS: Record<string, unknown> = {
       "publicKey"
     ],
     "type": "object"
-  },
-  "InboundGroup": {
-    "type": "object",
-    "properties": {
-      "id": { "type": "integer" },
-      "name": { "type": "string" },
-      "description": { "type": "string" },
-      "inboundCount": { "type": "integer" },
-      "createdAt": { "type": "integer", "format": "int64" },
-      "updatedAt": { "type": "integer", "format": "int64" }
-    },
-    "required": ["id", "name"]
-  },
-  "Reseller": {
-    "type": "object",
-    "properties": {
-      "id": { "type": "integer" },
-      "username": { "type": "string" },
-      "note": { "type": "string" },
-      "groupIds": {
-        "type": "array",
-        "items": { "type": "integer" }
-      }
-    },
-    "required": ["id", "username"]
   }
 };

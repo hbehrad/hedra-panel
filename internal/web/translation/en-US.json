@@ -131,10 +131,10 @@
     "themeDark": "Dark",
     "themeUltraDark": "Ultra Dark",
     "themeSystem": "System",
-    "inboundGroups": "Inbound Groups",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log"
+    "activity": "Activity Log",
+    "donate": "Donate"
   },
   "pages": {
     "login": {
@@ -311,12 +311,14 @@
       "timeRange": "Time range"
     },
     "inbounds": {
+      "inboundGroups": "Inbound groups",
+      "tag": "Tag",
+      "remark": "Remark",
       "totalDownUp": "Total Sent/Received",
       "totalUsage": "Total Usage",
       "inboundCount": "Total Inbounds",
       "operate": "Menu",
       "enable": "Enabled",
-      "remark": "Remark",
       "node": "Node",
       "deployTo": "Deploy to",
       "localPanel": "Local panel",
@@ -884,8 +886,7 @@
           "switchFailed": "Could not switch: the target failed the check or the real REALITY test",
           "switched": "Switched to {target}"
         }
-      },
-      "myInboundGroups": "My Inbound Groups"
+      }
     },
     "clients": {
       "tabBasics": "Basics",
@@ -1003,6 +1004,8 @@
       "duration": "Duration",
       "attachedInbounds": "Attached inbounds",
       "selectInbound": "Select one or more inbounds",
+      "inboundGroup": "Inbound group",
+      "selectGroup": "Select a group to auto-assign its inbounds",
       "selectAllInbounds": "Select all",
       "clearAllInbounds": "Clear all",
       "noSubId": "This client has no subId, no shareable link.",
@@ -1202,34 +1205,7 @@
       "fieldLimitHwid": "HWID limit",
       "fieldAdTag": "Ad tag",
       "fieldGroup": "Group",
-      "changes": "Changes",
-      "somethingWentWrong": "Something went wrong",
-      "createSuccess": "Created successfully",
-      "updateSuccess": "Updated successfully",
-      "deleteSuccess": "Deleted successfully",
-      "groups": "Groups",
-      "clients": "Clients",
-      "inbounds": "Inbounds",
-      "depleted": "Depleted",
-      "expired": "Expired",
-      "details": "Details",
-      "actor": "Actor",
-      "target": "Target",
-      "refresh": "Refresh",
-      "total": "Total",
-      "status": "Status",
-      "activityLog": "Activity Log",
-      "groupTrafficReport": "Group Traffic Report",
-      "clientCreate": "Client Created",
-      "clientUpdate": "Client Updated",
-      "clientDelete": "Client Deleted",
-      "clientAttach": "Client Attached",
-      "clientDetach": "Client Detached",
-      "resellers": "Resellers",
-      "createReseller": "Create Reseller",
-      "editReseller": "Edit Reseller",
-      "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "changes": "Changes"
     },
     "groups": {
       "name": "Name",
@@ -1274,7 +1250,12 @@
       "hostRules": "Host rules",
       "hostRulesHint": "Select the host rules every client in this group should receive. These replace the inbound's default host pool for members; other clients are unaffected.",
       "hostRulesPlaceholder": "Select host rules",
-      "hostRulesSaved": "Host rules updated for {name}."
+      "hostRulesSaved": "Host rules updated for {name}.",
+      "inboundMembers": "Inbound members",
+      "inboundCount": "Inbound count",
+      "addInboundsToGroup": "Add inbounds to group",
+      "optional": "optional",
+      "groupDescription": "Description"
     },
     "hosts": {
       "addHost": "Add Host",
@@ -2741,6 +2722,52 @@
       "routingScript": "Routing Script",
       "routingScriptDesc": "Path to a .lua file defining HandleRoute, absolute or relative to the Xray bin folder. The script then picks every route and Xray ignores all routing rules, the panel's api rule included: send the api inbound to the api outbound or traffic stats and live client changes stop. Xray will not start if the file is missing or invalid.",
       "routingScriptActive": "A routing script is set under {section}, so Xray ignores these rules."
+    },
+    "admin": {
+      "somethingWentWrong": "Something went wrong",
+      "createSuccess": "Created successfully",
+      "updateSuccess": "Updated successfully",
+      "deleteSuccess": "Deleted successfully",
+      "groups": "Groups",
+      "clients": "Clients",
+      "inbounds": "Inbounds",
+      "depleted": "Depleted",
+      "expired": "Expired",
+      "details": "Details",
+      "actor": "Actor",
+      "target": "Target",
+      "refresh": "Refresh",
+      "total": "Total",
+      "status": "Status",
+      "activityLog": "Activity Log",
+      "groupTrafficReport": "Group Traffic Report",
+      "clientCreate": "Client Created",
+      "clientUpdate": "Client Updated",
+      "clientDelete": "Client Deleted",
+      "clientAttach": "Client Attached",
+      "clientDetach": "Client Detached",
+      "resellers": "Resellers",
+      "createReseller": "Create Reseller",
+      "editReseller": "Edit Reseller",
+      "passwordKeep": "Password (leave empty to keep)",
+      "selectGroups": "Select groups",
+      "disable": "Disable",
+      "upload": "Upload",
+      "download": "Download",
+      "action": "Action",
+      "createdAt": "Created at",
+      "desc": "Description",
+      "name": "Name",
+      "operate": "Menu"
+    },
+    "sponsors": {
+      "title": "Sponsors",
+      "intro": "These partners support the development of this panel.",
+      "tag": "Sponsor",
+      "visit": "Visit",
+      "become": "Become a sponsor",
+      "yourBrand": "Your brand here",
+      "yourBrandText": "Reach thousands of panel users with a link on this page."
     }
   },
   "tgbot": {

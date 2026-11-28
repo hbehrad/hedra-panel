@@ -30,7 +30,17 @@ describe('node-reported values stay one URL path segment', () => {
       settings: JSON.stringify({ clients: [{ email: hostile, enable: true, limitIp: 1 }] }),
       streamSettings: JSON.stringify({ network: 'tcp', security: 'none' }),
       sniffing: '',
-      clientStats: [{ email: hostile, enable: true, up: 1, down: 1, total: 0, expiryTime: 0 }],
+      clientStats: [
+        {
+          email: hostile,
+          enable: true,
+          up: 1,
+          down: 1,
+          total: 0,
+          trafficRatio: 1,
+          expiryTime: 0,
+        },
+      ],
     });
 
     render(<InboundInfoModal open onClose={() => {}} dbInbound={dbInbound} ipLimitEnable />);

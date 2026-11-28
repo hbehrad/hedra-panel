@@ -850,6 +850,7 @@ export interface Inbound {
   subSortIndex: number;
   tag: string;
   total: number;
+  trafficRatio: number;
   trafficReset: string;
   trafficResetDay: number;
   up: number;
@@ -871,6 +872,15 @@ export interface InboundFallback {
   path: string;
   sortOrder: number;
   xver: number;
+}
+
+export interface InboundGroup {
+  createdAt: number;
+  description: string;
+  id: number;
+  inboundCount: number;
+  name: string;
+  updatedAt: number;
 }
 
 export interface InboundOption {
@@ -1066,6 +1076,7 @@ export interface OutboundTraffics {
   id: number;
   tag: string;
   total: number;
+  trafficRatio: number;
   up: number;
 }
 
@@ -1164,6 +1175,25 @@ export interface RealityWatchStatus {
   serverNames: string[];
   spares: string[];
   target: string;
+}
+
+export interface Reseller {
+  createdAt: number;
+  enable: boolean;
+  id: number;
+  note: string;
+  updatedAt: number;
+  username: string;
+}
+
+export interface ResellerRecord {
+  createdAt: number;
+  enable: boolean;
+  groupIds: number[];
+  id: number;
+  note: string;
+  updatedAt: number;
+  username: string;
 }
 
 export interface ServerSettings {

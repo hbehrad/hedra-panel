@@ -37,7 +37,6 @@ type LoginForm = LoginFormValues;
 
 const basePath = window.X_UI_BASE_PATH || '';
 
-
 export default function LoginPage() {
   const { t } = useTranslation();
   const { mode, isDark, isUltra, cycleTheme: advanceTheme, antdThemeConfig } = useTheme();
@@ -79,15 +78,18 @@ export default function LoginPage() {
   }, []);
 
   const [resellerMode, setResellerMode] = useState(false);
-  const onSubmit = useCallback(async (values: LoginForm) => {
-    setSubmitting(true);
-    try {
-      const msg = await HttpUtil.post(resellerMode ? '/reseller/login' : '/login', values);
-      if (msg.success) window.location.href = basePath + 'panel/';
-    } finally {
-      setSubmitting(false);
-    }
-  }, [resellerMode, basePath]);
+  const onSubmit = useCallback(
+    async (values: LoginForm) => {
+      setSubmitting(true);
+      try {
+        const msg = await HttpUtil.post(resellerMode ? '/reseller/login' : '/login', values);
+        if (msg.success) window.location.href = basePath + 'panel/';
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [resellerMode],
+  );
 
   const onLangChange = useCallback((next: string) => {
     setLang(next);
@@ -184,8 +186,14 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  <img src={basePath + "hedra-icon.png"} alt="HEDRA logo" className="brand-logo" width={80} height={80} />
-              <span className="brand-name">HEDRA</span>
+                  <img
+                    src={basePath + 'hedra-icon.png'}
+                    alt="HEDRA logo"
+                    className="brand-logo"
+                    width={80}
+                    height={80}
+                  />
+                  <span className="brand-name">HEDRA</span>
                   <span className="brand-accent" aria-hidden="true" />
                 </div>
                 <h2 className="welcome">
@@ -248,12 +256,14 @@ export default function LoginPage() {
                         size="large"
                         block
                       >
-                        {resellerMode ? t('resellerLogin') : t('login')}
+                        {resellerMode ? t('pages.login.resellerLogin') : t('login')}
                       </Button>
                     </Form.Item>
                     <div style={{ textAlign: 'center', marginTop: 8 }}>
                       <Button type="link" size="small" onClick={() => setResellerMode((v) => !v)}>
-                        {resellerMode ? t('adminLogin') : t('resellerLogin')}
+                        {resellerMode
+                          ? t('pages.login.adminLogin')
+                          : t('pages.login.resellerLogin')}
                       </Button>
                     </div>
                   </Form>

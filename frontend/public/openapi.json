@@ -3772,6 +3772,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "trafficRatio": {
+            "description": "Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)",
+            "example": 1,
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "number"
+          },
           "trafficReset": {
             "description": "Traffic reset schedule",
             "enum": [
@@ -3817,6 +3824,7 @@
           "subSortIndex",
           "tag",
           "total",
+          "trafficRatio",
           "trafficReset",
           "trafficResetDay",
           "up"
@@ -3881,6 +3889,45 @@
           "path",
           "sortOrder",
           "xver"
+        ],
+        "type": "object"
+      },
+      "InboundGroup": {
+        "description": "InboundGroup represents a group of inbounds that can be assigned to clients\nas a unit. When a client is linked to an inbound group, all inbounds in the\ngroup are automatically attached to the client. Changes to the group's\ninbound membership are propagated to all linked clients (strict sync).",
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "example": "Iran tunnel inbounds",
+            "type": "string"
+          },
+          "id": {
+            "example": 1,
+            "type": "integer"
+          },
+          "inboundCount": {
+            "description": "InboundCount is filled by the group listing query through a\nCOUNT(inbound_group_inbounds) join. It is not a stored column.",
+            "example": 3,
+            "type": "integer"
+          },
+          "name": {
+            "example": "multi-location-iran",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "createdAt",
+          "description",
+          "id",
+          "inboundCount",
+          "name",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -4751,6 +4798,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "trafficRatio": {
+            "description": "Multiplier applied to the traffic of this inbound's clients when charging their quota (1 = raw, 2 = 1 GB counts as 2 GB)",
+            "example": 1,
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "number"
+          },
           "up": {
             "format": "int64",
             "type": "integer"
@@ -4761,6 +4815,7 @@
           "id",
           "tag",
           "total",
+          "trafficRatio",
           "up"
         ],
         "type": "object"
@@ -5216,6 +5271,81 @@
           "serverNames",
           "spares",
           "target"
+        ],
+        "type": "object"
+      },
+      "Reseller": {
+        "description": "Reseller is a restricted administrator (\"reseller\") that can only manage the\nclients of the inbound groups the super-admin assigned to it. Reseller\nsessions are separate from the panel admin session.",
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enable": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "enable",
+          "id",
+          "note",
+          "updatedAt",
+          "username"
+        ],
+        "type": "object"
+      },
+      "ResellerRecord": {
+        "description": "ResellerRecord is the API representation of a reseller: the reseller row\nplus the inbound-group ids it owns. The row is embedded by value so the\nJSON stays flat and the OpenAPI generator can inline its fields.",
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enable": {
+            "type": "boolean"
+          },
+          "groupIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "enable",
+          "groupIds",
+          "id",
+          "note",
+          "updatedAt",
+          "username"
         ],
         "type": "object"
       },
@@ -5830,59 +5960,6 @@
         ],
         "type": "object"
       },
-      "InboundGroup": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "inboundCount": {
-            "type": "integer"
-          },
-          "createdAt": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "updatedAt": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "Reseller": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer"
-          },
-          "username": {
-            "type": "string"
-          },
-          "note": {
-            "type": "string"
-          },
-          "groupIds": {
-            "type": "array",
-            "items": {
-              "type": "integer"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "username"
-        ]
-      },
       "WebSocketEnvelope": {
         "type": "object",
         "required": [
@@ -6309,6 +6386,7 @@
                       "subSortIndex": 1,
                       "tag": "in-443-tcp",
                       "total": 0,
+                      "trafficRatio": 1,
                       "trafficReset": "never",
                       "trafficResetDay": 1,
                       "up": 0
@@ -7149,12 +7227,12 @@
                   "success": true,
                   "obj": [
                     {
+                      "createdAt": 0,
+                      "description": "Iran tunnel inbounds",
                       "id": 1,
-                      "name": "milad",
-                      "description": "Milad's Iran inbounds",
                       "inboundCount": 3,
-                      "createdAt": 1700000000000,
-                      "updatedAt": 1700000000000
+                      "name": "multi-location-iran",
+                      "updatedAt": 0
                     }
                   ]
                 }
@@ -7205,12 +7283,12 @@
                 "example": {
                   "success": true,
                   "obj": {
+                    "createdAt": 0,
+                    "description": "Iran tunnel inbounds",
                     "id": 1,
-                    "name": "milad",
-                    "description": "Milad's Iran inbounds",
                     "inboundCount": 3,
-                    "createdAt": 1700000000000,
-                    "updatedAt": 1700000000000
+                    "name": "multi-location-iran",
+                    "updatedAt": 0
                   }
                 }
               }
@@ -7281,12 +7359,12 @@
                 "example": {
                   "success": true,
                   "obj": {
+                    "createdAt": 0,
+                    "description": "Iran tunnel inbounds",
                     "id": 1,
-                    "name": "milad",
-                    "description": "Milad's Iran inbounds",
                     "inboundCount": 3,
-                    "createdAt": 1700000000000,
-                    "updatedAt": 1700000000000
+                    "name": "multi-location-iran",
+                    "updatedAt": 0
                   }
                 }
               }
@@ -7369,12 +7447,12 @@
                 "example": {
                   "success": true,
                   "obj": {
+                    "createdAt": 0,
+                    "description": "Iran tunnel inbounds",
                     "id": 1,
-                    "name": "milad",
-                    "description": "Milad's Iran inbounds",
                     "inboundCount": 3,
-                    "createdAt": 1700000000000,
-                    "updatedAt": 1700000000000
+                    "name": "multi-location-iran",
+                    "updatedAt": 0
                   }
                 }
               }
@@ -7512,6 +7590,7 @@
                       "subSortIndex": 1,
                       "tag": "in-443-tcp",
                       "total": 0,
+                      "trafficRatio": 1,
                       "trafficReset": "never",
                       "trafficResetDay": 1,
                       "up": 0
@@ -7973,19 +8052,22 @@
                       "type": "string"
                     },
                     "obj": {
-                      "$ref": "#/components/schemas/Reseller"
+                      "$ref": "#/components/schemas/ResellerRecord"
                     }
                   }
                 },
                 "example": {
                   "success": true,
                   "obj": {
-                    "id": 1,
-                    "username": "milad",
-                    "note": "Milad Reseller",
+                    "createdAt": 0,
+                    "enable": false,
                     "groupIds": [
-                      1
-                    ]
+                      0
+                    ],
+                    "id": 0,
+                    "note": "",
+                    "updatedAt": 0,
+                    "username": ""
                   }
                 }
               }
@@ -20165,6 +20247,7 @@
                   "subSortIndex": 1,
                   "tag": "in-443-tcp",
                   "total": 0,
+                  "trafficRatio": 1,
                   "trafficReset": "never",
                   "trafficResetDay": 1,
                   "up": 0
@@ -20190,6 +20273,7 @@
                   "id": 0,
                   "tag": "",
                   "total": 0,
+                  "trafficRatio": 1,
                   "up": 0
                 }
               ],
