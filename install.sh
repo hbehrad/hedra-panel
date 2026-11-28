@@ -46,12 +46,13 @@ detect_existing() {
         EXISTING_BINARY=0
     fi
     
-    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
+    # Check PostgreSQL config FIRST - it takes precedence over leftover SQLite file
+    if [[ -f /etc/default/x-ui ]] && grep -q "DATABASE_TYPE=postgres" /etc/default/x-ui; then
+        info "Found PostgreSQL configuration in /etc/default/x-ui"
+        EXISTING_DB=2
+    elif [[ -f "${DB_DIR}/x-ui.db" ]]; then
         info "Found SQLite database at ${DB_DIR}/x-ui.db"
         EXISTING_DB=1
-    elif [[ -f /etc/default/x-ui ]]; then
-        info "Found /etc/default/x-ui (likely PostgreSQL)"
-        EXISTING_DB=2
     else
         EXISTING_DB=0
     fi

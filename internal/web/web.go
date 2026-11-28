@@ -248,6 +248,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	if config.IsDebug() {
 		assetsFS = os.DirFS("internal/web/dist/assets")
 	}
+	logger.Infof("Serving assets from basePath=%s, assetsBasePath=%s", basePath, basePath+"assets/")
 	engine.Group(basePath+"assets", middleware.GzipStatic(assetsFS)).StaticFS("/", http.FS(assetsFS))
 
 	// Hand the embedded `dist/` filesystem to the controller package
