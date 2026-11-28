@@ -76,3 +76,10 @@ export function useReseller(): ResellerContextValue {
 
   return { isReseller, reseller, groupIds, refresh };
 }
+
+/** Returns just the flag for simple usages that only need to know whether
+ *  the caller is a reseller. The full identity hook is useReseller. */
+export function useIsReseller(): boolean {
+  const { isReseller } = useReseller();
+  return isReseller;
+}

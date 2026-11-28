@@ -5803,5 +5803,30 @@ export const SCHEMAS: Record<string, unknown> = {
       "publicKey"
     ],
     "type": "object"
+  },
+  "InboundGroup": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "name": { "type": "string" },
+      "description": { "type": "string" },
+      "inboundCount": { "type": "integer" },
+      "createdAt": { "type": "integer", "format": "int64" },
+      "updatedAt": { "type": "integer", "format": "int64" }
+    },
+    "required": ["id", "name"]
+  },
+  "Reseller": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "integer" },
+      "username": { "type": "string" },
+      "note": { "type": "string" },
+      "groupIds": {
+        "type": "array",
+        "items": { "type": "integer" }
+      }
+    },
+    "required": ["id", "username"]
   }
 };

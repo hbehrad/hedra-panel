@@ -1482,6 +1482,14 @@ export const EXAMPLES: Record<string, unknown> = {
     "password": "",
     "username": ""
   },
+  "InboundGroup": {
+    "id": 1,
+    "name": "milad",
+    "description": "Milad's Iran inbounds",
+    "inboundCount": 3,
+    "createdAt": 1700000000000,
+    "updatedAt": 1700000000000
+  },
   "WireguardDevice": {
     "allowedIPs": [
       ""
@@ -1492,5 +1500,11 @@ export const EXAMPLES: Record<string, unknown> = {
     "preSharedKey": "",
     "privateKey": "",
     "publicKey": ""
+  },
+  "Reseller": {
+    "id": 1,
+    "username": "milad",
+    "note": "Milad Reseller",
+    "groupIds": [1]
   }
 };

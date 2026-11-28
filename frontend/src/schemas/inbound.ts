@@ -34,3 +34,17 @@ export type SlimInbound = z.infer<typeof SlimInboundSchema>;
 export type InboundDetail = z.infer<typeof InboundDetailSchema>;
 export type LastOnlineMap = z.infer<typeof LastOnlineMapSchema>;
 export type InboundFormValues = z.infer<typeof InboundFormSchema>;
+
+// Inbound groups
+export const InboundGroupSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  description: z.string(),
+  inboundCount: z.number(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+
+export const InboundGroupListSchema = z.array(InboundGroupSchema);
+
+export type InboundGroup = z.infer<typeof InboundGroupSchema>;

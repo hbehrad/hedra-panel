@@ -199,13 +199,13 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
 
-  // A reseller only ever sees the pages that operate on its own groups:
-  // the dashboard, its inbounds, its groups (read-only), its clients and the
-  // group traffic report. Everything else is panel-admin work. The identity is
-  // shared with the group page, which gats the same flag.
   const { isReseller } = useReseller();
 
-  const RESELLER_ALLOWED_PATHS = new Set(['/', '/inbounds', '/inbound-groups', '/clients', '/report/groups']);
+  // A reseller only ever sees the dashboard, its own clients, and the group
+  // traffic report. Inbound groups and the inbound list are panel-admin
+  // surfaces: the group defines the reseller's scope, and changing it would
+  // alter what another reseller is allowed to reach.
+  const RESELLER_ALLOWED_PATHS = new Set(['/', '/clients', '/report/groups']);
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [

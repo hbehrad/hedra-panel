@@ -1232,7 +1232,12 @@
       "createReseller": "Create Reseller",
       "editReseller": "Edit Reseller",
       "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups"
+      "selectGroups": "Select groups",
+      "useGroupSelection": "Use group selection",
+      "useGroupSelectionTooltip": "When enabled, the selected group manages all inbounds for this client. Disabling it returns to manual selection.",
+      "groupModeActive": "Group is managing inbounds",
+      "groupModeInactive": "Select a group to manage inbounds automatically",
+      "groupManagesInbounds": "Group \"{name}\" manages {count} inbounds"
     },
     "groups": {
       "name": "Tên",
