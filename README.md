@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/hbehrad/hedra-panel/main/media/hedra-logo.jpg" alt="HEDRA Panel" width="720" />
+<img src="https://raw.githubusercontent.com/hbehrad/hedra-panel/main/media/hedra-logo.png" alt="HEDRA Panel" width="720" />
 
 ### HEDRA Panel
 
