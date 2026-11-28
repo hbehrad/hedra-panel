@@ -5830,6 +5830,59 @@
         ],
         "type": "object"
       },
+      "InboundGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inboundCount": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "Reseller": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "username"
+        ]
+      },
       "WebSocketEnvelope": {
         "type": "object",
         "required": [
@@ -7056,6 +7109,906 @@
                     },
                     "obj": {}
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups": {
+      "get": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "List inbound groups, each carrying a server-computed inboundCount (the number of inbounds attached via inbound_group_inbounds). A reseller session sees only the groups the super-admin assigned to it; the panel admin sees every group, so the response is already scoped — never filter it again on the client.",
+        "operationId": "get_panel_api_inbounds_groups",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboundGroup"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "name": "milad",
+                      "description": "Milad's Iran inbounds",
+                      "inboundCount": 3,
+                      "createdAt": 1700000000000,
+                      "updatedAt": 1700000000000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Create an inbound group. Panel-admin only: a group is the unit a reseller is granted, so letting a reseller create one would let it mint its own scope.",
+        "operationId": "post_panel_api_inbounds_groups",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "milad",
+                "description": "Milad’s inbounds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/InboundGroup"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 1,
+                    "name": "milad",
+                    "description": "Milad's Iran inbounds",
+                    "inboundCount": 3,
+                    "createdAt": 1700000000000,
+                    "updatedAt": 1700000000000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "msg": "this action is restricted to the panel administrator"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}": {
+      "get": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Fetch a single inbound group by numeric ID.",
+        "operationId": "get_panel_api_inbounds_groups_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/InboundGroup"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 1,
+                    "name": "milad",
+                    "description": "Milad's Iran inbounds",
+                    "inboundCount": 3,
+                    "createdAt": 1700000000000,
+                    "updatedAt": 1700000000000
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "msg": "reseller is not allowed to manage this resource"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Rename or re-describe an inbound group. The id in the path wins over any id in the body. Panel-admin only.",
+        "operationId": "post_panel_api_inbounds_groups_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "milad-eu",
+                "description": "Milad’s EU inbounds"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/InboundGroup"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 1,
+                    "name": "milad",
+                    "description": "Milad's Iran inbounds",
+                    "inboundCount": 3,
+                    "createdAt": 1700000000000,
+                    "updatedAt": 1700000000000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/delete": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Delete an inbound group and its membership rows. Panel-admin only.",
+        "operationId": "post_panel_api_inbounds_groups_id_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/inbounds": {
+      "get": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "List the inbounds that belong to a group. This is where a reseller’s reach comes from: the inbounds listed here are exactly the ones it may manage clients on.",
+        "operationId": "get_panel_api_inbounds_groups_id_inbounds",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Inbound"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "clientStats": [
+                        {
+                          "down": 2097152,
+                          "email": "user1",
+                          "enable": true,
+                          "expiryTime": 1735689600000,
+                          "id": 14825,
+                          "inboundId": 1,
+                          "lastOnline": 1735680000000,
+                          "lastSubFetch": 1735680000000,
+                          "reset": 0,
+                          "resetCount": 0,
+                          "resetDay": 0,
+                          "resetMax": 0,
+                          "resetWeekday": 0,
+                          "subId": "i7tvdpeffi0hvvf1",
+                          "total": 10737418240,
+                          "up": 1048576,
+                          "uuid": "e18c9a96-71bf-48d4-933f-8b9a46d4290c"
+                        }
+                      ],
+                      "disableFlow": false,
+                      "down": 0,
+                      "enable": true,
+                      "excludeFromSub": false,
+                      "expiryTime": 0,
+                      "fallbackParent": null,
+                      "id": 1,
+                      "lastTrafficResetTime": 0,
+                      "listen": "",
+                      "nodeId": null,
+                      "originNodeGuid": "",
+                      "port": 443,
+                      "preserveClientTraffic": null,
+                      "protocol": "vless",
+                      "remark": "VLESS-443",
+                      "settings": null,
+                      "shareAddr": "",
+                      "shareAddrStrategy": "node",
+                      "sniffing": null,
+                      "streamSettings": null,
+                      "subSortIndex": 1,
+                      "tag": "in-443-tcp",
+                      "total": 0,
+                      "trafficReset": "never",
+                      "trafficResetDay": 1,
+                      "up": 0
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/inbounds/add": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Attach one inbound to a group. The membership is the grant, so this is panel-admin only — adding an inbound to a group a reseller owns widens that reseller’s scope.",
+        "operationId": "post_panel_api_inbounds_groups_id_inbounds_add",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "inboundId": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/inbounds/remove": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Detach one inbound from a group. Panel-admin only: removing an inbound shrinks what the group’s resellers can reach, and the panel administrator decides that.",
+        "operationId": "post_panel_api_inbounds_groups_id_inbounds_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "inboundId": 3
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/clients": {
+      "get": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "List the clients attached to the inbounds of a group, filtered to the caller’s own clients. A reseller only ever sees its own clients here.",
+        "operationId": "get_panel_api_inbounds_groups_id_clients",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClientRecord"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "adTag": "",
+                      "allowedIPs": "",
+                      "auth": "",
+                      "clientHostRuleIds": [
+                        1,
+                        2
+                      ],
+                      "comment": "",
+                      "createdAt": 0,
+                      "email": "",
+                      "enable": false,
+                      "expiryTime": 0,
+                      "flow": "",
+                      "forwardedPorts": "",
+                      "group": "",
+                      "id": 0,
+                      "keepAlive": 0,
+                      "limitHwid": 0,
+                      "limitIp": 0,
+                      "password": "",
+                      "preSharedKey": "",
+                      "privateKey": "",
+                      "publicKey": "",
+                      "reset": 0,
+                      "resetDay": 0,
+                      "resetMax": 0,
+                      "resetWeekday": 0,
+                      "reverse": null,
+                      "secret": "",
+                      "security": "",
+                      "subId": "",
+                      "tgId": 0,
+                      "totalGB": 0,
+                      "trafficReset": "",
+                      "trafficResetDay": 0,
+                      "updatedAt": 0,
+                      "uuid": "",
+                      "wgDeviceLimit": 0,
+                      "wireguardDevices": [
+                        {
+                          "allowedIPs": [
+                            ""
+                          ],
+                          "enable": false,
+                          "id": "",
+                          "name": "",
+                          "preSharedKey": "",
+                          "privateKey": "",
+                          "publicKey": ""
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/clients/link": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Attach one client to a group. Panel-admin only: the link decides which reseller a client belongs to.",
+        "operationId": "post_panel_api_inbounds_groups_id_clients_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "clientId": 12
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/groups/{id}/clients/unlink": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Detach one client from a group. Panel-admin only: detaching hands the client to no reseller at all, so it is not a reseller’s decision.",
+        "operationId": "post_panel_api_inbounds_groups_id_clients_unlink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Inbound group ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "clientId": 12
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/activity": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Audit-log page for the panel: newest first, with optional actorType, actorId, action, groupId, since (unix ms) and limit filters. Panel-admin only — a reseller reading the log could learn the identities of other resellers.",
+        "operationId": "post_panel_api_inbounds_activity",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "items": [
+                      {
+                        "id": 1,
+                        "actorType": "reseller",
+                        "actorName": "milad",
+                        "action": "client.create",
+                        "targetType": "client",
+                        "targetName": "alice@x"
+                      }
+                    ],
+                    "total": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/report/groups": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Per-group traffic report over one or more groups, sent as the groupIds query parameter (comma-separated; omit it for every group the caller may see). A reseller session can only ever ask about its own groups: the requested ids are replaced by the groups assigned to it, so a reseller asking for somebody else’s group id gets its own report instead — it cannot be used to read across groups.",
+        "operationId": "post_panel_api_inbounds_report_groups",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "groupId": 1,
+                      "groupName": "milad",
+                      "clientCount": 3,
+                      "up": 1024,
+                      "down": 2048
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/inbounds/resellers": {
+      "post": {
+        "tags": [
+          "Inbounds"
+        ],
+        "summary": "Reseller administration, dispatched on the body’s action field: list, create, update, delete. A reseller is a login that is granted a set of inbound groups and can only manage the clients on those groups’ inbounds. Panel-admin only — a reseller that could rewrite this table would grant itself every group.",
+        "operationId": "post_panel_api_inbounds_resellers",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "action": "create",
+                "username": "milad",
+                "password": "secret",
+                "note": "Iran reseller",
+                "groupIds": [
+                  1
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/Reseller"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 1,
+                    "username": "milad",
+                    "note": "Milad Reseller",
+                    "groupIds": [
+                      1
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "success": false,
+                  "msg": "this action is restricted to the panel administrator"
                 }
               }
             }

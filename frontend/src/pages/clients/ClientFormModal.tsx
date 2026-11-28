@@ -31,7 +31,6 @@ import { normalizeClientIps, type ClientIpInfo } from '@/lib/clients/ip-log';
 import { ExternalLinksFormSchema, type ExternalLinkRow } from '@/schemas/external-link';
 import ClientExternalLinksFields from './ClientExternalLinksFields';
 import { useDatepicker } from '@/hooks/useDatepicker';
-import { useIsReseller } from '@/hooks/useReseller';
 import { useClientHwids } from '@/hooks/useClientHwids';
 import { useRawHostsQuery } from '@/api/queries/useRawHostsQuery';
 import { DateTimePicker, SelectAllClearButtons, selectTagRender } from '@/components/form';
@@ -254,7 +253,6 @@ export default function ClientFormModal({
   const { t } = useTranslation();
   const uid = useId();
   const [messageApi, messageContextHolder] = message.useMessage();
-  const { isReseller } = useIsReseller();
   const isEdit = mode === 'edit';
   const minWireguardDeviceLimit = Math.max(1, (client?.wireguardDevices?.length ?? 0) + 1);
 
@@ -279,11 +277,6 @@ export default function ClientFormModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
-  const [inboundGroups, setInboundGroups] = useState<{ id: number; name: string; inboundCount: number }[]>([]);
-  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
-  const [groupsLoading, setGroupsLoading] = useState(false);
-  const [useGroupMode, setUseGroupMode] = useState(false);
-  const [groupInboundIds, setGroupInboundIds] = useState<number[]>([]);
   const [resetting, setResetting] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
@@ -330,17 +323,10 @@ export default function ClientFormModal({
     return ids;
   }, [inbounds]);
 
-  // Auto-enable group mode for resellers and pre-select their assigned group.
-  // Resellers only ever see clients on their own groups' inbounds, so the
-  // group picker is the natural (and only) way to manage a client's access.
   useEffect(() => {
     if (!open) return;
     setIpsModalOpen(false);
     setHwidsModalOpen(false);
-
-    if (isReseller && !isEdit && !useGroupMode) {
-      setUseGroupMode(true);
-    }
 
     if (isEdit && client) {
       const et = Number(client.expiryTime) || 0;
@@ -628,93 +614,6 @@ export default function ClientFormModal({
       return !removed.has(host.inboundId);
     });
     if (kept.length !== current.length) methods.setValue('clientHostRuleIds', kept);
-  }
-
-  // Fetch inbound groups on mount
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setGroupsLoading(true);
-      try {
-        const msg = await HttpUtil.get<{ id: number; name: string; inboundCount: number }[]>(
-          '/panel/api/inbounds/groups',
-        );
-        if (!cancelled && msg.success && msg.obj) setInboundGroups(msg.obj);
-      } catch {
-        /* silent */
-      } finally {
-        if (!cancelled) setGroupsLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // When group mode is toggled on, fetch the group's inbounds so the form
-  // knows which ones are managed by the group (for unchecking later).
-  useEffect(() => {
-    if (!useGroupMode || !selectedGroupId) {
-      setGroupInboundIds([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const msg = await HttpUtil.get<{ id: number }[]>(
-          `/panel/api/inbounds/groups/${selectedGroupId}/inbounds`,
-        );
-        if (!cancelled && msg.success && msg.obj) {
-          setGroupInboundIds(msg.obj.map((i) => i.id));
-        }
-      } catch {
-        /* silent */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [useGroupMode, selectedGroupId]);
-
-  // When user picks a group, merge its inbounds into the current selection
-  async function handleGroupSelect(groupId: number | null) {
-    setSelectedGroupId(groupId);
-    if (!groupId) return;
-    try {
-      const msg = await HttpUtil.get<{ id: number }[]>(
-        `/panel/api/inbounds/groups/${groupId}/inbounds`,
-      );
-      if (msg.success && msg.obj) {
-        const groupInboundIds = msg.obj.map((i) => i.id);
-        setGroupInboundIds(groupInboundIds);
-        if (useGroupMode) {
-          // Group mode: the group controls ALL inbounds — replace completely
-          methods.setValue('inboundIds', groupInboundIds);
-        } else {
-          // Manual mode: merge with whatever was already selected
-          const current = new Set(methods.getValues('inboundIds') || []);
-          const merged = [...new Set([...current, ...groupInboundIds])];
-          methods.setValue('inboundIds', merged);
-        }
-        message.success(t('pages.clients.groupInboundsAdded', { count: groupInboundIds.length }));
-      }
-    } catch {
-      message.error(t('somethingWentWrong'));
-    }
-  }
-
-  // Uncheck "use group mode": remove any group-selected inbounds, restore
-  // the manual picker so the operator can choose freely again.
-  function handleGroupModeToggle(next: boolean) {
-    setUseGroupMode(next);
-    if (!next) {
-      // Strip group-managed inbounds from the selection; keep the rest.
-      const current = new Set(methods.getValues('inboundIds') || []);
-      const groupSet = new Set(groupInboundIds);
-      const manual = [...current].filter((id) => !groupSet.has(id));
-      methods.setValue('inboundIds', manual);
-      setGroupInboundIds([]);
-    }
   }
 
   const expiryDayjs = useMemo<Dayjs | null>(
@@ -1330,85 +1229,34 @@ export default function ClientFormModal({
                         </Row>
                       )}
 
-                      {inboundGroups.length > 0 && (
-                        <>
-                          <Form.Item
-                            label={t('pages.clients.useGroupSelection')}
-                            tooltip={t('pages.clients.useGroupSelectionTooltip')}
-                          >
-                            <Switch
-                              checked={useGroupMode}
-                              onChange={handleGroupModeToggle}
-                              disabled={isReseller && mode === 'edit'}
-                            />
-                            <span style={{ marginLeft: 8 }}>
-                              {useGroupMode
-                                ? t('pages.clients.groupModeActive')
-                                : t('pages.clients.groupModeInactive')}
-                            </span>
-                          </Form.Item>
-
-                          <Form.Item
-                            label={t('pages.clients.selectInboundGroup')}
-                            htmlFor={`${uid}-group`}
-                          >
-                            <Select
-                              id={`${uid}-group`}
-                              allowClear
-                              loading={groupsLoading}
-                              placeholder={t('pages.clients.selectInboundGroupPlaceholder')}
-                              value={selectedGroupId}
-                              onChange={handleGroupSelect}
-                              disabled={isReseller && mode === 'edit'}
-                              options={inboundGroups.map((g) => ({
-                                value: g.id,
-                                label: `${g.name} (${g.inboundCount})`,
-                              }))}
-                            />
-                          </Form.Item>
-
-                          {useGroupMode && selectedGroupId && (
-                            <Form.Item>
-                              <Tag color="blue">
-                                {t('pages.clients.groupManagesInbounds', {
-                                  name: inboundGroups.find((g) => g.id === selectedGroupId)?.name,
-                                })}
-                              </Tag>
-                            </Form.Item>
-                          )}
-                        </>
-                      )}
-
-                      {inboundGroups.length > 0 && useGroupMode && selectedGroupId ? null : (
-                        <Form.Item
-                          label={t('pages.clients.attachedInbounds')}
-                          required={!isEdit}
-                          htmlFor={`${uid}-inbounds`}
-                        >
-                          <SelectAllClearButtons
-                            options={inboundOptions}
-                            value={inboundIds}
-                            onChange={handleInboundChange}
-                          />
-                          <Select
-                            id={`${uid}-inbounds`}
-                            mode="multiple"
-                            tagRender={selectTagRender}
-                            value={inboundIds}
-                            onChange={handleInboundChange}
-                            options={inboundOptions}
-                            placeholder={t('pages.clients.selectInbound')}
-                            placement="topLeft"
-                            listHeight={220}
-                            showSearch={{
-                              filterOption: (input, option) =>
-                                ((option?.label as string) || '')
-                                  .toLowerCase()
-                                  .includes(input.toLowerCase()),
-                            }}
-                          />
-                        </Form.Item>
-                      )}
+                      <Form.Item
+                        label={t('pages.clients.attachedInbounds')}
+                        required={!isEdit}
+                        htmlFor={`${uid}-inbounds`}
+                      >
+                        <SelectAllClearButtons
+                          options={inboundOptions}
+                          value={inboundIds}
+                          onChange={handleInboundChange}
+                        />
+                        <Select
+                          id={`${uid}-inbounds`}
+                          mode="multiple"
+                          tagRender={selectTagRender}
+                          value={inboundIds}
+                          onChange={handleInboundChange}
+                          options={inboundOptions}
+                          placeholder={t('pages.clients.selectInbound')}
+                          placement="topLeft"
+                          listHeight={220}
+                          showSearch={{
+                            filterOption: (input, option) =>
+                              ((option?.label as string) || '')
+                                .toLowerCase()
+                                .includes(input.toLowerCase()),
+                          }}
+                        />
+                      </Form.Item>
 
                       <Form.Item>
                         <Switch

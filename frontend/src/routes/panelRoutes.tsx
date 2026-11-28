@@ -11,14 +11,12 @@ import {
   ImportOutlined,
   SettingOutlined,
   SwapOutlined,
-  TagsOutlined,
   TeamOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
 
 const IndexPage = lazy(() => import('@/pages/index/IndexPage'));
 const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
-const InboundGroupsPage = lazy(() => import('@/pages/inbounds/groups/InboundGroupsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
 const ResellersPage = lazy(() => import('@/pages/admin/ResellersPage'));
@@ -42,7 +40,6 @@ export interface PanelRoute {
 export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/', titleKey: 'menu.dashboard', icon: DashboardOutlined, component: IndexPage },
   { path: '/inbounds', titleKey: 'menu.inbounds', icon: ImportOutlined, component: InboundsPage },
-  { path: '/inbound-groups', titleKey: 'menu.inboundGroups', icon: TagsOutlined, component: InboundGroupsPage },
   { path: '/clients', titleKey: 'menu.clients', icon: TeamOutlined, component: ClientsPage },
   { path: '/groups', titleKey: 'menu.groups', icon: ClusterOutlined, component: GroupsPage },
   { path: '/report/groups', titleKey: 'menu.groupReport', icon: PieChartOutlined, component: GroupReportPage },

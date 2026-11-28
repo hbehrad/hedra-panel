@@ -1203,9 +1203,6 @@
       "fieldAdTag": "برچسب تبلیغاتی",
       "fieldGroup": "گروه",
       "changes": "تغییرات",
-      "selectInboundGroup": "گروه اینباند (افزودن سریع)",
-      "selectInboundGroupPlaceholder": "یک گروه انتخاب کنید تا همه اینباندهایش اضافه شود",
-      "groupInboundsAdded": "{{count}} اینباند از گروه اضافه شد",
       "somethingWentWrong": "خطایی رخ داد",
       "createSuccess": "با موفقیت ایجاد شد",
       "updateSuccess": "با موفقیت به‌روزرسانی شد",
@@ -1232,12 +1229,7 @@
       "createReseller": "ایجاد ریسلر",
       "editReseller": "ویرایش ریسلر",
       "passwordKeep": "رمز (خالی = بدون تغییر)",
-      "selectGroups": "انتخاب گروه‌ها",
-      "useGroupSelection": "استفاده از انتخاب گروه",
-      "useGroupSelectionTooltip": "وقتی فعال باشد، گروه انتخاب‌شده تمام اینباند‌های این کلاینت را مدیریت می‌کند. غیرفعال کردن آن به انتخاب دستی برمی‌گردد.",
-      "groupModeActive": "گروه در حال مدیریت اینباند‌ها",
-      "groupModeInactive": "یک گروه برای مدیریت خودکار اینباند‌ها انتخاب کنید",
-      "groupManagesInbounds": "گروه \"{name}\" دارای {count} اینباند"
+      "selectGroups": "انتخاب گروه‌ها"
     },
     "groups": {
       "name": "نام",

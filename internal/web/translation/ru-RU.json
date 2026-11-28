@@ -1203,9 +1203,6 @@
       "fieldAdTag": "Ад-тег",
       "fieldGroup": "Группа",
       "changes": "Изменения",
-      "selectInboundGroup": "Inbound Group (quick add)",
-      "selectInboundGroupPlaceholder": "Select a group to add all its inbounds",
-      "groupInboundsAdded": "Added {{count}} inbound(s) from group",
       "somethingWentWrong": "Something went wrong",
       "createSuccess": "Created successfully",
       "updateSuccess": "Updated successfully",
@@ -1232,12 +1229,7 @@
       "createReseller": "Create Reseller",
       "editReseller": "Edit Reseller",
       "passwordKeep": "Password (leave empty to keep)",
-      "selectGroups": "Select groups",
-      "useGroupSelection": "Use group selection",
-      "useGroupSelectionTooltip": "When enabled, the selected group manages all inbounds for this client. Disabling it returns to manual selection.",
-      "groupModeActive": "Group is managing inbounds",
-      "groupModeInactive": "Select a group to manage inbounds automatically",
-      "groupManagesInbounds": "Group \"{name}\" manages {count} inbounds"
+      "selectGroups": "Select groups"
     },
     "groups": {
       "name": "Имя",
