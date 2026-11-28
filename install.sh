@@ -46,9 +46,23 @@ detect_existing() {
         EXISTING_BINARY=0
     fi
     
-    # Check PostgreSQL config FIRST - it takes precedence over leftover SQLite file
-    if [[ -f /etc/default/x-ui ]] && grep -q "DATABASE_TYPE=postgres" /etc/default/x-ui; then
-        info "Found PostgreSQL configuration in /etc/default/x-ui"
+    # Check PostgreSQL config FIRST - takes precedence over leftover SQLite file
+    # Supports: DATABASE_TYPE=postgres, DATABASE=postgres, DB_TYPE=postgres, etc.
+    IS_POSTGRES=0
+    if [[ -f /etc/default/x-ui ]]; then
+        if grep -qiE '(DATABASE_TYPE|DATABASE|DB_TYPE)\s*=\s*postgres' /etc/default/x-ui 2>/dev/null; then
+            IS_POSTGRES=1
+        fi
+    fi
+    # Also check if Xray data directory exists (indicates PostgreSQL migration was done)
+    if [[ -d /usr/local/x-ui/bin ]] && ls /usr/local/x-ui/bin/*.dat 1>/dev/null 2>&1; then
+        # Geo files + data directory usually means this is a production setup
+        # If /etc/default/x-ui exists and has any postgres reference, trust it
+        :
+    fi
+    
+    if [[ $IS_POSTGRES -eq 1 ]]; then
+        info "PostgreSQL database detected (configured in /etc/default/x-ui)"
         EXISTING_DB=2
     elif [[ -f "${DB_DIR}/x-ui.db" ]]; then
         info "Found SQLite database at ${DB_DIR}/x-ui.db"
