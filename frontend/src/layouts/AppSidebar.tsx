@@ -394,7 +394,7 @@ export default function AppSidebar() {
       >
         <div className="sider-brand">
           <div className="brand-block">
-            <img src={basePath + "assets/hedra-icon.jpg"} alt="" className="brand-logo" width={22} height={22} />
+            <img src={basePath + "assets/hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
             <span className="brand-text">{railCollapsed ? '' : 'HEDRA'}</span>
           </div>
           {!railCollapsed && (
@@ -484,7 +484,7 @@ export default function AppSidebar() {
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <img src={basePath + "assets/hedra-icon.jpg"} alt="" className="brand-logo" width={22} height={22} />
+            <img src={basePath + "assets/hedra-icon.png"} alt="HEDRA" className="brand-logo" width={36} height={36} />
               <span className="drawer-brand">HEDRA</span>
           </div>
           <div className="drawer-header-actions">

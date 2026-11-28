@@ -375,6 +375,15 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
   vertical-align: middle;
   object-fit: contain;
   flex: none;
+  border-radius: 8px;
+  background: var(--ant-color-primary-bg, #e6f4ff);
+  box-shadow: 0 0 0 1.5px rgba(96, 165, 250, 0.3);
+}
+
+.login-app.is-dark .brand-logo,
+.ant-theme-dark .brand-logo {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 1.5px rgba(96, 165, 250, 0.25);
 }
 
 .brand-text {
