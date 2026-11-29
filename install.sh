@@ -79,9 +79,22 @@ download_binary() {
     mkdir -p /tmp/3x-ui-build
     rm -rf /tmp/3x-ui-build/x-ui /tmp/x-ui /tmp/x-ui.tar.gz
 
-    # Get latest release
+    # Get latest release tag + its commit SHA
     RELEASE_URL="https://api.github.com/repos/${REPO}/releases/latest"
-    DOWNLOAD_URL=$(curl -sL "${RELEASE_URL}" | grep '"browser_download_url"' | grep 'x-ui-linux' | head -1 | cut -d'"' -f4)
+    RELEASE_JSON=$(curl -sL "${RELEASE_URL}")
+    RELEASE_TAG=$(echo "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d'"' -f4)
+    RELEASE_SHA=$(echo "$RELEASE_JSON" | grep '"target_commitish"' | head -1 | cut -d'"' -f4)
+    DOWNLOAD_URL=$(echo "$RELEASE_JSON" | grep '"browser_download_url"' | grep 'x-ui-linux' | head -1 | cut -d'"' -f4)
+
+    # Compare release SHA with latest main SHA — if main is ahead, the release
+    # is stale and we must build from source to get the newest code.
+    MAIN_SHA=$(curl -sL "https://api.github.com/repos/${REPO}/commits/${BRANCH}" | grep '"sha"' | head -1 | cut -d'"' -f4)
+    if [[ -n "$MAIN_SHA" && -n "$RELEASE_SHA" && "$MAIN_SHA" != "$RELEASE_SHA" ]]; then
+        # Release tag's commit != main HEAD → release is behind main
+        warn "Release ${RELEASE_TAG} (${RELEASE_SHA:0:8}) is behind main (${MAIN_SHA:0:8}) — building from source"
+        build_from_source
+        return
+    fi
 
     if [[ -z "${DOWNLOAD_URL}" ]]; then
         warn "No pre-built release found, falling back to build from source..."
