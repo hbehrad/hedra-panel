@@ -1012,14 +1012,9 @@ export default function ClientFormModal({
         footer={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
             <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8 }}>
-              {isEdit && client?.email && (
-                <Button
-                  icon={<HistoryOutlined aria-hidden />}
-                  onClick={() => setUsageHistoryOpen(true)}
-                >
-                  {t('pages.clients.usageHistory')}
-                </Button>
-              )}
+              <Button type="primary" loading={submitting} onClick={onSubmit}>
+                {isEdit ? t('save') : t('create')}
+              </Button>
               {isEdit && resetTraffic && (
                 <Popconfirm
                   title={t('pages.inbounds.resetTraffic')}
@@ -1040,9 +1035,14 @@ export default function ClientFormModal({
                 </Popconfirm>
               )}
               <Button onClick={close}>{t('cancel')}</Button>
-              <Button type="primary" loading={submitting} onClick={onSubmit}>
-                {isEdit ? t('save') : t('create')}
-              </Button>
+              {isEdit && client?.email && (
+                <Button
+                  icon={<HistoryOutlined aria-hidden />}
+                  onClick={() => setUsageHistoryOpen(true)}
+                >
+                  {t('pages.clients.usageHistory')}
+                </Button>
+              )}
             </div>
           </div>
         }
