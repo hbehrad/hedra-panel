@@ -89,8 +89,11 @@ func requireInboundsScope(c *gin.Context, inboundIds []int) bool {
 	if middleware.IsAdmin(c) {
 		return true
 	}
+	if len(inboundIds) == 0 {
+		return true
+	}
 	scope := middleware.Scope(c)
-	if scope != nil && len(inboundIds) > 0 && scope.HasAllInbounds(inboundIds) {
+	if scope != nil && scope.HasAllInbounds(inboundIds) {
 		return true
 	}
 	middleware.AbortForbidden(c, errResellerScope.Error())

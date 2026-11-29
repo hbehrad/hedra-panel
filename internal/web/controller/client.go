@@ -289,6 +289,13 @@ func (a *ClientController) create(c *gin.Context) {
 	if g := strings.TrimSpace(payload.Client.Group); g != "" && !requireClientGroupNameScope(c, g) {
 		return
 	}
+	// Reseller MUST provide a client group tag from their allowed groups.
+	if middleware.IsResellerRequest(c) {
+		if strings.TrimSpace(payload.Client.Group) == "" {
+			jsonMsg(c, I18nWeb(c, "pages.clients.clientGroupRequired"), errors.New("client group is required for reseller"))
+			return
+		}
+	}
 	// When a group is specified, every inbound must belong to that group,
 	// so a crafted request cannot attach a client to inbounds outside the
 	// group that is being linked to it.
@@ -359,6 +366,21 @@ func (a *ClientController) update(c *gin.Context) {
 	// The client-name group tag ("group") must be one of the reseller's own.
 	if g, present := bodyClientGroupName(body); present {
 		if !requireClientGroupNameScope(c, strings.TrimSpace(g)) {
+			return
+		}
+	}
+	// Reseller MUST provide a client group tag from their allowed groups.
+	// Cannot clear the group either.
+	if middleware.IsResellerRequest(c) {
+		if g, present := bodyClientGroupName(body); present {
+			if strings.TrimSpace(g) == "" {
+				jsonMsg(c, I18nWeb(c, "pages.clients.clientGroupRequired"), errors.New("client group is required for reseller"))
+				return
+			}
+		} else {
+			// If group is not in the body at all, that's also not allowed
+			// for resellers — they must always send a group.
+			jsonMsg(c, I18nWeb(c, "pages.clients.clientGroupRequired"), errors.New("client group is required for reseller"))
 			return
 		}
 	}
