@@ -1011,34 +1011,34 @@ export default function ClientFormModal({
         afterClose={() => setActiveTab('basic')}
         footer={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
-            {isEdit && resetTraffic && (
-              <Popconfirm
-                title={t('pages.inbounds.resetTraffic')}
-                description={t('pages.inbounds.resetTrafficContent')}
-                okText={t('reset')}
-                cancelText={t('cancel')}
-                zIndex={CLIENT_IP_LOG_MODAL_Z_INDEX}
-                onConfirm={onResetTraffic}
-              >
-                <Button
-                  color="danger"
-                  variant="filled"
-                  icon={<RetweetOutlined aria-hidden />}
-                  loading={resetting}
-                >
-                  {t('pages.inbounds.resetTraffic')}
-                </Button>
-              </Popconfirm>
-            )}
-            {isEdit && client?.email && (
-              <Button
-                icon={<HistoryOutlined aria-hidden />}
-                onClick={() => setUsageHistoryOpen(true)}
-              >
-                {t('pages.clients.usageHistory')}
-              </Button>
-            )}
             <div style={{ marginInlineStart: 'auto', display: 'flex', gap: 8 }}>
+              {isEdit && client?.email && (
+                <Button
+                  icon={<HistoryOutlined aria-hidden />}
+                  onClick={() => setUsageHistoryOpen(true)}
+                >
+                  {t('pages.clients.usageHistory')}
+                </Button>
+              )}
+              {isEdit && resetTraffic && (
+                <Popconfirm
+                  title={t('pages.inbounds.resetTraffic')}
+                  description={t('pages.inbounds.resetTrafficContent')}
+                  okText={t('reset')}
+                  cancelText={t('cancel')}
+                  zIndex={CLIENT_IP_LOG_MODAL_Z_INDEX}
+                  onConfirm={onResetTraffic}
+                >
+                  <Button
+                    color="danger"
+                    variant="filled"
+                    icon={<RetweetOutlined aria-hidden />}
+                    loading={resetting}
+                  >
+                    {t('pages.inbounds.resetTraffic')}
+                  </Button>
+                </Popconfirm>
+              )}
               <Button onClick={close}>{t('cancel')}</Button>
               <Button type="primary" loading={submitting} onClick={onSubmit}>
                 {isEdit ? t('save') : t('create')}
