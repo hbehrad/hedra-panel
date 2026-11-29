@@ -195,6 +195,19 @@ functions do exactly that, which is what
 assigned to it; it sees only the clients on those groups' inbounds and only
 the Dashboard, Clients and Group Report screens.
 
+**A reseller owns clients two ways.** Next to the inbound attachment, the
+admin can assign it client-name groups (the `clients.group_name` tag). A
+client is in scope when it is attached to one of the reseller's inbounds OR
+tagged with one of its client groups. Both halves have to be honoured on
+every route that reports clients — `GET /clients/list` and
+`GET /clients/list/paged` used to disagree on this.
+
+**The client groups live in a JSON array in a text column**
+(`resellers.client_groups`). Read it through
+`database.JSONArrayContainsText` — a raw `json_each` is SQLite-only and
+fails outright on PostgreSQL, which locks every reseller out of its own
+clients.
+
 ## Where the traffic multiplier lives
 
 | Concern | File |
@@ -219,6 +232,19 @@ the default bills raw, and that an orphan row bills raw.
 ## Testing notes
 
 - The Go suite is fast enough to run whole: `go test ./...` takes ~2 min.
+- **PostgreSQL is running locally.** A cluster is up on 5432 with an `xui`
+  database that already carries the panel schema. The DSN is in
+  `/etc/default/x-ui`:
+
+  ```bash
+  export XUI_DB_TYPE=postgres
+  export XUI_DB_DSN="postgres://vuKT3nAP:gYVdmwtzT1JjnzZBMe912Cul@127.0.0.1:5432/xui?sslmode=disable"
+  go test ./internal/web/service/ ./internal/web/controller/ -run "Reseller|Postgres"
+  ```
+
+  Run it whenever you touch SQL, a dialect helper or the reseller scope —
+  those queries are SQL and SQLite alone will not catch them. The scale
+  tests take minutes; narrow with `-run`.
 - The frontend suite is 261 files / 2279 tests and takes ~8 min; the
   storybook project needs the playwright chromium headless shell
   (`npx playwright install --with-deps chromium`).
