@@ -150,10 +150,13 @@ build_from_source() {
     fi
     export PATH=$PATH:/usr/local/go/bin
     
-    # Install Node if needed
-    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt 20 ]]; then
-        log "Installing Node.js 20+..."
-        curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+    # Install Node if needed — the repo's .nvmrc pins the required major
+    # (frontend needs type-stripping, which landed in Node 22; .nvmrc says 26).
+    NODE_MAJOR=$(cat /root/hedra-panel/.nvmrc 2>/dev/null || echo 26)
+    [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || NODE_MAJOR=26
+    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "$NODE_MAJOR" ]]; then
+        log "Installing Node.js ${NODE_MAJOR}.x..."
+        curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
         apt-get install -y nodejs
     fi
     
