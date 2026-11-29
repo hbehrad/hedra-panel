@@ -258,20 +258,14 @@ func (q clientQuery) applyParams(tx *gorm.DB, params ClientPageParams, onlines [
 
 	// The reseller scope is applied first and unconditionally: it is not a
 	// user-supplied filter, so no other predicate may be able to defeat it.
-	// A client is in scope when it sits on one of the reseller's inbounds OR
-	// is tagged with one of the reseller's client-name groups.
-	if len(params.ScopeInboundIDs) > 0 || len(params.ScopeClientGroups) > 0 {
-		conds := []string{}
-		args := []any{}
-		if len(params.ScopeInboundIDs) > 0 {
-			conds = append(conds, "EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = c.id AND ci.inbound_id IN ?)")
-			args = append(args, params.ScopeInboundIDs)
-		}
-		if len(params.ScopeClientGroups) > 0 {
-			conds = append(conds, "(c.group_name <> '' AND c.group_name IN ?)")
-			args = append(args, params.ScopeClientGroups)
-		}
-		where("("+strings.Join(conds, " OR ")+")", args...)
+	// When the reseller has client-name groups assigned, ONLY group-tagged
+	// clients are in scope (inbound scope is ignored). Otherwise clients on
+	// the reseller's inbounds are in scope.
+	if len(params.ScopeClientGroups) > 0 {
+		where("(c.group_name <> '' AND c.group_name IN ?)", params.ScopeClientGroups)
+	} else if len(params.ScopeInboundIDs) > 0 {
+		where("EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = c.id AND ci.inbound_id IN ?)",
+			params.ScopeInboundIDs)
 	}
 
 	if needle := strings.TrimSpace(params.Search); needle != "" {
@@ -643,18 +637,12 @@ func (q clientQuery) onlineEmails(params ClientPageParams, onlines []string) ([]
 	for _, batch := range chunkStrings(onlines, sqlInChunk) {
 		var page []string
 		tx := q.db.Model(&model.ClientRecord{})
-		if len(params.ScopeInboundIDs) > 0 || len(params.ScopeClientGroups) > 0 {
-			conds := []string{}
-			args := []any{}
-			if len(params.ScopeInboundIDs) > 0 {
-				conds = append(conds, "EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = clients.id AND ci.inbound_id IN ?)")
-				args = append(args, params.ScopeInboundIDs)
-			}
-			if len(params.ScopeClientGroups) > 0 {
-				conds = append(conds, "(COALESCE(group_name, '') <> '' AND group_name IN ?)")
-				args = append(args, params.ScopeClientGroups)
-			}
-			tx = tx.Where("("+strings.Join(conds, " OR ")+")", args...)
+		if len(params.ScopeClientGroups) > 0 {
+			tx = tx.Where("(COALESCE(group_name, '') <> '' AND group_name IN ?)", params.ScopeClientGroups)
+		} else if len(params.ScopeInboundIDs) > 0 {
+			tx = tx.Where(
+				"EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = clients.id AND ci.inbound_id IN ?)",
+				params.ScopeInboundIDs)
 		}
 		if err := tx.
 			Where("COALESCE(enable, FALSE) = TRUE AND email IN ?", batch).

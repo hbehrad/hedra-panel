@@ -299,25 +299,45 @@ func (s *ResellerScope) HasClientGroup(name string) bool {
 	return false
 }
 
-// AllowedClientEmails returns the emails of every client the reseller may see:
-// clients attached to at least one of the reseller's inbounds, plus clients
-// tagged with one of the reseller's client-name groups.
+// AllowedClientEmails returns the emails of every client the reseller may see.
+// When the reseller has client-name groups assigned, ONLY clients tagged with
+// those groups are visible (inbound scope is ignored). Otherwise the reseller
+// sees clients on its inbound groups' inbounds.
 func (s *ResellerService) AllowedClientEmails(resellerId int) ([]string, error) {
 	var emails []string
-	err := s.db().Raw(
-		`SELECT DISTINCT cl.email
-		   FROM clients cl
-		   LEFT JOIN client_inbounds ci ON ci.client_id = cl.id
-		  WHERE (ci.inbound_id IN (
-		          SELECT DISTINCT igi.inbound_id
-		            FROM inbound_group_inbounds igi
-		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
-		           WHERE rg.reseller_id = ?)
-		        OR (cl.group_name <> '' AND EXISTS (
-		          SELECT 1 FROM resellers r
-		           WHERE r.id = ? AND `+database.JSONArrayContainsText("r.client_groups", "cl.group_name")+`)))`,
-		resellerId, resellerId,
-	).Pluck("email", &emails).Error
+	var err error
+	// Check if reseller has client groups assigned
+	var cgRaw string
+	s.db().Raw("SELECT COALESCE(client_groups,'') FROM resellers WHERE id = ?", resellerId).Scan(&cgRaw)
+	clientGroups := ParseClientGroups(cgRaw)
+
+	if len(clientGroups) > 0 {
+		// Group-based scope only: clients tagged with one of the reseller's groups
+		placeholders := make([]string, len(clientGroups))
+		args := make([]any, len(clientGroups))
+		for i, g := range clientGroups {
+			placeholders[i] = "?"
+			args[i] = g
+		}
+		err = s.db().Raw(
+			`SELECT DISTINCT cl.email FROM clients cl
+			  WHERE cl.group_name <> '' AND cl.group_name IN (`+joinStrings(placeholders, ",")+`)`,
+			args...,
+		).Pluck("email", &emails).Error
+	} else {
+		// Inbound-based scope: clients on the reseller's inbounds
+		err = s.db().Raw(
+			`SELECT DISTINCT cl.email
+			   FROM client_inbounds ci
+			   JOIN clients cl ON cl.id = ci.client_id
+			  WHERE ci.inbound_id IN (
+			      SELECT DISTINCT igi.inbound_id
+			        FROM inbound_group_inbounds igi
+			        JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
+			       WHERE rg.reseller_id = ?)`,
+			resellerId,
+		).Pluck("email", &emails).Error
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -327,28 +347,57 @@ func (s *ResellerService) AllowedClientEmails(resellerId int) ([]string, error) 
 	return emails, nil
 }
 
-// ClientInScope reports whether the given client email belongs to the reseller:
-// attached to one of the reseller's inbounds OR tagged with one of its groups.
+func joinStrings(parts []string, sep string) string {
+	out := ""
+	for i, p := range parts {
+		if i > 0 {
+			out += sep
+		}
+		out += p
+	}
+	return out
+}
+
+// ClientInScope reports whether the given client email belongs to the reseller.
+// When the reseller has client-name groups assigned, ONLY clients tagged with
+// those groups are in scope. Otherwise clients on the reseller's inbounds are.
 func (s *ResellerService) ClientInScope(resellerId int, email string) (bool, error) {
 	if email == "" {
 		return false, nil
 	}
+	var cgRaw string
+	s.db().Raw("SELECT COALESCE(client_groups,'') FROM resellers WHERE id = ?", resellerId).Scan(&cgRaw)
+	clientGroups := ParseClientGroups(cgRaw)
+
 	var count int64
-	err := s.db().Raw(
-		`SELECT COUNT(DISTINCT cl.id)
-		   FROM clients cl
-		   LEFT JOIN client_inbounds ci ON ci.client_id = cl.id
-		  WHERE cl.email = ?
-		    AND (ci.inbound_id IN (
-		          SELECT DISTINCT igi.inbound_id
-		            FROM inbound_group_inbounds igi
-		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
-		           WHERE rg.reseller_id = ?)
-		     OR (cl.group_name <> '' AND EXISTS (
-		          SELECT 1 FROM resellers r
-		           WHERE r.id = ? AND `+database.JSONArrayContainsText("r.client_groups", "cl.group_name")+`)))`,
-		email, resellerId, resellerId,
-	).Scan(&count).Error
+	var err error
+	if len(clientGroups) > 0 {
+		placeholders := make([]string, len(clientGroups))
+		args := make([]any, 0, len(clientGroups)+1)
+		args = append(args, email)
+		for i, g := range clientGroups {
+			placeholders[i] = "?"
+			args = append(args, g)
+		}
+		err = s.db().Raw(
+			`SELECT COUNT(*) FROM clients cl
+			  WHERE cl.email = ? AND cl.group_name <> '' AND cl.group_name IN (`+joinStrings(placeholders, ",")+`)`,
+			args...,
+		).Scan(&count).Error
+	} else {
+		err = s.db().Raw(
+			`SELECT COUNT(DISTINCT cl.id)
+			   FROM clients cl
+			   JOIN client_inbounds ci ON ci.client_id = cl.id
+			  WHERE cl.email = ?
+			    AND ci.inbound_id IN (
+			          SELECT DISTINCT igi.inbound_id
+			            FROM inbound_group_inbounds igi
+			            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
+			           WHERE rg.reseller_id = ?)`,
+			email, resellerId,
+		).Scan(&count).Error
+	}
 	if err != nil {
 		return false, err
 	}

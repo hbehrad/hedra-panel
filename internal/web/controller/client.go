@@ -134,11 +134,15 @@ func (a *ClientController) listPaged(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
 		return
 	}
-	// A reseller only ever sees the clients sitting on the inbounds of its
-	// own groups, plus clients tagged with one of its client-name groups.
+	// A reseller with client-name groups assigned sees ONLY group-tagged
+	// clients; otherwise it sees clients on its inbound groups' inbounds.
 	// The scope is injected server-side, never read from the query string.
-	params.ScopeInboundIDs = resellerInboundIds(c)
 	params.ScopeClientGroups = resellerClientGroupNames(c)
+	if len(params.ScopeClientGroups) > 0 {
+		params.ScopeInboundIDs = nil
+	} else {
+		params.ScopeInboundIDs = resellerInboundIds(c)
+	}
 	resp, err := a.clientService.ListPaged(&a.inboundService, &a.settingService, params)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
