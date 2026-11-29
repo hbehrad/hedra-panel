@@ -335,6 +335,29 @@ func (s *ClientService) RemoveFromGroup(emails []string) (int, error) {
 	return s.AddToGroup(emails, "")
 }
 
+// ClientGroupsByEmail returns the client-name group each email currently
+// belongs to. An email without a group maps to the empty string.
+func (s *ClientService) ClientGroupsByEmail(emails []string) (map[string]string, error) {
+	out := make(map[string]string, len(emails))
+	if len(emails) == 0 {
+		return out, nil
+	}
+	db := database.GetDB()
+	for _, batch := range chunkStrings(emails, sqlInChunk) {
+		var rows []model.ClientRecord
+		if err := db.Model(&model.ClientRecord{}).
+			Select("email", "group_name").
+			Where("email IN ?", batch).
+			Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			out[row.Email] = row.Group
+		}
+	}
+	return out, nil
+}
+
 func (s *ClientService) AddToGroup(emails []string, group string) (int, error) {
 	group = strings.TrimSpace(group)
 	if len(emails) == 0 {

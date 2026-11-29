@@ -139,6 +139,14 @@ func migrateClientKeepAliveRangeColumn() error {
 	return migrator.AddColumn(&model.ClientRecord{}, "KeepAliveRange")
 }
 
+func migrateResellerClientGroupsColumn() error {
+	migrator := db.Migrator()
+	if !migrator.HasTable(&model.Reseller{}) || migrator.HasColumn(&model.Reseller{}, "client_groups") {
+		return nil
+	}
+	return migrator.AddColumn(&model.Reseller{}, "ClientGroups")
+}
+
 func initModels() error {
 	if err := migrateClientKeepAliveRangeColumn(); err != nil {
 		return err
@@ -153,6 +161,9 @@ func initModels() error {
 		return err
 	}
 	if err := migrateInboundPreserveClientTrafficColumn(db); err != nil {
+		return err
+	}
+	if err := migrateResellerClientGroupsColumn(); err != nil {
 		return err
 	}
 	models := allModels()

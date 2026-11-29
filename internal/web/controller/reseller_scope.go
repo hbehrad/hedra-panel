@@ -325,6 +325,22 @@ func allowedInboundTags(c *gin.Context) map[string]struct{} {
 	return out
 }
 
+// filterOnlineEmailsForRequest keeps only the online clients the caller may
+// see. Admin requests return the input untouched.
+func filterOnlineEmailsForRequest(c *gin.Context, emails []string) []string {
+	allowed := allowedEmailSet(c)
+	if allowed == nil {
+		return emails
+	}
+	out := make([]string, 0, len(emails))
+	for _, email := range emails {
+		if _, ok := allowed[email]; ok {
+			out = append(out, email)
+		}
+	}
+	return out
+}
+
 // filterOnlineGuidsForRequest keeps only the caller's online emails from a
 // guid -> emails live-status map.
 func filterOnlineGuidsForRequest(c *gin.Context, byGuid map[string][]string) map[string][]string {

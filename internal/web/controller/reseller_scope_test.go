@@ -18,6 +18,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/testpg"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/entity"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/locale"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
@@ -43,6 +44,15 @@ func seedScopeFixture(t *testing.T) scopeFixture {
 	t.Helper()
 	logger.InitLogger(logging.ERROR)
 	gin.SetMode(gin.TestMode)
+
+	// The scope rules are SQL, so they have to hold on PostgreSQL too. An
+	// isolated schema keeps the fixture's rows from colliding with the
+	// shared public schema.
+	cleanup, err := testpg.IsolatePackage("reseller_scope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
 
 	dir := t.TempDir()
 	t.Setenv("XUI_DB_FOLDER", dir)
@@ -130,6 +140,7 @@ func (f scopeFixture) asReseller(t *testing.T, resellerId int) {
 	})
 	NewClientController(f.router.Group("/panel/api/clients"))
 	NewInboundController(f.router.Group("/panel/api/inbounds"))
+	NewGroupController(f.router.Group("/panel/api/clients"))
 }
 
 func (f scopeFixture) do(t *testing.T, method, path string, body any) *httptest.ResponseRecorder {

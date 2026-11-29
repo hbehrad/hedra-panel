@@ -2758,7 +2758,9 @@
       "createdAt": "作成日時",
       "desc": "説明",
       "name": "名前",
-      "operate": "メニュー"
+      "operate": "メニュー",
+      "selectClientGroups": "クライアントグループ（タグ）— リセララーにはこれらのグループのみ表示されます",
+      "clientGroupsHint": "このリセララーがクライアントに割り当て、クライアント一覧で確認できるクライアント名グループ"
     },
     "sponsors": {
       "title": "スポンサー",

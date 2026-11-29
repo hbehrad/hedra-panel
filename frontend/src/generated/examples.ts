@@ -1341,6 +1341,9 @@ export const EXAMPLES: Record<string, unknown> = {
     "username": ""
   },
   "ResellerRecord": {
+    "clientGroups": [
+      ""
+    ],
     "createdAt": 0,
     "enable": false,
     "groupIds": [

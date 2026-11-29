@@ -2758,7 +2758,9 @@
       "createdAt": "创建时间",
       "desc": "描述",
       "name": "名称",
-      "operate": "菜单"
+      "operate": "菜单",
+      "selectClientGroups": "客户分组（标签）— 经销商只能看到这些",
+      "clientGroupsHint": "该经销商可以分配给客户并在自己的客户列表中看到的客户名称分组"
     },
     "sponsors": {
       "title": "赞助商",

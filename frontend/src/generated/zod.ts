@@ -1261,6 +1261,7 @@ export const ResellerSchema = z.object({
 export type Reseller = z.infer<typeof ResellerSchema>;
 
 export const ResellerRecordSchema = z.object({
+  clientGroups: z.array(z.string()),
   createdAt: z.number().int(),
   enable: z.boolean(),
   groupIds: z.array(z.number().int()),

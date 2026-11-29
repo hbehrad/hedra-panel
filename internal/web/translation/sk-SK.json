@@ -2758,7 +2758,9 @@
       "createdAt": "Vytvorené",
       "desc": "Popis",
       "name": "Názov",
-      "operate": "Ponuka"
+      "operate": "Ponuka",
+      "selectClientGroups": "Skupiny klientov (značky) — predajca vidí iba tieto",
+      "clientGroupsHint": "Skupiny podľa názvu klienta, ktoré tento predajca môže priraďovať klientom a vidieť v svojom zozname klientov"
     },
     "sponsors": {
       "title": "Sponzori",

@@ -2758,7 +2758,9 @@
       "createdAt": "Criado em",
       "desc": "Descrição",
       "name": "Nome",
-      "operate": "Menu"
+      "operate": "Menu",
+      "selectClientGroups": "Grupos de clientes (tags) — o revendedor vê apenas estes",
+      "clientGroupsHint": "Grupos por nome de cliente que este revendedor pode atribuir aos clientes e ver na sua lista de clientes"
     },
     "sponsors": {
       "title": "Patrocinadores",

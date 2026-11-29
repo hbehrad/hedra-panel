@@ -2758,7 +2758,9 @@
       "createdAt": "Dibuat pada",
       "desc": "Deskripsi",
       "name": "Nama",
-      "operate": "Menu"
+      "operate": "Menu",
+      "selectClientGroups": "Grup klien (tag) — reseller hanya melihat ini",
+      "clientGroupsHint": "Grup berbasis nama klien yang boleh给定 reseller ini ke klien dan dilihat di daftar kliennya"
     },
     "sponsors": {
       "title": "Sponsor",

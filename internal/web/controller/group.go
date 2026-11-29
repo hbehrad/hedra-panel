@@ -255,6 +255,34 @@ func (a *GroupController) bulkRemove(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	// A reseller may only take clients out of its own groups, and only clients
+	// it owns in the first place.
+	if allowed := resellerClientGroups(c); allowed != nil {
+		if !requireClientsScope(c, req.Emails) {
+			return
+		}
+		current, err := a.clientService.ClientGroupsByEmail(req.Emails)
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		for _, group := range current {
+			if group == "" {
+				continue
+			}
+			owned := false
+			for _, name := range allowed {
+				if name == group {
+					owned = true
+					break
+				}
+			}
+			if !owned {
+				middleware.AbortForbidden(c, "this action is restricted to the panel administrator")
+				return
+			}
+		}
+	}
 	affected, err := a.clientService.RemoveFromGroup(req.Emails)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)

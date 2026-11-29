@@ -2758,7 +2758,9 @@
       "createdAt": "Oluşturulma",
       "desc": "Açıklama",
       "name": "Ad",
-      "operate": "Menü"
+      "operate": "Menü",
+      "selectClientGroups": "Müşteri grupları (etiketler) — satıcı yalnızca bunları görür",
+      "clientGroupsHint": "Bu satıcının müşterilere atayabileceği ve müşteri listesinde görebileceği müşteri adı grupları"
     },
     "sponsors": {
       "title": "Sponsorlar",

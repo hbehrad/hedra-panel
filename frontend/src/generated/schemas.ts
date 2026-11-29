@@ -5283,8 +5283,14 @@ export const SCHEMAS: Record<string, unknown> = {
     "type": "object"
   },
   "ResellerRecord": {
-    "description": "ResellerRecord is the API representation of a reseller: the reseller row\nplus the inbound-group ids it owns. The row is embedded by value so the\nJSON stays flat and the OpenAPI generator can inline its fields.",
+    "description": "ResellerRecord is the API representation of a reseller: the reseller row\nplus the inbound-group ids it owns and the client-name group tags it may use.\nThe row is embedded by value so the JSON stays flat and the OpenAPI generator\ncan inline its fields.",
     "properties": {
+      "clientGroups": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "createdAt": {
         "format": "int64",
         "type": "integer"
@@ -5313,6 +5319,7 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "clientGroups",
       "createdAt",
       "enable",
       "groupIds",

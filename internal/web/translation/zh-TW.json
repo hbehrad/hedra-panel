@@ -2758,7 +2758,9 @@
       "createdAt": "建立時間",
       "desc": "描述",
       "name": "名稱",
-      "operate": "選單"
+      "operate": "選單",
+      "selectClientGroups": "客戶分組（標籤）— 經銷商只能看到這些",
+      "clientGroupsHint": "該經銷商可以指派給客戶並在自己的客戶清單中看到的客戶名稱分組"
     },
     "sponsors": {
       "title": "贊助商",

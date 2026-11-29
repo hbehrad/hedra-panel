@@ -1187,6 +1187,7 @@ export interface Reseller {
 }
 
 export interface ResellerRecord {
+  clientGroups: string[];
   createdAt: number;
   enable: boolean;
   groupIds: number[];

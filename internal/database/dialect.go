@@ -30,6 +30,19 @@ func JSONFieldText(expr, key string) string {
 	return fmt.Sprintf("TRIM(JSON_EXTRACT(%s, '$.%s'), '\"')", expr, key)
 }
 
+// JSONArrayContainsText reports whether a JSON array of strings contains the
+// given text value. The column holds a JSON array, the value is a plain
+// string, so the comparison is a containment check on the array.
+func JSONArrayContainsText(column, valueExpr string) string {
+	if IsPostgres() {
+		return fmt.Sprintf("(%s)::jsonb @> to_jsonb((%s)::text)", column, valueExpr)
+	}
+	return fmt.Sprintf(
+		"EXISTS (SELECT 1 FROM json_each(%s) WHERE json_each.value = %s)",
+		column, valueExpr,
+	)
+}
+
 func GreatestExpr(a, b string) string {
 	if IsPostgres() {
 		return fmt.Sprintf("GREATEST(%s::bigint, %s::bigint)", a, b)

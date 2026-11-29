@@ -2758,7 +2758,9 @@
       "createdAt": "Thời điểm tạo",
       "desc": "Mô tả",
       "name": "Tên",
-      "operate": "Menu"
+      "operate": "Menu",
+      "selectClientGroups": "Nhóm khách hàng (thẻ) — nhà phân phối chỉ thấy những nhóm này",
+      "clientGroupsHint": "Các nhóm theo tên khách hàng mà nhà phân phối này có thể gán cho khách hàng và xem trong danh sách khách hàng của họ"
     },
     "sponsors": {
       "title": "Nhà tài trợ",

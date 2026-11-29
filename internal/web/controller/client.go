@@ -901,7 +901,7 @@ func (a *ClientController) setHwidBlocked(c *gin.Context) {
 }
 
 func (a *ClientController) onlines(c *gin.Context) {
-	jsonObj(c, a.inboundService.GetOnlineClients(), nil)
+	jsonObj(c, filterOnlineEmailsForRequest(c, a.inboundService.GetOnlineClients()), nil)
 }
 
 func (a *ClientController) onlinesByGuid(c *gin.Context) {
@@ -1092,8 +1092,9 @@ func (a *ClientController) logActivity(c *gin.Context, action, targetType, targe
 
 // ========== Reseller scoping helpers ==========
 
-// filterClientsForReseller keeps only the clients attached to at least one
-// inbound the reseller may see. Admin requests return the list untouched.
+// filterClientsForReseller keeps only the clients the reseller may see: those
+// attached to at least one inbound it may see, plus those tagged with one of
+// its client-name groups. Admin requests return the list untouched.
 func filterClientsForReseller(c *gin.Context, rows []service.ClientWithAttachments) []service.ClientWithAttachments {
 	allowed := middleware.ResellerInboundIDs(c)
 	if allowed == nil {
@@ -1103,13 +1104,24 @@ func filterClientsForReseller(c *gin.Context, rows []service.ClientWithAttachmen
 	for _, id := range allowed {
 		allowedSet[id] = struct{}{}
 	}
+	clientGroups := make(map[string]struct{})
+	for _, name := range resellerClientGroupNames(c) {
+		clientGroups[name] = struct{}{}
+	}
 	out := make([]service.ClientWithAttachments, 0, len(rows))
 	for _, row := range rows {
+		visible := false
 		for _, id := range row.InboundIds {
 			if _, ok := allowedSet[id]; ok {
-				out = append(out, row)
+				visible = true
 				break
 			}
+		}
+		if !visible {
+			_, visible = clientGroups[row.Group]
+		}
+		if visible {
+			out = append(out, row)
 		}
 	}
 	return out

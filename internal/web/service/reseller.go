@@ -313,9 +313,9 @@ func (s *ResellerService) AllowedClientEmails(resellerId int) ([]string, error) 
 		            FROM inbound_group_inbounds igi
 		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
 		           WHERE rg.reseller_id = ?)
-		        OR (cl.group_name <> '' AND cl.group_name IN (
-		          SELECT json_each.value FROM resellers r, json_each(r.client_groups)
-		           WHERE r.id = ?)))`,
+		        OR (cl.group_name <> '' AND EXISTS (
+		          SELECT 1 FROM resellers r
+		           WHERE r.id = ? AND `+database.JSONArrayContainsText("r.client_groups", "cl.group_name")+`)))`,
 		resellerId, resellerId,
 	).Pluck("email", &emails).Error
 	if err != nil {
@@ -344,9 +344,9 @@ func (s *ResellerService) ClientInScope(resellerId int, email string) (bool, err
 		            FROM inbound_group_inbounds igi
 		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
 		           WHERE rg.reseller_id = ?)
-		     OR (cl.group_name <> '' AND cl.group_name IN (
-		          SELECT json_each.value FROM resellers r, json_each(r.client_groups)
-		           WHERE r.id = ?)))`,
+		     OR (cl.group_name <> '' AND EXISTS (
+		          SELECT 1 FROM resellers r
+		           WHERE r.id = ? AND `+database.JSONArrayContainsText("r.client_groups", "cl.group_name")+`)))`,
 		email, resellerId, resellerId,
 	).Scan(&count).Error
 	if err != nil {

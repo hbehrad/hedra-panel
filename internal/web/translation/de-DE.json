@@ -2758,7 +2758,9 @@
       "createdAt": "Erstellt am",
       "desc": "Beschreibung",
       "name": "Name",
-      "operate": "Menü"
+      "operate": "Menü",
+      "selectClientGroups": "Kundengruppen (Tags) — der Reseller sieht nur diese",
+      "clientGroupsHint": "Kunden-Namensgruppen, die dieser Reseller den Kunden zuweisen und in seiner Kundenliste sehen darf"
     },
     "sponsors": {
       "title": "Sponsoren",
