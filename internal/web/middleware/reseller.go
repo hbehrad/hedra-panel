@@ -151,3 +151,12 @@ func AbortForbidden(c *gin.Context, msg string) {
 		"msg":     msg,
 	})
 }
+
+// AbortBadRequest aborts the request with a 400 and a JSON body the panel
+// frontend can render as a toast.
+func AbortBadRequest(c *gin.Context, err error) {
+	c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
+		"success": false,
+		"msg":     err.Error(),
+	})
+}

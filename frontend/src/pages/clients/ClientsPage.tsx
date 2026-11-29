@@ -62,6 +62,7 @@ import { useClients } from '@/hooks/useClients';
 import { useNodesQuery } from '@/api/queries/useNodesQuery';
 import { useHostsQuery } from '@/api/queries/useHostsQuery';
 import { useDatepicker } from '@/hooks/useDatepicker';
+import { useIsReseller } from '@/hooks/useReseller';
 import type {
   ClientRecord,
   InboundOption,
@@ -325,6 +326,7 @@ export default function ClientsPage() {
   const { isDark, isUltra, antdThemeConfig } = useTheme();
   const { datepicker } = useDatepicker();
   const { isMobile } = useMediaQuery();
+  const isReseller = useIsReseller();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
   useEffect(() => {
@@ -393,7 +395,9 @@ export default function ClientsPage() {
     fetchError: hostsFetchError,
     refetch: refetchHosts,
   } = useHostsQuery();
-  const hostsError = hosts.length > 0 ? '' : hostsFetchError;
+  // Resellers cannot read /panel/api/hosts (admin-only): for them an empty
+  // hosts list with a 403 is normal and must not block the page.
+  const hostsError = isReseller ? '' : hosts.length > 0 ? '' : hostsFetchError;
 
   // Inbound groups for the client form group→inbounds auto-fill.
   const [inboundGroups, setInboundGroups] = useState<InboundGroup[]>([]);
@@ -1026,6 +1030,7 @@ export default function ClientsPage() {
             attach: number[];
             detach: number[];
             externalLinks: ExternalLinkInput[];
+            groupId?: number;
           },
     ) => {
       if (!meta.isEdit) {
@@ -1045,7 +1050,7 @@ export default function ClientsPage() {
       const emailKey =
         typeof rawEmail === 'string' && rawEmail.trim() ? rawEmail.trim() : meta.email;
       if (Array.isArray(meta.attach) && meta.attach.length > 0) {
-        const r = await attach(emailKey, meta.attach);
+        const r = await attach(emailKey, meta.attach, meta.groupId);
         if (!r?.success) return r;
       }
       if (Array.isArray(meta.detach) && meta.detach.length > 0) {
@@ -1341,12 +1346,12 @@ export default function ClientsPage() {
           <Layout.Content id="content-layout" className="content-area">
             <Spin
               aria-live="off"
-              spinning={!fetched || !hostsFetched}
+              spinning={!fetched || (!isReseller && !hostsFetched)}
               delay={200}
               description={t('loading')}
               size="large"
             >
-              {!fetched || !hostsFetched ? (
+              {!fetched || (!isReseller && !hostsFetched) ? (
                 <div className="loading-spacer" />
               ) : fetchError || hostsError ? (
                 <Result
@@ -1517,39 +1522,43 @@ export default function ClientsPage() {
                                         label: t('pages.clients.bulk'),
                                         onClick: () => setBulkAddOpen(true),
                                       },
-                                      {
-                                        key: 'export',
-                                        icon: <DownloadOutlined aria-hidden />,
-                                        label: t('pages.clients.exportClients'),
-                                        onClick: onExportClients,
-                                      },
-                                      {
-                                        key: 'import',
-                                        icon: <UploadOutlined aria-hidden />,
-                                        label: t('pages.clients.importClients'),
-                                        onClick: onImportClients,
-                                      },
-                                      {
-                                        key: 'resetAll',
-                                        icon: <RetweetOutlined aria-hidden />,
-                                        label: t('pages.clients.resetAllTraffics'),
-                                        onClick: onResetAllTraffics,
-                                      },
-                                      { type: 'divider' as const },
-                                      {
-                                        key: 'delDepleted',
-                                        icon: <RestOutlined aria-hidden />,
-                                        label: t('pages.clients.delDepleted'),
-                                        danger: true,
-                                        onClick: onDelDepleted,
-                                      },
-                                      {
-                                        key: 'delOrphans',
-                                        icon: <DisconnectOutlined aria-hidden />,
-                                        label: t('pages.clients.delOrphans'),
-                                        danger: true,
-                                        onClick: onDeleteOrphans,
-                                      },
+                                      ...(isReseller
+                                        ? []
+                                        : [
+                                            {
+                                              key: 'export',
+                                              icon: <DownloadOutlined aria-hidden />,
+                                              label: t('pages.clients.exportClients'),
+                                              onClick: onExportClients,
+                                            },
+                                            {
+                                              key: 'import',
+                                              icon: <UploadOutlined aria-hidden />,
+                                              label: t('pages.clients.importClients'),
+                                              onClick: onImportClients,
+                                            },
+                                            {
+                                              key: 'resetAll',
+                                              icon: <RetweetOutlined aria-hidden />,
+                                              label: t('pages.clients.resetAllTraffics'),
+                                              onClick: onResetAllTraffics,
+                                            },
+                                            { type: 'divider' as const },
+                                            {
+                                              key: 'delDepleted',
+                                              icon: <RestOutlined aria-hidden />,
+                                              label: t('pages.clients.delDepleted'),
+                                              danger: true,
+                                              onClick: onDelDepleted,
+                                            },
+                                            {
+                                              key: 'delOrphans',
+                                              icon: <DisconnectOutlined aria-hidden />,
+                                              label: t('pages.clients.delOrphans'),
+                                              danger: true,
+                                              onClick: onDeleteOrphans,
+                                            },
+                                          ]),
                                     ],
                             }}
                           >

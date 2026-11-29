@@ -340,12 +340,20 @@ verify_installation() {
         sqlite3 "${DB_DIR}/x-ui.db" "PRAGMA table_info(inbounds);" 2>/dev/null | grep -E "traffic_ratio|tag" || true
     fi
     
-    # Check if panel responds
+    # Check if panel responds (try both HTTP and HTTPS on common ports)
     sleep 2
-    if curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:8181/" | grep -q "200\|302\|404"; then
-        log "Panel is responding on port 8181"
-    else
-        warn "Panel not responding on port 8181 yet (may need more time)"
+    local PANEL_PORT="${XUI_WEB_PORT:-8181}"
+    local panel_reached=false
+    for proto in https http; do
+        for port in 2053 "${PANEL_PORT}"; do
+            if curl -sk -o /dev/null -w "%{http_code}" -m 5 "${proto}://127.0.0.1:${port}/" | grep -q "200\|302\|404"; then
+                log "Panel is responding on ${proto}://127.0.0.1:${port}"
+                panel_reached=true
+            fi
+        done
+    done
+    if [[ "${panel_reached}" == false ]]; then
+        warn "Panel not responding on common ports yet (may need more time)"
     fi
 }
 
@@ -355,8 +363,9 @@ print_summary() {
     echo "  Installation Complete!"
     echo "=========================================="
     echo ""
-    echo "Panel URL: http://YOUR_SERVER_IP:2053/ (via nginx)"
-    echo "         or http://YOUR_SERVER_IP:8181/ (direct)"
+    echo "Panel URL (adjust IP accordingly):"
+    echo "  https://YOUR_SERVER_IP:2053/  (via nginx/proxy)"
+    echo "  http://YOUR_SERVER_IP:8181/   (direct, default port)"
     echo ""
     echo "Default login (first run only):"
     echo "  journalctl -u x-ui -n 10"

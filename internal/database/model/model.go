@@ -146,8 +146,12 @@ type Reseller struct {
 	Password  string `json:"-" form:"password"`
 	Note      string `json:"note" form:"note" gorm:"default:''"`
 	Enable    bool   `json:"enable" form:"enable" gorm:"default:true"`
-	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
-	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	// ClientGroups is a JSON array of client-name group tags (e.g. ["hxhd"]).
+	// The reseller may only see/assign these groups and the clients tagged
+	// with them. Stored as text; empty means none assigned.
+	ClientGroups string `json:"-" form:"-" gorm:"column:client_groups;default:''"`
+	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (Reseller) TableName() string { return "resellers" }

@@ -409,7 +409,7 @@ export default function AppSidebar() {
                 {pinned ? <PushpinFilled aria-hidden /> : <PushpinOutlined aria-hidden />}
               </button>
               <DocsButton ariaLabel={t('menu.docs') || 'Documentation'} />
-              <DonateButton ariaLabel={t('menu.donate') || 'Donate'} />
+              {!isReseller && <DonateButton ariaLabel={t('menu.donate') || 'Donate'} />}
               <ThemeCycleButton
                 id="theme-cycle"
                 mode={mode}
@@ -494,7 +494,7 @@ export default function AppSidebar() {
           </div>
           <div className="drawer-header-actions">
             <DocsButton ariaLabel={t('menu.docs') || 'Documentation'} />
-            <DonateButton ariaLabel={t('menu.donate') || 'Donate'} />
+            {!isReseller && <DonateButton ariaLabel={t('menu.donate') || 'Donate'} />}
             <ThemeCycleButton
               id="theme-cycle-drawer"
               mode={mode}

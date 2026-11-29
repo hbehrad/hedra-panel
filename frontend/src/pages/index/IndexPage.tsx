@@ -18,6 +18,7 @@ import {
   USAGE_WARN_PERCENT,
 } from '@/models/status';
 import { useTheme } from '@/hooks/useTheme';
+import { useIsReseller } from '@/hooks/useReseller';
 import { useStatusQuery } from '@/api/queries/useStatusQuery';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
@@ -55,6 +56,7 @@ function metricFoot(label: string, value: string) {
 export default function IndexPage() {
   const { t } = useTranslation();
   const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const isReseller = useIsReseller();
   const { status, fetched, fetchError, refresh } = useStatusQuery();
   const { isMobile } = useMediaQuery();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -209,6 +211,7 @@ export default function IndexPage() {
                   <OverviewActionBar
                     status={status}
                     isMobile={isMobile}
+                    isReseller={isReseller}
                     accessLogEnable={accessLogEnable}
                     panelVersion={displayVersion}
                     latestVersion={panelUpdateInfo.latestVersion}
@@ -226,7 +229,7 @@ export default function IndexPage() {
                     onOpenVersionSwitch={() => setVersionOpen(true)}
                   />
 
-                  <SponsorSlot slot="dashboard" />
+                  {!isReseller && <SponsorSlot slot="dashboard" />}
 
                   {health && (
                     <div className="ov-health" style={{ color: health.color }}>

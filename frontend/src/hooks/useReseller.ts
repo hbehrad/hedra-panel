@@ -6,6 +6,7 @@ export interface ResellerIdentity {
   username: string;
   note?: string;
   groupIds?: number[];
+  clientGroups?: string[];
 }
 
 interface ResellerMeResponse {
@@ -14,6 +15,7 @@ interface ResellerMeResponse {
   username?: string;
   note?: string;
   groupIds?: number[];
+  clientGroups?: string[];
 }
 
 export interface ResellerContextValue {
@@ -23,6 +25,8 @@ export interface ResellerContextValue {
   reseller: ResellerIdentity | null;
   /** The inbound-group ids the reseller owns. */
   groupIds: number[];
+  /** The client-name group tags the reseller may see and assign. */
+  clientGroups: string[];
   /** Re-reads the identity from the server. */
   refresh: () => Promise<void>;
 }
@@ -39,6 +43,7 @@ export function useReseller(): ResellerContextValue {
   const [isReseller, setIsReseller] = useState(false);
   const [reseller, setReseller] = useState<ResellerIdentity | null>(null);
   const [groupIds, setGroupIds] = useState<number[]>([]);
+  const [clientGroups, setClientGroups] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     try {
@@ -51,12 +56,15 @@ export function useReseller(): ResellerContextValue {
           username: data.username ?? '',
           note: data.note,
           groupIds: data.groupIds ?? [],
+          clientGroups: data.clientGroups ?? [],
         });
         setGroupIds(data.groupIds ?? []);
+        setClientGroups(data.clientGroups ?? []);
       } else {
         setIsReseller(false);
         setReseller(null);
         setGroupIds([]);
+        setClientGroups([]);
       }
     } catch {
       // A failed probe must not flip a reseller into an admin view: keep the
@@ -74,7 +82,7 @@ export function useReseller(): ResellerContextValue {
     };
   }, [refresh]);
 
-  return { isReseller, reseller, groupIds, refresh };
+  return { isReseller, reseller, groupIds, clientGroups, refresh };
 }
 
 /** Returns just the flag for simple usages that only need to know whether

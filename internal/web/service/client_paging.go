@@ -70,6 +70,11 @@ type ClientPageParams struct {
 	// the inbounds of the groups the reseller owns. Reading it from the form
 	// would let a reseller widen its own scope.
 	ScopeInboundIDs []int `form:"-"`
+
+	// ScopeClientGroups restricts the result to clients tagged with one of
+	// these client-name groups, in addition to the inbound scope. Server-side
+	// only, same as ScopeInboundIDs.
+	ScopeClientGroups []string `form:"-"`
 }
 
 // ClientPageResponse is the shape returned by ListPaged. `Total` is the
@@ -253,9 +258,20 @@ func (q clientQuery) applyParams(tx *gorm.DB, params ClientPageParams, onlines [
 
 	// The reseller scope is applied first and unconditionally: it is not a
 	// user-supplied filter, so no other predicate may be able to defeat it.
-	if len(params.ScopeInboundIDs) > 0 {
-		where("EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = c.id AND ci.inbound_id IN ?)",
-			params.ScopeInboundIDs)
+	// A client is in scope when it sits on one of the reseller's inbounds OR
+	// is tagged with one of the reseller's client-name groups.
+	if len(params.ScopeInboundIDs) > 0 || len(params.ScopeClientGroups) > 0 {
+		conds := []string{}
+		args := []any{}
+		if len(params.ScopeInboundIDs) > 0 {
+			conds = append(conds, "EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = c.id AND ci.inbound_id IN ?)")
+			args = append(args, params.ScopeInboundIDs)
+		}
+		if len(params.ScopeClientGroups) > 0 {
+			conds = append(conds, "(c.group_name <> '' AND c.group_name IN ?)")
+			args = append(args, params.ScopeClientGroups)
+		}
+		where("("+strings.Join(conds, " OR ")+")", args...)
 	}
 
 	if needle := strings.TrimSpace(params.Search); needle != "" {
@@ -416,7 +432,7 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	//
 	// Authored, not filtered: stripping everything except the scope keeps the
 	// cards whole-panel for the admin and own-groups-only for a reseller.
-	scopeOnly := ClientPageParams{ScopeInboundIDs: params.ScopeInboundIDs}
+	scopeOnly := ClientPageParams{ScopeInboundIDs: params.ScopeInboundIDs, ScopeClientGroups: params.ScopeClientGroups}
 
 	// The whole (scoped) set, then the same set with the page filters applied.
 	wholeSet, _ := q.applyParams(q.from(), scopeOnly, onlines)
@@ -451,6 +467,20 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	groups, err := s.listGroupNames()
 	if err != nil {
 		return nil, err
+	}
+	// A reseller only sees its own client-name groups in the filter list.
+	if len(params.ScopeClientGroups) > 0 {
+		allowed := make(map[string]struct{}, len(params.ScopeClientGroups))
+		for _, g := range params.ScopeClientGroups {
+			allowed[g] = struct{}{}
+		}
+		filtered := groups[:0]
+		for _, g := range groups {
+			if _, ok := allowed[g]; ok {
+				filtered = append(filtered, g)
+			}
+		}
+		groups = filtered
 	}
 
 	return &ClientPageResponse{
@@ -613,10 +643,18 @@ func (q clientQuery) onlineEmails(params ClientPageParams, onlines []string) ([]
 	for _, batch := range chunkStrings(onlines, sqlInChunk) {
 		var page []string
 		tx := q.db.Model(&model.ClientRecord{})
-		if len(params.ScopeInboundIDs) > 0 {
-			tx = tx.Where(
-				"EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = clients.id AND ci.inbound_id IN ?)",
-				params.ScopeInboundIDs)
+		if len(params.ScopeInboundIDs) > 0 || len(params.ScopeClientGroups) > 0 {
+			conds := []string{}
+			args := []any{}
+			if len(params.ScopeInboundIDs) > 0 {
+				conds = append(conds, "EXISTS (SELECT 1 FROM client_inbounds ci WHERE ci.client_id = clients.id AND ci.inbound_id IN ?)")
+				args = append(args, params.ScopeInboundIDs)
+			}
+			if len(params.ScopeClientGroups) > 0 {
+				conds = append(conds, "(COALESCE(group_name, '') <> '' AND group_name IN ?)")
+				args = append(args, params.ScopeClientGroups)
+			}
+			tx = tx.Where("("+strings.Join(conds, " OR ")+")", args...)
 		}
 		if err := tx.
 			Where("COALESCE(enable, FALSE) = TRUE AND email IN ?", batch).

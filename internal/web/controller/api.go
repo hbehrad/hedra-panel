@@ -230,13 +230,13 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 
 	clients := api.Group("/clients")
 	NewClientController(clients)
-	// Client-name groups are a panel-wide naming feature: they span every
-	// client regardless of the inbound groups, so they stay admin-only.
-	NewGroupController(clients, middleware.RequireAdmin())
+	// Client-name groups: resellers may list their own groups and bulk-add
+	// clients to them; create/rename/delete/reset/hosts stay admin-only via
+	// per-route guards inside the controller.
+	NewGroupController(clients)
 
 	// Server API
 	server := api.Group("/server")
-	server.Use(middleware.RequireAdmin())
 	a.serverController = NewServerController(server)
 
 	// Nodes API — multi-panel management

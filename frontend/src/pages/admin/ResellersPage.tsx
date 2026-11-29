@@ -17,6 +17,7 @@ interface Reseller {
   enable: boolean;
   createdAt: number;
   groupIds: number[];
+  clientGroups?: string[];
 }
 
 const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } } as const;
@@ -32,6 +33,7 @@ export default function ResellersPage() {
   const [formPassword, setFormPassword] = useState('');
   const [formNote, setFormNote] = useState('');
   const [formGroups, setFormGroups] = useState<number[]>([]);
+  const [formClientGroups, setFormClientGroups] = useState<string[]>([]);
   const [formEnable, setFormEnable] = useState(true);
 
   const resellersQuery = useQuery({
@@ -93,6 +95,7 @@ export default function ResellersPage() {
     setFormPassword('');
     setFormNote('');
     setFormGroups([]);
+    setFormClientGroups([]);
     setFormEnable(true);
     setModalOpen(true);
   };
@@ -103,6 +106,7 @@ export default function ResellersPage() {
     setFormPassword('');
     setFormNote(r.note || '');
     setFormGroups(r.groupIds || []);
+    setFormClientGroups(r.clientGroups || []);
     setFormEnable(r.enable);
     setModalOpen(true);
   };
@@ -117,6 +121,7 @@ export default function ResellersPage() {
       username,
       note: formNote,
       groupIds: formGroups,
+      clientGroups: formClientGroups,
       enable: formEnable,
     };
     if (formPassword.trim()) payload.password = formPassword.trim();
@@ -166,6 +171,11 @@ export default function ResellersPage() {
           {r.groupIds.map((gid) => (
             <Tag key={gid} color="blue" style={{ marginBottom: 2 }}>
               {groups.find((g) => g.id === gid)?.name || gid}
+            </Tag>
+          ))}
+          {(r.clientGroups || []).map((cg) => (
+            <Tag key={`cg-${cg}`} color="purple" style={{ marginBottom: 2 }}>
+              {cg}
             </Tag>
           ))}
         </>
@@ -282,6 +292,21 @@ export default function ResellersPage() {
               onChange={setFormGroups}
               placeholder={t('pages.admin.selectGroups')}
               options={groups.map((g) => ({ value: g.id, label: `${g.name} (${g.inboundCount})` }))}
+            />
+          </Form.Item>
+          <Form.Item
+            label={t('pages.clients.group')}
+            htmlFor={`${uid}-client-groups`}
+            tooltip={t('pages.admin.clientGroupsHint')}
+          >
+            <Select
+              id={`${uid}-client-groups`}
+              mode="tags"
+              tagRender={selectTagRender}
+              value={formClientGroups}
+              onChange={setFormClientGroups}
+              placeholder={t('pages.admin.selectClientGroups')}
+              tokenSeparators={[',']}
             />
           </Form.Item>
           <Form.Item label={t('enable')} htmlFor={`${uid}-enable`}>

@@ -2751,6 +2751,8 @@
       "editReseller": "Edit Reseller",
       "passwordKeep": "Password (leave empty to keep)",
       "selectGroups": "Select groups",
+      "selectClientGroups": "Client groups (tags) — reseller sees only these",
+      "clientGroupsHint": "Client-name groups this reseller may assign to clients and see in its client list",
       "disable": "Disable",
       "upload": "Upload",
       "download": "Download",

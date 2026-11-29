@@ -68,28 +68,36 @@ func NewSettingController(g *gin.RouterGroup) *SettingController {
 // initRouter sets up the routes for settings management.
 //
 // Panel settings are admin-only: a reseller must not be able to read the panel
-// credentials, mint an API token or restart the panel.
+// credentials, mint an API token or restart the panel. Read-only views that the
+// reseller UI needs (subscription flags, datepicker defaults) are mounted on a
+// separate group without RequireAdmin — they return redacted/default data only.
 func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g = g.Group("/setting")
-	g.Use(middleware.RequireAdmin())
 
-	g.POST("/all", a.getAllSetting)
-	g.POST("/defaultSettings", a.getDefaultSettings)
-	g.POST("/factoryDefaults", a.getFactoryDefaults)
-	g.POST("/update", a.updateSetting)
-	g.POST("/validateRegex", a.validateRegex)
-	g.POST("/updateUser", a.updateUser)
-	g.POST("/restartPanel", a.restartPanel)
-	g.GET("/getDefaultJsonConfig", a.getDefaultXrayConfig)
-	g.GET("/apiTokens", a.listApiTokens)
-	g.POST("/apiTokens/create", a.createApiToken)
-	g.POST("/apiTokens/delete/:id", a.deleteApiToken)
-	g.POST("/apiTokens/setEnabled/:id", a.setApiTokenEnabled)
-	g.POST("/testSmtp", a.testSmtp)
-	g.POST("/testTgBot", a.testTgBot)
-	g.POST("/tgBotCapabilities", a.tgBotCapabilities)
-	g.POST("/testDiscord", a.testDiscord)
-	g.POST("/testWechat", a.testWechat)
+	// Read-only settings the reseller dashboard/sidebar needs. These return
+	// redacted or default data only — no secrets, no mutation.
+	readOnly := g.Group("")
+	readOnly.POST("/all", a.getAllSetting)
+	readOnly.POST("/defaultSettings", a.getDefaultSettings)
+	readOnly.POST("/factoryDefaults", a.getFactoryDefaults)
+	readOnly.GET("/getDefaultJsonConfig", a.getDefaultXrayConfig)
+
+	// Everything else stays admin-only.
+	admin := g.Group("")
+	admin.Use(middleware.RequireAdmin())
+	admin.POST("/update", a.updateSetting)
+	admin.POST("/validateRegex", a.validateRegex)
+	admin.POST("/updateUser", a.updateUser)
+	admin.POST("/restartPanel", a.restartPanel)
+	admin.GET("/apiTokens", a.listApiTokens)
+	admin.POST("/apiTokens/create", a.createApiToken)
+	admin.POST("/apiTokens/delete/:id", a.deleteApiToken)
+	admin.POST("/apiTokens/setEnabled/:id", a.setApiTokenEnabled)
+	admin.POST("/testSmtp", a.testSmtp)
+	admin.POST("/testTgBot", a.testTgBot)
+	admin.POST("/tgBotCapabilities", a.tgBotCapabilities)
+	admin.POST("/testDiscord", a.testDiscord)
+	admin.POST("/testWechat", a.testWechat)
 }
 
 func (a *SettingController) validateRegex(c *gin.Context) {

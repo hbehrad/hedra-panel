@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -36,7 +37,11 @@ func (s *ResellerService) GetResellers() ([]ResellerRecord, error) {
 	}
 	out := make([]ResellerRecord, 0, len(rows))
 	for i := range rows {
-		r := ResellerRecord{Reseller: rows[i], GroupIds: byReseller[rows[i].Id]}
+		r := ResellerRecord{
+			Reseller:     rows[i],
+			GroupIds:     byReseller[rows[i].Id],
+			ClientGroups: ParseClientGroups(rows[i].ClientGroups),
+		}
 		if r.GroupIds == nil {
 			r.GroupIds = []int{}
 		}
@@ -61,7 +66,11 @@ func (s *ResellerService) GetReseller(id int) (*ResellerRecord, error) {
 		groupIds = []int{}
 	}
 	sort.Ints(groupIds)
-	return &ResellerRecord{Reseller: r, GroupIds: groupIds}, nil
+	return &ResellerRecord{
+		Reseller:     r,
+		GroupIds:     groupIds,
+		ClientGroups: ParseClientGroups(r.ClientGroups),
+	}, nil
 }
 
 // FindResellerByUsername is used by the reseller login.
@@ -80,7 +89,7 @@ func (s *ResellerService) CheckPassword(r *model.Reseller, password string) bool
 }
 
 // CreateReseller creates a reseller and (optionally) its group bindings.
-func (s *ResellerService) CreateReseller(username, password, note string, groupIds []int) (*ResellerRecord, error) {
+func (s *ResellerService) CreateReseller(username, password, note string, groupIds []int, clientGroups []string) (*ResellerRecord, error) {
 	username = strings.TrimSpace(username)
 	if username == "" {
 		return nil, errors.New("username is required")
@@ -92,7 +101,13 @@ func (s *ResellerService) CreateReseller(username, password, note string, groupI
 	if err != nil {
 		return nil, err
 	}
-	r := &model.Reseller{Username: username, Password: hash, Note: note, Enable: true}
+	r := &model.Reseller{
+		Username:     username,
+		Password:     hash,
+		Note:         note,
+		Enable:       true,
+		ClientGroups: EncodeClientGroups(clientGroups),
+	}
 	err = s.db().Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(r).Error; err != nil {
 			return err
@@ -106,8 +121,8 @@ func (s *ResellerService) CreateReseller(username, password, note string, groupI
 }
 
 // UpdateReseller updates credentials/groups/enable of a reseller. An empty
-// password keeps the current hash.
-func (s *ResellerService) UpdateReseller(id int, username, password, note string, enable *bool, groupIds []int) error {
+// password keeps the current hash. clientGroups == nil means "leave unchanged".
+func (s *ResellerService) UpdateReseller(id int, username, password, note string, enable *bool, groupIds []int, clientGroups []string) error {
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		updates := map[string]any{"username": strings.TrimSpace(username), "note": note}
 		if enable != nil {
@@ -122,6 +137,9 @@ func (s *ResellerService) UpdateReseller(id int, username, password, note string
 				return err
 			}
 			updates["password"] = hash
+		}
+		if clientGroups != nil {
+			updates["client_groups"] = EncodeClientGroups(clientGroups)
 		}
 		if err := tx.Model(&model.Reseller{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 			return err
@@ -174,6 +192,10 @@ type ResellerScope struct {
 	GroupIDs []int
 	// InboundIDs are the inbounds reachable through those groups.
 	InboundIDs []int
+	// ClientGroups are the client-name group tags (e.g. "hxhd") the reseller
+	// may see and assign. Clients tagged with one of these also belong to
+	// the reseller even if they are not on the reseller's inbounds.
+	ClientGroups []string
 }
 
 // HasGroup reports whether the reseller owns the given inbound group.
@@ -251,28 +273,50 @@ func (s *ResellerService) Scope(resellerId int) (*ResellerScope, error) {
 	if err != nil {
 		return nil, err
 	}
+	var r model.Reseller
+	clientGroups := []string{}
+	if err := s.db().First(&r, resellerId).Error; err == nil {
+		clientGroups = ParseClientGroups(r.ClientGroups)
+	}
 	return &ResellerScope{
-		ResellerID: resellerId,
-		GroupIDs:   groups,
-		InboundIDs: inbounds,
+		ResellerID:   resellerId,
+		GroupIDs:     groups,
+		InboundIDs:   inbounds,
+		ClientGroups: clientGroups,
 	}, nil
 }
 
-// AllowedClientEmails returns the emails of every client attached to at least
-// one inbound the reseller may reach. A reseller owns exactly these clients:
-// the ones sitting on the inbounds of its groups.
+// HasClientGroup reports whether the reseller may use the given client-name group tag.
+func (s *ResellerScope) HasClientGroup(name string) bool {
+	if s == nil {
+		return false
+	}
+	for _, g := range s.ClientGroups {
+		if g == name {
+			return true
+		}
+	}
+	return false
+}
+
+// AllowedClientEmails returns the emails of every client the reseller may see:
+// clients attached to at least one of the reseller's inbounds, plus clients
+// tagged with one of the reseller's client-name groups.
 func (s *ResellerService) AllowedClientEmails(resellerId int) ([]string, error) {
 	var emails []string
 	err := s.db().Raw(
 		`SELECT DISTINCT cl.email
-		   FROM client_inbounds ci
-		   JOIN clients cl ON cl.id = ci.client_id
-		  WHERE ci.inbound_id IN (
+		   FROM clients cl
+		   LEFT JOIN client_inbounds ci ON ci.client_id = cl.id
+		  WHERE (ci.inbound_id IN (
 		          SELECT DISTINCT igi.inbound_id
 		            FROM inbound_group_inbounds igi
 		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
-		           WHERE rg.reseller_id = ?)`,
-		resellerId,
+		           WHERE rg.reseller_id = ?)
+		        OR (cl.group_name <> '' AND cl.group_name IN (
+		          SELECT json_each.value FROM resellers r, json_each(r.client_groups)
+		           WHERE r.id = ?)))`,
+		resellerId, resellerId,
 	).Pluck("email", &emails).Error
 	if err != nil {
 		return nil, err
@@ -283,8 +327,8 @@ func (s *ResellerService) AllowedClientEmails(resellerId int) ([]string, error) 
 	return emails, nil
 }
 
-// ClientInScope reports whether the given client email belongs to the reseller,
-// i.e. it is attached to one of the reseller's inbounds.
+// ClientInScope reports whether the given client email belongs to the reseller:
+// attached to one of the reseller's inbounds OR tagged with one of its groups.
 func (s *ResellerService) ClientInScope(resellerId int, email string) (bool, error) {
 	if email == "" {
 		return false, nil
@@ -293,14 +337,17 @@ func (s *ResellerService) ClientInScope(resellerId int, email string) (bool, err
 	err := s.db().Raw(
 		`SELECT COUNT(DISTINCT cl.id)
 		   FROM clients cl
-		   JOIN client_inbounds ci ON ci.client_id = cl.id
+		   LEFT JOIN client_inbounds ci ON ci.client_id = cl.id
 		  WHERE cl.email = ?
-		    AND ci.inbound_id IN (
+		    AND (ci.inbound_id IN (
 		          SELECT DISTINCT igi.inbound_id
 		            FROM inbound_group_inbounds igi
 		            JOIN reseller_groups rg ON rg.inbound_group_id = igi.inbound_group_id
-		           WHERE rg.reseller_id = ?)`,
-		email, resellerId,
+		           WHERE rg.reseller_id = ?)
+		     OR (cl.group_name <> '' AND cl.group_name IN (
+		          SELECT json_each.value FROM resellers r, json_each(r.client_groups)
+		           WHERE r.id = ?)))`,
+		email, resellerId, resellerId,
 	).Scan(&count).Error
 	if err != nil {
 		return false, err
@@ -350,11 +397,41 @@ func (s *ResellerService) syncGroups(tx *gorm.DB, resellerId int, groupIds []int
 }
 
 // ResellerRecord is the API representation of a reseller: the reseller row
-// plus the inbound-group ids it owns. The row is embedded by value so the
-// JSON stays flat and the OpenAPI generator can inline its fields.
+// plus the inbound-group ids it owns and the client-name group tags it may use.
+// The row is embedded by value so the JSON stays flat and the OpenAPI generator
+// can inline its fields.
 type ResellerRecord struct {
 	model.Reseller
-	GroupIds []int `json:"groupIds"`
+	GroupIds     []int    `json:"groupIds"`
+	ClientGroups []string `json:"clientGroups"`
+}
+
+// ParseClientGroups decodes the JSON client_groups column into a string slice.
+func ParseClientGroups(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []string{}
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return []string{}
+	}
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
+
+// EncodeClientGroups serialises a client-name group list for storage.
+func EncodeClientGroups(groups []string) string {
+	if len(groups) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(groups)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // GroupTrafficReport is the per-inbound-group usage rollup the super-admin and

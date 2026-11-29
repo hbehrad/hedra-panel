@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"github.com/gin-gonic/gin"
@@ -15,8 +16,10 @@ type GroupController struct {
 }
 
 // NewGroupController mounts the client-name group routes. Callers pass the
-// guards they want applied to the whole group; the panel API passes
-// middleware.RequireAdmin because these groups are panel-wide.
+// guards they want applied to the whole group; the panel API no longer passes
+// RequireAdmin — resellers may read their own groups and bulk-add clients to
+// them, while mutations (create/rename/delete/reset/hosts) stay admin-only via
+// per-route guards inside initRouter.
 func NewGroupController(g *gin.RouterGroup, guards ...gin.HandlerFunc) *GroupController {
 	a := &GroupController{}
 	a.initRouter(g, guards...)
@@ -29,13 +32,26 @@ func (a *GroupController) initRouter(g *gin.RouterGroup, guards ...gin.HandlerFu
 	}
 	g.GET("/groups", a.list)
 	g.GET("/groups/:name/emails", a.emails)
-	g.POST("/groups/create", a.create)
-	g.POST("/groups/rename", a.rename)
-	g.POST("/groups/delete", a.delete)
-	g.POST("/groups/resetTraffic", a.resetTraffic)
-	g.POST("/groups/:name/hosts", a.setHosts)
+	g.POST("/groups/create", middleware.RequireAdmin(), a.create)
+	g.POST("/groups/rename", middleware.RequireAdmin(), a.rename)
+	g.POST("/groups/delete", middleware.RequireAdmin(), a.delete)
+	g.POST("/groups/resetTraffic", middleware.RequireAdmin(), a.resetTraffic)
+	g.POST("/groups/:name/hosts", middleware.RequireAdmin(), a.setHosts)
 	g.POST("/groups/bulkAdd", a.bulkAdd)
 	g.POST("/groups/bulkRemove", a.bulkRemove)
+}
+
+// resellerClientGroups returns the reseller's assigned client-name groups, or
+// nil for an admin request (meaning "unrestricted").
+func resellerClientGroups(c *gin.Context) []string {
+	if !middleware.IsResellerRequest(c) {
+		return nil
+	}
+	scope := middleware.Scope(c)
+	if scope == nil {
+		return []string{}
+	}
+	return scope.ClientGroups
 }
 
 func (a *GroupController) list(c *gin.Context) {
@@ -44,11 +60,39 @@ func (a *GroupController) list(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	allowed := resellerClientGroups(c)
+	if allowed != nil {
+		// Reseller sees only its own assigned groups.
+		want := make(map[string]bool, len(allowed))
+		for _, g := range allowed {
+			want[g] = true
+		}
+		filtered := make([]service.GroupSummary, 0, len(rows))
+		for _, r := range rows {
+			if want[r.Name] {
+				filtered = append(filtered, r)
+			}
+		}
+		rows = filtered
+	}
 	jsonObj(c, rows, nil)
 }
 
 func (a *GroupController) emails(c *gin.Context) {
 	name := c.Param("name")
+	if allowed := resellerClientGroups(c); allowed != nil {
+		ok := false
+		for _, g := range allowed {
+			if g == name {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			middleware.AbortForbidden(c, "this action is restricted to the panel administrator")
+			return
+		}
+	}
 	emails, err := a.clientService.EmailsByGroup(name)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -177,6 +221,20 @@ func (a *GroupController) bulkAdd(c *gin.Context) {
 	if strings.TrimSpace(req.Group) == "" {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), common.NewError("group name is required"))
 		return
+	}
+	// Resellers may only add clients to their own assigned groups.
+	if allowed := resellerClientGroups(c); allowed != nil {
+		ok := false
+		for _, g := range allowed {
+			if g == req.Group {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			middleware.AbortForbidden(c, "this action is restricted to the panel administrator")
+			return
+		}
 	}
 	affected, err := a.clientService.AddToGroup(req.Emails, req.Group)
 	if err != nil {

@@ -454,10 +454,18 @@ export function useClients(options: UseClientsOptions = {}) {
   });
 
   const attachMut = useMutation({
-    mutationFn: ({ email, inboundIds }: { email: string; inboundIds: number[] }) =>
+    mutationFn: ({
+      email,
+      inboundIds,
+      groupId,
+    }: {
+      email: string;
+      inboundIds: number[];
+      groupId?: number;
+    }) =>
       HttpUtil.post(
         `/panel/api/clients/${encodeURIComponent(email)}/attach`,
-        { inboundIds },
+        { inboundIds, groupId },
         { ...JSON_HEADERS, silentSuccess: true },
       ),
     onSuccess: (msg) => {
@@ -645,9 +653,9 @@ export function useClients(options: UseClientsOptions = {}) {
     [bulkRemoveFromGroupMut],
   );
   const attach = useCallback(
-    (email: string, inboundIds: number[]) => {
+    (email: string, inboundIds: number[], groupId?: number) => {
       if (!email) return Promise.resolve(null as unknown as Msg<unknown>);
-      return attachMut.mutateAsync({ email, inboundIds });
+      return attachMut.mutateAsync({ email, inboundIds, groupId });
     },
     [attachMut],
   );

@@ -19,6 +19,8 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/websocket"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 )
 
 var filenameRegex = regexp.MustCompile(`^[a-zA-Z0-9_\-.]+$`)
@@ -69,23 +71,26 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.GET("/fail2banStatus", a.getFail2banStatus)
 	g.GET("/networkInterfaces", a.getNetworkInterfaces)
 
-	g.POST("/stopXrayService", a.stopXrayService)
-	g.POST("/restartXrayService", a.restartXrayService)
-	g.POST("/installXray/:version", a.installXray)
-	g.POST("/updatePanel", a.updatePanel)
-	g.POST("/setUpdateChannel", a.setUpdateChannel)
-	g.POST("/updateGeofile", a.updateGeofile)
-	g.POST("/updateGeofile/:fileName", a.updateGeofile)
-	g.POST("/logs/:count", a.getLogs)
-	g.POST("/xraylogs/:count", a.getXrayLogs)
-	g.POST("/amneziawglogs/:count", a.getAmneziaWGLogs)
-	g.POST("/importDB", a.importDB)
-	g.POST("/getNewEchCert", a.getNewEchCert)
-	g.POST("/getCertHash", a.getCertHash)
-	g.POST("/getRemoteCertHash", a.getRemoteCertHash)
-	g.POST("/scanRealityTarget", a.scanRealityTarget)
-	g.POST("/scanRealityTargets", a.scanRealityTargets)
-	g.POST("/clientIps", a.setClientIps)
+	// Admin-only POST endpoints (server management, Xray control, updates)
+	adminServer := g.Group("")
+	adminServer.Use(middleware.RequireAdmin())
+	adminServer.POST("/stopXrayService", a.stopXrayService)
+	adminServer.POST("/restartXrayService", a.restartXrayService)
+	adminServer.POST("/installXray/:version", a.installXray)
+	adminServer.POST("/updatePanel", a.updatePanel)
+	adminServer.POST("/setUpdateChannel", a.setUpdateChannel)
+	adminServer.POST("/updateGeofile", a.updateGeofile)
+	adminServer.POST("/updateGeofile/:fileName", a.updateGeofile)
+	adminServer.POST("/logs/:count", a.getLogs)
+	adminServer.POST("/xraylogs/:count", a.getXrayLogs)
+	adminServer.POST("/amneziawglogs/:count", a.getAmneziaWGLogs)
+	adminServer.POST("/importDB", a.importDB)
+	adminServer.POST("/getNewEchCert", a.getNewEchCert)
+	adminServer.POST("/getCertHash", a.getCertHash)
+	adminServer.POST("/getRemoteCertHash", a.getRemoteCertHash)
+	adminServer.POST("/scanRealityTarget", a.scanRealityTarget)
+	adminServer.POST("/scanRealityTargets", a.scanRealityTargets)
+	adminServer.POST("/clientIps", a.setClientIps)
 }
 
 // startTask registers the @2s ticker that refreshes server status, samples

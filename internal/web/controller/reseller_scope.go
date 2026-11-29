@@ -26,6 +26,10 @@ import (
 // its groups.
 var errResellerScope = errors.New("reseller is not allowed to manage this resource")
 
+// errInboundGroupMismatch is returned when the inbounds sent with a group
+// reference include IDs that don't belong to that group.
+var errInboundGroupMismatch = errors.New("inbound belongs to a different group")
+
 // requireAdmin aborts the request when the caller is a reseller.
 func requireAdmin(c *gin.Context) bool {
 	if middleware.IsAdmin(c) {
@@ -47,6 +51,35 @@ func requireGroupScope(c *gin.Context, groupId int) bool {
 	}
 	middleware.AbortForbidden(c, errResellerScope.Error())
 	return false
+}
+
+// requireInboundGroupMembership verifies that every inbound in the provided
+// list actually belongs to the specified group. Admin requests skip the check.
+// An empty group id (0) skips the check as well.
+func requireInboundGroupMembership(c *gin.Context, groupID int, inboundIds []int) bool {
+	if middleware.IsAdmin(c) {
+		return true
+	}
+	if groupID <= 0 {
+		return true
+	}
+	svc := service.InboundService{}
+	groupInboundIDs, err := svc.GroupInboundIDs(groupID)
+	if err != nil {
+		middleware.AbortBadRequest(c, err)
+		return false
+	}
+	allowed := make(map[int]struct{}, len(groupInboundIDs))
+	for _, id := range groupInboundIDs {
+		allowed[id] = struct{}{}
+	}
+	for _, id := range inboundIds {
+		if _, ok := allowed[id]; !ok {
+			middleware.AbortBadRequest(c, errInboundGroupMismatch)
+			return false
+		}
+	}
+	return true
 }
 
 // requireInboundsScope aborts the request when any of the inbounds is outside
@@ -168,6 +201,33 @@ func resellerInboundIds(c *gin.Context) []int {
 		return []int{}
 	}
 	return scope.InboundIDs
+}
+
+// resellerClientGroupNames returns the client-name group tags the reseller may
+// see/assign, or nil for an admin request (meaning "no restriction").
+func resellerClientGroupNames(c *gin.Context) []string {
+	if middleware.IsAdmin(c) {
+		return nil
+	}
+	scope := middleware.Scope(c)
+	if scope == nil {
+		return []string{}
+	}
+	return scope.ClientGroups
+}
+
+// requireClientGroupNameScope aborts the request when the client-name group tag
+// (string) is not one of the reseller's assigned client groups. Admin passes.
+func requireClientGroupNameScope(c *gin.Context, name string) bool {
+	if middleware.IsAdmin(c) {
+		return true
+	}
+	scope := middleware.Scope(c)
+	if scope != nil && scope.HasClientGroup(name) {
+		return true
+	}
+	middleware.AbortForbidden(c, errResellerScope.Error())
+	return false
 }
 
 // ========== Identifier-keyed guards ==========

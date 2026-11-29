@@ -88,6 +88,7 @@ interface SaveMetaEdit {
   attach: number[];
   detach: number[];
   externalLinks: ExternalLinkInput[];
+  groupId?: number;
 }
 
 interface SaveMetaCreate {
@@ -959,6 +960,7 @@ export default function ClientFormModal({
           attach: toAttach,
           detach: toDetach,
           externalLinks,
+          groupId: groupTouched ? (selectedGroupId ?? 0) : undefined,
         });
       } else {
         msg = await save(

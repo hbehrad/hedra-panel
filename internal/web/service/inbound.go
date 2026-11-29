@@ -2795,7 +2795,7 @@ func (s *InboundService) DeleteInboundGroup(id int) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	inboundIDs, err := s.groupInboundIDs(id)
+	inboundIDs, err := s.GroupInboundIDs(id)
 	if err != nil {
 		return false, err
 	}
@@ -2842,8 +2842,8 @@ func (s *InboundService) groupClientIDs(groupID int) ([]int, error) {
 	return ids, err
 }
 
-// groupInboundIDs returns the ids of the inbounds in a group.
-func (s *InboundService) groupInboundIDs(groupID int) ([]int, error) {
+// GroupInboundIDs returns the ids of the inbounds in a group.
+func (s *InboundService) GroupInboundIDs(groupID int) ([]int, error) {
 	var ids []int
 	err := database.GetDB().Model(&model.InboundGroupInbound{}).
 		Where("inbound_group_id = ?", groupID).
@@ -2965,7 +2965,7 @@ func (s *InboundService) LinkClientToInboundGroup(clientID, groupID int) (bool, 
 		}).Error; err != nil {
 		return false, err
 	}
-	inboundIDs, err := s.groupInboundIDs(groupID)
+	inboundIDs, err := s.GroupInboundIDs(groupID)
 	if err != nil {
 		return false, err
 	}
@@ -2983,7 +2983,7 @@ func (s *InboundService) LinkClientToInboundGroup(clientID, groupID int) (bool, 
 // but the group-link row stays, keeping the state consistent.
 func (s *InboundService) UnlinkClientFromInboundGroup(clientID, groupID int) (bool, error) {
 	db := database.GetDB()
-	inboundIDs, err := s.groupInboundIDs(groupID)
+	inboundIDs, err := s.GroupInboundIDs(groupID)
 	if err != nil {
 		return false, err
 	}
@@ -3030,7 +3030,7 @@ func (s *InboundService) SetClientInboundGroup(clientID, groupID int) (bool, err
 		if link.InboundGroupId == groupID {
 			continue
 		}
-		inboundIDs, err := s.groupInboundIDs(link.InboundGroupId)
+		inboundIDs, err := s.GroupInboundIDs(link.InboundGroupId)
 		if err != nil {
 			return needRestart, err
 		}

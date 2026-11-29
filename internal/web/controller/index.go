@@ -257,10 +257,11 @@ func (a *IndexController) resellerMe(c *gin.Context) {
 		return
 	}
 	jsonObj(c, gin.H{
-		"reseller": true,
-		"id":       r.Id,
-		"username": r.Username,
-		"note":     r.Note,
-		"groupIds": r.GroupIds,
+		"reseller":     true,
+		"id":           r.Id,
+		"username":     r.Username,
+		"note":         r.Note,
+		"groupIds":     r.GroupIds,
+		"clientGroups": r.ClientGroups,
 	}, nil)
 }

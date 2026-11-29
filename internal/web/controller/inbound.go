@@ -885,13 +885,14 @@ func (a *InboundController) getGroupTrafficReport(c *gin.Context) {
 
 func (a *InboundController) resellerAction(c *gin.Context) {
 	var body struct {
-		Action   string `json:"action"`
-		ID       int    `json:"id"`
-		Username string `json:"username"`
-		Password string `json:"password"`
-		Note     string `json:"note"`
-		Enable   *bool  `json:"enable"`
-		GroupIds []int  `json:"groupIds"`
+		Action       string   `json:"action"`
+		ID           int      `json:"id"`
+		Username     string   `json:"username"`
+		Password     string   `json:"password"`
+		Note         string   `json:"note"`
+		Enable       *bool    `json:"enable"`
+		GroupIds     []int    `json:"groupIds"`
+		ClientGroups []string `json:"clientGroups"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -907,7 +908,7 @@ func (a *InboundController) resellerAction(c *gin.Context) {
 		}
 		jsonObj(c, list, nil)
 	case "create":
-		rec, err := svc.CreateReseller(body.Username, body.Password, body.Note, body.GroupIds)
+		rec, err := svc.CreateReseller(body.Username, body.Password, body.Note, body.GroupIds, body.ClientGroups)
 		if err != nil {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
@@ -918,7 +919,7 @@ func (a *InboundController) resellerAction(c *gin.Context) {
 			jsonMsg(c, I18nWeb(c, "get"), errors.New("id is required"))
 			return
 		}
-		if err := svc.UpdateReseller(body.ID, body.Username, body.Password, body.Note, body.Enable, body.GroupIds); err != nil {
+		if err := svc.UpdateReseller(body.ID, body.Username, body.Password, body.Note, body.Enable, body.GroupIds, body.ClientGroups); err != nil {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
 		}

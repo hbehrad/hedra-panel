@@ -135,9 +135,10 @@ func (a *ClientController) listPaged(c *gin.Context) {
 		return
 	}
 	// A reseller only ever sees the clients sitting on the inbounds of its
-	// own groups. The scope is injected server-side, never read from the
-	// query string.
+	// own groups, plus clients tagged with one of its client-name groups.
+	// The scope is injected server-side, never read from the query string.
 	params.ScopeInboundIDs = resellerInboundIds(c)
+	params.ScopeClientGroups = resellerClientGroupNames(c)
 	resp, err := a.clientService.ListPaged(&a.inboundService, &a.settingService, params)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -279,6 +280,19 @@ func (a *ClientController) create(c *gin.Context) {
 	if payload.GroupId > 0 && !requireGroupScope(c, payload.GroupId) {
 		return
 	}
+	// The client-name group tag (string) must also be one of the reseller's
+	// assigned client groups, if any are set.
+	if g := strings.TrimSpace(payload.Client.Group); g != "" && !requireClientGroupNameScope(c, g) {
+		return
+	}
+	// When a group is specified, every inbound must belong to that group,
+	// so a crafted request cannot attach a client to inbounds outside the
+	// group that is being linked to it.
+	if payload.GroupId > 0 {
+		if !requireInboundGroupMembership(c, payload.GroupId, payload.InboundIds) {
+			return
+		}
+	}
 	needRestart, err := a.clientService.Create(&a.inboundService, &payload)
 	// Flagged before the error check: a partly-applied create leaves clients
 	// committed on the inbounds that succeeded, and those still need the restart.
@@ -329,6 +343,18 @@ func (a *ClientController) update(c *gin.Context) {
 	// group must be inside the reseller's scope too.
 	if groupID, present := bodyGroupId(body); present && groupID > 0 {
 		if !requireGroupScope(c, groupID) {
+			return
+		}
+		// All inbounds in the body must belong to that group.
+		if bodyInbounds, present := bodyInboundIds(body); present {
+			if !requireInboundGroupMembership(c, groupID, bodyInbounds) {
+				return
+			}
+		}
+	}
+	// The client-name group tag ("group") must be one of the reseller's own.
+	if g, present := bodyClientGroupName(body); present {
+		if !requireClientGroupNameScope(c, strings.TrimSpace(g)) {
 			return
 		}
 	}
@@ -383,6 +409,10 @@ func (a *ClientController) delete(c *gin.Context) {
 
 type attachDetachBody struct {
 	InboundIds []int `json:"inboundIds"`
+	// GroupId, when present and > 0, requires all inboundIds to belong to that
+	// group, so the caller cannot attach an inbound outside the group being
+	// linked to the client.
+	GroupId int `json:"groupId"`
 }
 
 type externalLinksBody struct {
@@ -401,6 +431,12 @@ func (a *ClientController) attach(c *gin.Context) {
 	}
 	if !requireInboundsScope(c, body.InboundIds) {
 		return
+	}
+	// When a group is specified, every inbound must belong to that group.
+	if body.GroupId > 0 {
+		if !requireInboundGroupMembership(c, body.GroupId, body.InboundIds) {
+			return
+		}
 	}
 	needRestart, err := a.clientService.AttachByEmail(&a.inboundService, email, body.InboundIds)
 	if needRestart {
@@ -625,6 +661,12 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 	for _, p := range payloads {
 		if !requireInboundsScope(c, p.InboundIds) {
 			return
+		}
+		// If a group is specified, all inbounds must belong to it.
+		if p.GroupId > 0 {
+			if !requireInboundGroupMembership(c, p.GroupId, p.InboundIds) {
+				return
+			}
 		}
 	}
 	result, needRestart, err := a.clientService.BulkCreate(&a.inboundService, payloads)
@@ -1124,4 +1166,22 @@ func bodyGroupId(body []byte) (int, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// bodyClientGroupName reports the client-name group tag ("group") named by a
+// partial-update body and whether the key was present at all.
+func bodyClientGroupName(body []byte) (string, bool) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return "", false
+	}
+	value, ok := raw["group"]
+	if !ok {
+		return "", false
+	}
+	var name string
+	if err := json.Unmarshal(value, &name); err != nil {
+		return "", false
+	}
+	return name, true
 }
