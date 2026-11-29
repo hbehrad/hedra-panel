@@ -987,15 +987,24 @@ export default function ClientFormModal({
         destroyOnHidden
         className="client-form-modal"
         width={720}
+        centered
         zIndex={CLIENT_FORM_MODAL_Z_INDEX}
-        style={{ top: 20 }}
         styles={{
-          body: { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto', overflowX: 'hidden' },
+          wrap: { maxHeight: '100vh', overflow: 'hidden' },
+          body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', overflowX: 'hidden' },
+          footer: {
+            position: 'sticky',
+            bottom: 0,
+            zIndex: 1,
+            padding: '12px 24px',
+            borderTop: '1px solid var(--ant-color-border)',
+            background: 'var(--ant-color-bg-container)',
+          },
         }}
         onCancel={close}
         afterClose={() => setActiveTab('basic')}
         footer={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
             {isEdit && resetTraffic && (
               <Popconfirm
                 title={t('pages.inbounds.resetTraffic')}
