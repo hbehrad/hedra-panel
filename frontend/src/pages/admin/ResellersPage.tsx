@@ -254,6 +254,10 @@ export default function ResellersPage() {
         okText={editing ? t('save') : t('create')}
         cancelText={t('cancel')}
         destroyOnHidden
+        width={600}
+        styles={{
+          body: { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto', overflowX: 'hidden' },
+        }}
       >
         <Form layout="vertical" style={{ marginTop: 16 }}>
           <Form.Item label={t('pages.admin.name')} required htmlFor={`${uid}-username`}>

@@ -1096,33 +1096,39 @@ func (a *ClientController) logActivity(c *gin.Context, action, targetType, targe
 
 // ========== Reseller scoping helpers ==========
 
-// filterClientsForReseller keeps only the clients the reseller may see: those
-// attached to at least one inbound it may see, plus those tagged with one of
-// its client-name groups. Admin requests return the list untouched.
+// filterClientsForReseller keeps only the clients the reseller may see.
+// When the reseller has client-name groups assigned, ONLY clients tagged with
+// one of those groups are visible (inbound scope is ignored). Otherwise the
+// clients attached to at least one of its inbounds are visible. Admin requests
+// return the list untouched.
 func filterClientsForReseller(c *gin.Context, rows []service.ClientWithAttachments) []service.ClientWithAttachments {
-	allowed := middleware.ResellerInboundIDs(c)
-	if allowed == nil {
+	if middleware.IsAdmin(c) {
 		return rows
 	}
-	allowedSet := make(map[int]struct{}, len(allowed))
-	for _, id := range allowed {
-		allowedSet[id] = struct{}{}
-	}
+
 	clientGroups := make(map[string]struct{})
 	for _, name := range resellerClientGroupNames(c) {
 		clientGroups[name] = struct{}{}
 	}
+
+	allowed := middleware.ResellerInboundIDs(c)
+	allowedSet := make(map[int]struct{}, len(allowed))
+	for _, id := range allowed {
+		allowedSet[id] = struct{}{}
+	}
+
 	out := make([]service.ClientWithAttachments, 0, len(rows))
 	for _, row := range rows {
 		visible := false
-		for _, id := range row.InboundIds {
-			if _, ok := allowedSet[id]; ok {
-				visible = true
-				break
-			}
-		}
-		if !visible {
+		if len(clientGroups) > 0 {
 			_, visible = clientGroups[row.Group]
+		} else {
+			for _, id := range row.InboundIds {
+				if _, ok := allowedSet[id]; ok {
+					visible = true
+					break
+				}
+			}
 		}
 		if visible {
 			out = append(out, row)
