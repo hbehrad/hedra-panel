@@ -47,18 +47,14 @@ detect_existing() {
     fi
     
     # Check PostgreSQL config FIRST - takes precedence over leftover SQLite file
-    # Supports: DATABASE_TYPE=postgres, DATABASE=postgres, DB_TYPE=postgres, etc.
+    # Supports: DATABASE_TYPE=postgres, DATABASE=postgres, DB_TYPE=postgres,
+    # XUI_DB_TYPE=postgres, XUI_DB_DSN=postgres://...
     IS_POSTGRES=0
     if [[ -f /etc/default/x-ui ]]; then
-        if grep -qiE '(DATABASE_TYPE|DATABASE|DB_TYPE)\s*=\s*postgres' /etc/default/x-ui 2>/dev/null; then
+        if grep -qiE '(DATABASE_TYPE|DATABASE|DB_TYPE|XUI_DB_TYPE)\s*=\s*postgres' /etc/default/x-ui 2>/dev/null \
+           || grep -qiE 'XUI_DB_DSN\s*=.*postgres' /etc/default/x-ui 2>/dev/null; then
             IS_POSTGRES=1
         fi
-    fi
-    # Also check if Xray data directory exists (indicates PostgreSQL migration was done)
-    if [[ -d /usr/local/x-ui/bin ]] && ls /usr/local/x-ui/bin/*.dat 1>/dev/null 2>&1; then
-        # Geo files + data directory usually means this is a production setup
-        # If /etc/default/x-ui exists and has any postgres reference, trust it
-        :
     fi
     
     if [[ $IS_POSTGRES -eq 1 ]]; then
@@ -182,6 +178,18 @@ backup_existing() {
     if [[ -f "${DB_DIR}/x-ui.db" ]]; then
         cp "${DB_DIR}/x-ui.db" "${DB_DIR}/x-ui.db.bak.${TIMESTAMP}"
         info "Database backed up to ${DB_DIR}/x-ui.db.bak.${TIMESTAMP}"
+    fi
+
+    # PostgreSQL: dump the DB if pg_dump is available and a DSN is configured
+    if [[ "${IS_POSTGRES:-0}" == "1" ]] && command -v pg_dump >/dev/null 2>&1; then
+        DSN=$(grep -E '^XUI_DB_DSN=' /etc/default/x-ui 2>/dev/null | cut -d= -f2- | tr -d '"' || true)
+        if [[ -n "$DSN" ]]; then
+            if pg_dump "$DSN" > "${DB_DIR}/xui-postgres.bak.${TIMESTAMP}.sql" 2>/dev/null; then
+                info "PostgreSQL dump saved to ${DB_DIR}/xui-postgres.bak.${TIMESTAMP}.sql"
+            else
+                warn "pg_dump failed (non-fatal) - config is backed up, data lives in PostgreSQL"
+            fi
+        fi
     fi
     
     if [[ -f /etc/default/x-ui ]]; then
