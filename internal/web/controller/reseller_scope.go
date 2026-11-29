@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
@@ -42,20 +43,6 @@ func requireGroupScope(c *gin.Context, groupId int) bool {
 	}
 	scope := middleware.Scope(c)
 	if scope != nil && scope.HasGroup(groupId) {
-		return true
-	}
-	middleware.AbortForbidden(c, errResellerScope.Error())
-	return false
-}
-
-// requireInboundScope aborts the request when the inbound is not reachable
-// through one of the reseller's groups.
-func requireInboundScope(c *gin.Context, inboundId int) bool {
-	if middleware.IsAdmin(c) {
-		return true
-	}
-	scope := middleware.Scope(c)
-	if scope != nil && scope.HasInbound(inboundId) {
 		return true
 	}
 	middleware.AbortForbidden(c, errResellerScope.Error())

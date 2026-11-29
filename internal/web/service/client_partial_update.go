@@ -25,7 +25,43 @@ func (s *ClientService) UpdateByEmailJSON(inboundSvc *InboundService, email stri
 	}
 	keys := clientPayloadKeys(body)
 	fillAbsentClientFields(rec, &req.Client, &req.LimitHwid, keys)
-	return s.update(inboundSvc, rec.Id, req.Client, req.LimitHwid, !keys.has("flow"), inboundFilter)
+	needRestart, err := s.update(inboundSvc, rec.Id, req.Client, req.LimitHwid, !keys.has("flow"), inboundFilter)
+	if err != nil {
+		return needRestart, err
+	}
+	// A group named in the body re-points the client at that group, so the
+	// group keeps managing its membership. An omitted groupId leaves the
+	// membership alone.
+	if keys.has("groupId") {
+		groupID, groupErr := clientGroupIdFromBody(body)
+		if groupErr != nil {
+			return needRestart, groupErr
+		}
+		nr, linkErr := inboundSvc.SetClientInboundGroup(rec.Id, groupID)
+		needRestart = needRestart || nr
+		if linkErr != nil {
+			return needRestart, linkErr
+		}
+	}
+	return needRestart, nil
+}
+
+// clientGroupIdFromBody reads the inbound-group id a client body names. The
+// body is the client itself, so the key rides along with the other fields.
+func clientGroupIdFromBody(body []byte) (int, error) {
+	var raw struct {
+		GroupId *int `json:"groupId"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return 0, err
+	}
+	if raw.GroupId == nil {
+		return 0, nil
+	}
+	if *raw.GroupId < 0 {
+		return 0, common.NewError("groupId must not be negative")
+	}
+	return *raw.GroupId, nil
 }
 
 // payloadKeys is a struct so tools/openapigen, which exports every named

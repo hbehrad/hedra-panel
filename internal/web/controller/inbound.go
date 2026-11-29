@@ -3,11 +3,12 @@ package controller
 import (
 	"encoding/json"
 	"errors"
-	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"net"
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgkern"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -698,7 +699,11 @@ func (a *InboundController) deleteInboundGroup(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "get"), err)
 		return
 	}
-	if err := a.inboundService.DeleteInboundGroup(id); err != nil {
+	needRestart, err := a.inboundService.DeleteInboundGroup(id)
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
@@ -738,7 +743,11 @@ func (a *InboundController) addInboundToGroup(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if err := a.inboundService.AddInboundToGroup(id, b.InboundID); err != nil {
+	needRestart, err := a.inboundService.AddInboundToGroup(id, b.InboundID)
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
@@ -760,7 +769,11 @@ func (a *InboundController) removeInboundFromGroup(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if err := a.inboundService.RemoveInboundFromGroup(id, b.InboundID); err != nil {
+	needRestart, err := a.inboundService.RemoveInboundFromGroup(id, b.InboundID)
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
@@ -800,7 +813,11 @@ func (a *InboundController) linkClientToInboundGroup(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if err := a.inboundService.LinkClientToInboundGroup(b.ClientID, id); err != nil {
+	needRestart, err := a.inboundService.LinkClientToInboundGroup(b.ClientID, id)
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
@@ -822,7 +839,11 @@ func (a *InboundController) unlinkClientFromInboundGroup(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
-	if err := a.inboundService.UnlinkClientFromInboundGroup(b.ClientID, id); err != nil {
+	needRestart, err := a.inboundService.UnlinkClientFromInboundGroup(b.ClientID, id)
+	if needRestart {
+		a.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
@@ -973,39 +994,6 @@ func filterInboundsForRequest[T any](c *gin.Context, inbounds []T) []T {
 		}
 	}
 	return out
-}
-
-// resellerInboundGuard reports whether the reseller may touch this inbound id.
-// Admin requests always pass.
-func resellerInboundGuard(c *gin.Context, id int) bool {
-	allowed := middleware.ResellerInboundIDs(c)
-	if allowed == nil {
-		return true
-	}
-	for _, a := range allowed {
-		if a == id {
-			return true
-		}
-	}
-	return false
-}
-
-// guardAllInbounds checks that every id in the list is allowed.
-func guardAllInbounds(c *gin.Context, ids []int) bool {
-	allowed := middleware.ResellerInboundIDs(c)
-	if allowed == nil {
-		return true
-	}
-	allowedSet := make(map[int]struct{}, len(allowed))
-	for _, id := range allowed {
-		allowedSet[id] = struct{}{}
-	}
-	for _, id := range ids {
-		if _, ok := allowedSet[id]; !ok {
-			return false
-		}
-	}
-	return true
 }
 
 var _ = reflect.TypeOf

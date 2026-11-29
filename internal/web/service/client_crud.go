@@ -331,7 +331,21 @@ func (s *ClientService) Create(inboundSvc *InboundService, payload *ClientCreate
 			return needRestart, err
 		}
 	}
-	return needRestart, s.setClientLimitHwidByEmail(client.Email, payload.LimitHwid)
+	if err := s.setClientLimitHwidByEmail(client.Email, payload.LimitHwid); err != nil {
+		return needRestart, err
+	}
+	// The group keeps managing the client from here on: an inbound added to
+	// the group later reaches this client too (strict sync). The client's
+	// own inbounds are already in place, so the link only records the
+	// relationship.
+	if payload.GroupId > 0 {
+		nr, linkErr := inboundSvc.SetClientInboundGroupByEmail(client.Email, payload.GroupId)
+		if linkErr != nil {
+			return needRestart || nr, linkErr
+		}
+		needRestart = needRestart || nr
+	}
+	return needRestart, nil
 }
 
 // inboundFanoutConcurrency caps how many inbounds one client op applies at

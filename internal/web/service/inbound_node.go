@@ -1127,17 +1127,19 @@ func (s *InboundService) setRemoteTrafficLocked(nodeID int, snap *runtime.Traffi
 			base, seen := nodeBaselines[cs.Email]
 			var deltaUp, deltaDown int64
 			if seen {
+				deltaUp = canon.Up - base.Up
+				if deltaUp < 0 {
+					deltaUp = 0
+				}
+				deltaDown = canon.Down - base.Down
+				if deltaDown < 0 {
+					deltaDown = 0
+				}
 				// Bill the node-reported delta at the owning inbound's multiplier,
 				// mirroring the local poll path. A zero ratio (older node) is raw.
 				ratio := model.NormalizeTrafficRatio(c.TrafficRatio)
 				deltaUp = scaleTrafficBytes(deltaUp, ratio)
 				deltaDown = scaleTrafficBytes(deltaDown, ratio)
-				if deltaUp = canon.Up - base.Up; deltaUp < 0 {
-					deltaUp = 0
-				}
-				if deltaDown = canon.Down - base.Down; deltaDown < 0 {
-					deltaDown = 0
-				}
 			}
 
 			if _, rowExists := statByEmail[cs.Email]; !rowExists {

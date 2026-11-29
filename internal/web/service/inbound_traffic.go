@@ -256,7 +256,6 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 		if rErr != nil {
 			return fmt.Errorf("resolve inbound traffic ratios: %w", rErr)
 		}
-		_ = ratios // silence unused when ratioEmails is empty
 	}
 
 	now := time.Now().UnixMilli()
@@ -270,6 +269,11 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 		if !ok || (t.Up == 0 && t.Down == 0) {
 			continue
 		}
+		// An email with no resolvable inbound bills raw: the map has no entry
+		// for it, and a missing ratio normalizes to 1.
+		ratio := ratios[ct.Email]
+		up := scaleTrafficBytes(t.Up, ratio)
+		down := scaleTrafficBytes(t.Down, ratio)
 		if err = tx.Exec(
 			fmt.Sprintf(
 				`UPDATE client_traffics SET up = %s, down = %s, last_online = %s WHERE email = ?`,
@@ -277,7 +281,7 @@ func (s *InboundService) addClientTraffic(tx *gorm.DB, traffics []*xray.ClientTr
 				database.ClampedAddExpr("down"),
 				database.GreatestExpr("last_online", "?"),
 			),
-			t.Up, t.Down, now, ct.Email,
+			up, down, now, ct.Email,
 		).Error; err != nil {
 			return fmt.Errorf("update traffic for %s: %w", ct.Email, err)
 		}

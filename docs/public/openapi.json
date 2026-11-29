@@ -14113,6 +14113,65 @@
         }
       }
     },
+    "/panel/api/clients/inbound-groups/{email}": {
+      "get": {
+        "tags": [
+          "Clients"
+        ],
+        "summary": "Return the inbound groups a client is linked to. A client linked to a group receives every inbound of that group, and an inbound added to the group later reaches the client too (strict sync). The client form preselects the group from this, so an edit that does not touch the dropdown keeps the membership.",
+        "operationId": "get_panel_api_clients_inbound_groups_email",
+        "parameters": [
+          {
+            "name": "email",
+            "in": "path",
+            "required": true,
+            "description": "Client email (unique identifier).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InboundGroup"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "createdAt": 0,
+                      "description": "Iran tunnel inbounds",
+                      "id": 1,
+                      "inboundCount": 3,
+                      "name": "multi-location-iran",
+                      "updatedAt": 0
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/nodes/list": {
       "get": {
         "tags": [

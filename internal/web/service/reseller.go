@@ -2,7 +2,6 @@ package service
 
 import (
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -497,7 +496,7 @@ func (s *GroupTrafficService) Build(groupIds []int) ([]GroupTrafficReport, error
 	}
 	// Group ids per client come from the client_inbounds join; a client is
 	// counted once per group it is attached to.
-	aggSQL := fmt.Sprintf(`
+	aggSQL := `
 		SELECT igi.inbound_group_id AS group_id,
 		       COUNT(DISTINCT ct.email) AS clients,
 		       COALESCE(SUM(ct.up), 0) AS up,
@@ -510,7 +509,7 @@ func (s *GroupTrafficService) Build(groupIds []int) ([]GroupTrafficReport, error
 		  JOIN clients cl ON cl.id = ci.client_id
 		  JOIN client_traffics ct ON ct.email = cl.email
 		 WHERE igi.inbound_group_id IN ?
-		 GROUP BY igi.inbound_group_id`)
+		 GROUP BY igi.inbound_group_id`
 	var aggs []aggRow
 	if err := db.Raw(aggSQL, time.Now().UnixMilli(), ids).Scan(&aggs).Error; err != nil {
 		return nil, err

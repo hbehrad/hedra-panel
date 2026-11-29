@@ -64,6 +64,7 @@ func (a *ClientController) initRouter(g *gin.RouterGroup) {
 	g.GET("/usageHistory/:email", a.getUsageHistory)
 	g.GET("/subLinks/:subId", a.getSubLinks)
 	g.GET("/links/:email", a.getClientLinks)
+	g.GET("/inbound-groups/:email", a.getClientInboundGroups)
 	g.POST("/happLink/:id", a.generateHappLink)
 
 	g.POST("/add", a.create)
@@ -273,6 +274,11 @@ func (a *ClientController) create(c *gin.Context) {
 	if !requireInboundsScope(c, payload.InboundIds) {
 		return
 	}
+	// A named group must be one of the reseller's own, or the client would be
+	// linked to a group the reseller does not own.
+	if payload.GroupId > 0 && !requireGroupScope(c, payload.GroupId) {
+		return
+	}
 	needRestart, err := a.clientService.Create(&a.inboundService, &payload)
 	// Flagged before the error check: a partly-applied create leaves clients
 	// committed on the inbounds that succeeded, and those still need the restart.
@@ -316,6 +322,13 @@ func (a *ClientController) update(c *gin.Context) {
 	}
 	if bodyInbounds, present := bodyInboundIds(body); present {
 		if !requireInboundsScope(c, bodyInbounds) {
+			return
+		}
+	}
+	// A group named in the body re-points the client at that group, so the
+	// group must be inside the reseller's scope too.
+	if groupID, present := bodyGroupId(body); present && groupID > 0 {
+		if !requireGroupScope(c, groupID) {
 			return
 		}
 	}
@@ -921,6 +934,27 @@ func (a *ClientController) getClientLinks(c *gin.Context) {
 	jsonObj(c, links, nil)
 }
 
+// getClientInboundGroups returns the inbound groups a client is linked to.
+// The client form preselects the group from this, so the membership survives
+// an edit that does not touch the dropdown.
+func (a *ClientController) getClientInboundGroups(c *gin.Context) {
+	email := c.Param("email")
+	if !requireClientScope(c, email) {
+		return
+	}
+	rec, err := a.clientService.GetRecordByEmail(nil, email)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	groups, err := a.inboundService.GetClientInboundGroups(rec.Id)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "get"), err)
+		return
+	}
+	jsonObj(c, groups, nil)
+}
+
 func (a *ClientController) generateHappLink(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	clientID, err := strconv.Atoi(c.Param("id"))
@@ -1039,31 +1073,6 @@ func filterClientsForReseller(c *gin.Context, rows []service.ClientWithAttachmen
 	return out
 }
 
-// guardResellerInbounds reports whether the reseller may touch all the ids.
-func guardResellerInbounds(c *gin.Context, ids []int) bool {
-	if len(ids) == 0 {
-		return true
-	}
-	return middleware.IsAdmin(c) || allInboundsAllowed(c, ids)
-}
-
-func allInboundsAllowed(c *gin.Context, ids []int) bool {
-	allowed := middleware.ResellerInboundIDs(c)
-	if allowed == nil {
-		return true
-	}
-	allowedSet := make(map[int]struct{}, len(allowed))
-	for _, id := range allowed {
-		allowedSet[id] = struct{}{}
-	}
-	for _, id := range ids {
-		if _, ok := allowedSet[id]; !ok {
-			return false
-		}
-	}
-	return true
-}
-
 // recordEmails collects the emails of a client record slice so a scope guard
 // can check a whole lookup result in one call.
 func recordEmails(records []*model.ClientRecord) []string {
@@ -1096,4 +1105,23 @@ func bodyInboundIds(body []byte) ([]int, bool) {
 		return nil, false
 	}
 	return ids, true
+}
+
+// bodyGroupId reports the inbound-group id named by a partial-update body and
+// whether the key was present at all. An omitted key keeps the stored group;
+// an explicit 0 clears it.
+func bodyGroupId(body []byte) (int, bool) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return 0, false
+	}
+	value, ok := raw["groupId"]
+	if !ok {
+		return 0, false
+	}
+	var id int
+	if err := json.Unmarshal(value, &id); err != nil {
+		return 0, false
+	}
+	return id, true
 }

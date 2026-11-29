@@ -99,6 +99,8 @@ interface SaveMetaCreate {
 interface SaveCreatePayload {
   client: Record<string, unknown>;
   inboundIds: number[];
+  /** The inbound group the client is linked to; 0 means no group. */
+  groupId?: number;
 }
 
 interface ClientFormModalProps {
@@ -283,6 +285,12 @@ export default function ClientFormModal({
   const [resetting, setResetting] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [groupInboundsLoading, setGroupInboundsLoading] = useState(false);
+  // The inbounds the selected group brought in, so clearing the group can take
+  // them back out of the selection.
+  const [groupInboundIds, setGroupInboundIds] = useState<number[]>([]);
+  // The dropdown only sends a groupId once the admin picks one. Until then the
+  // client's stored membership must survive an edit untouched.
+  const [groupTouched, setGroupTouched] = useState(false);
   const [clientIps, setClientIps] = useState<ClientIpInfo[]>([]);
   const [ipsLoading, setIpsLoading] = useState(false);
   const [ipsClearing, setIpsClearing] = useState(false);
@@ -321,8 +329,18 @@ export default function ClientFormModal({
 
   async function loadGroupInbounds(groupId: number | null) {
     setSelectedGroupId(groupId);
+    setGroupTouched(true);
     if (!groupId) {
-      // User cleared the group: keep current selection (user manually picked inbounds)
+      // Clearing the group unlinks the client from it, so the inbounds it
+      // brought leave the selection too — otherwise the form would claim
+      // inbounds the server just detached.
+      const dropped = groupInboundIds;
+      setGroupInboundIds([]);
+      if (dropped.length > 0) {
+        const current = new Set(methods.getValues('inboundIds') || []);
+        for (const id of dropped) current.delete(id);
+        methods.setValue('inboundIds', [...current]);
+      }
       return;
     }
     setGroupInboundsLoading(true);
@@ -332,6 +350,7 @@ export default function ClientFormModal({
       )) as ApiMsg<Array<{ id: number; tag: string; remark: string }>>;
       if (msg?.success && Array.isArray(msg.obj)) {
         const ids = msg.obj.map((ib) => ib.id).filter((id) => attachableInboundIds.has(id));
+        setGroupInboundIds(ids);
         methods.setValue('inboundIds', ids);
       }
     } catch {
@@ -340,6 +359,29 @@ export default function ClientFormModal({
       setGroupInboundsLoading(false);
     }
   }
+
+  // The client's stored group is preselected so an edit that does not touch
+  // the dropdown keeps the membership the group is supposed to manage.
+  useEffect(() => {
+    if (!open || !isEdit || !client?.email) return;
+    let cancelled = false;
+    HttpUtil.get<Array<{ id: number }>>(
+      `/panel/api/clients/inbound-groups/${encodeURIComponent(client.email)}`,
+      undefined,
+      { silent: true },
+    )
+      .then((msg) => {
+        if (cancelled || !msg?.success || !Array.isArray(msg.obj)) return;
+        const first = msg.obj[0];
+        if (first) setSelectedGroupId(first.id);
+      })
+      .catch(() => {
+        /* the dropdown stays empty; the membership is left untouched */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isEdit, client?.email]);
 
   const groupOptions = useMemo(
     () =>
@@ -378,6 +420,8 @@ export default function ClientFormModal({
     // The group dropdown is a shortcut, not a field: it never survives a
     // reopen, so a stale group never claims to own the seeded inbounds.
     setSelectedGroupId(null);
+    setGroupTouched(false);
+    setGroupInboundIds([]);
 
     if (isEdit && client) {
       const et = Number(client.expiryTime) || 0;
@@ -905,6 +949,10 @@ export default function ClientFormModal({
         const next = new Set(values.inboundIds || []);
         const toAttach = [...next].filter((id) => !original.has(id));
         const toDetach = [...original].filter((id) => !next.has(id));
+        // The group rides along with the client body only once the admin
+        // touched the dropdown: an untouched dropdown must leave the client's
+        // stored membership alone.
+        if (groupTouched) clientPayload.groupId = selectedGroupId ?? 0;
         msg = await save(clientPayload, {
           isEdit: true,
           email: client.email,
@@ -914,7 +962,11 @@ export default function ClientFormModal({
         });
       } else {
         msg = await save(
-          { client: clientPayload, inboundIds: values.inboundIds },
+          {
+            client: clientPayload,
+            inboundIds: values.inboundIds,
+            groupId: groupTouched ? (selectedGroupId ?? 0) : 0,
+          },
           { isEdit: false, email: clientPayload.email as string, externalLinks },
         );
       }

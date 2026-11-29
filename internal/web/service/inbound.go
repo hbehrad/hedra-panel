@@ -1376,7 +1376,6 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	}
 	inbound.SubSortIndex = normalizeSubSortIndex(inbound.SubSortIndex)
 	inbound.TrafficRatio = model.NormalizeTrafficRatio(inbound.TrafficRatio)
-	inbound.TrafficRatio = model.NormalizeTrafficRatio(inbound.TrafficRatio)
 	if err := normalizeInboundShareAddressStrict(inbound); err != nil {
 		return inbound, false, err
 	}
@@ -2788,33 +2787,36 @@ func (s *InboundService) UpdateInboundGroup(group *model.InboundGroup) (*model.I
 
 // DeleteInboundGroup deletes an inbound group and its associations.
 // Also removes the group's inbounds from all linked clients (strict sync).
-func (s *InboundService) DeleteInboundGroup(id int) error {
+func (s *InboundService) DeleteInboundGroup(id int) (bool, error) {
 	db := database.GetDB()
-	return db.Transaction(func(tx *gorm.DB) error {
-		// Get all clients linked to this group
-		var clientIDs []int
-		if err := tx.Model(&model.InboundGroupClient{}).
-			Where("inbound_group_id = ?", id).
-			Pluck("client_id", &clientIDs).Error; err != nil {
-			return err
-		}
+	clientIDs, err := s.groupClientIDs(id)
+	if err != nil {
+		return false, err
+	}
+	inboundIDs, err := s.groupInboundIDs(id)
+	if err != nil {
+		return false, err
+	}
 
-		// Get inbounds in this group
-		var inboundIDs []int
-		if err := tx.Model(&model.InboundGroupInbound{}).
-			Where("inbound_group_id = ?", id).
-			Pluck("inbound_id", &inboundIDs).Error; err != nil {
-			return err
+	// Strict sync: the group's inbounds leave the clients for real, so the
+	// client stops being served by them.
+	needRestart := false
+	clients := &ClientService{}
+	for _, clientID := range clientIDs {
+		if len(inboundIDs) == 0 {
+			break
 		}
-
-		// Remove group's inbounds from all linked clients
-		if len(clientIDs) > 0 && len(inboundIDs) > 0 {
-			if err := tx.Where("client_id IN ? AND inbound_id IN ?", clientIDs, inboundIDs).
-				Delete(&model.ClientInbound{}).Error; err != nil {
-				return err
+		nr, detachErr := clients.Detach(s, clientID, inboundIDs)
+		needRestart = needRestart || nr
+		if detachErr != nil {
+			if errors.Is(detachErr, gorm.ErrRecordNotFound) {
+				continue
 			}
+			return needRestart, detachErr
 		}
+	}
 
+	err = db.Transaction(func(tx *gorm.DB) error {
 		// Delete group associations
 		if err := tx.Where("inbound_group_id = ?", id).Delete(&model.InboundGroupInbound{}).Error; err != nil {
 			return err
@@ -2826,74 +2828,114 @@ func (s *InboundService) DeleteInboundGroup(id int) error {
 		// Delete the group
 		return tx.Delete(&model.InboundGroup{}, id).Error
 	})
+	return needRestart, err
+}
+
+// groupClientIDs returns the ids of the clients linked to a group.
+func (s *InboundService) groupClientIDs(groupID int) ([]int, error) {
+	var ids []int
+	err := database.GetDB().Model(&model.InboundGroupClient{}).
+		Where("inbound_group_id = ?", groupID).
+		Pluck("client_id", &ids).Error
+	return ids, err
+}
+
+// groupInboundIDs returns the ids of the inbounds in a group.
+func (s *InboundService) groupInboundIDs(groupID int) ([]int, error) {
+	var ids []int
+	err := database.GetDB().Model(&model.InboundGroupInbound{}).
+		Where("inbound_group_id = ?", groupID).
+		Pluck("inbound_id", &ids).Error
+	return ids, err
+}
+
+// syncGroupClients applies attach or detach to every client linked to a group.
+//
+// The client_inbounds table is derived from the inbound's settings JSON: the
+// real attach path writes the client into the settings and reconciles the
+// link rows from it. Writing the link rows alone would leave the client
+// invisible to Xray, so the group membership goes through the real path.
+func (s *InboundService) syncGroupClients(
+	groupID int,
+	inboundIDs []int,
+	attach bool,
+) (bool, error) {
+	if len(inboundIDs) == 0 {
+		return false, nil
+	}
+	clientIDs, err := s.groupClientIDs(groupID)
+	if err != nil {
+		return false, err
+	}
+	needRestart := false
+	clients := &ClientService{}
+	for _, clientID := range clientIDs {
+		var nr bool
+		var opErr error
+		if attach {
+			nr, opErr = clients.Attach(s, clientID, inboundIDs)
+		} else {
+			nr, opErr = clients.Detach(s, clientID, inboundIDs)
+		}
+		needRestart = needRestart || nr
+		if opErr != nil {
+			// A client deleted behind the group's back must not abort the
+			// sync of the others; the group rows are already written.
+			if errors.Is(opErr, gorm.ErrRecordNotFound) {
+				logger.Warningf("inbound group %d: client %d is gone, skipping", groupID, clientID)
+				continue
+			}
+			return needRestart, opErr
+		}
+	}
+	return needRestart, nil
 }
 
 // AddInboundToGroup adds an inbound to a group.
-// Strict sync: also adds the inbound to all clients linked to this group.
-func (s *InboundService) AddInboundToGroup(groupID, inboundID int) error {
+//
+// Strict sync: every client linked to the group is really attached to the new
+// inbound — the client is written into the inbound's settings and the link
+// table is reconciled from it, so the group and the inbounds agree.
+func (s *InboundService) AddInboundToGroup(groupID, inboundID int) (bool, error) {
 	db := database.GetDB()
-	return db.Transaction(func(tx *gorm.DB) error {
-		// Add to group
-		if err := tx.Create(&model.InboundGroupInbound{
-			InboundGroupId: groupID,
-			InboundId:      inboundID,
-		}).Error; err != nil {
-			return err
-		}
-
-		// Strict sync: add inbound to all clients in this group
-		var clientIDs []int
-		if err := tx.Model(&model.InboundGroupClient{}).
-			Where("inbound_group_id = ?", groupID).
-			Pluck("client_id", &clientIDs).Error; err != nil {
-			return err
-		}
-
-		if len(clientIDs) > 0 {
-			links := make([]model.ClientInbound, 0, len(clientIDs))
-			for _, clientID := range clientIDs {
-				links = append(links, model.ClientInbound{
-					ClientId:  clientID,
-					InboundId: inboundID,
-				})
-			}
-			// Use OnConflict DoNothing to avoid duplicates
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&links).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	if err := db.Create(&model.InboundGroupInbound{
+		InboundGroupId: groupID,
+		InboundId:      inboundID,
+	}).Error; err != nil {
+		return false, err
+	}
+	return s.syncGroupClients(groupID, []int{inboundID}, true)
 }
 
 // RemoveInboundFromGroup removes an inbound from a group.
-// Strict sync: also removes the inbound from all clients linked to this group.
-func (s *InboundService) RemoveInboundFromGroup(groupID, inboundID int) error {
+//
+// Strict sync: every client linked to the group is really detached from the
+// inbound, so the client stops being served by it.
+func (s *InboundService) RemoveInboundFromGroup(groupID, inboundID int) (bool, error) {
 	db := database.GetDB()
-	return db.Transaction(func(tx *gorm.DB) error {
-		// Get all clients linked to this group
-		var clientIDs []int
-		if err := tx.Model(&model.InboundGroupClient{}).
-			Where("inbound_group_id = ?", groupID).
-			Pluck("client_id", &clientIDs).Error; err != nil {
-			return err
-		}
-
-		// Remove inbound from group
-		if err := tx.Where("inbound_group_id = ? AND inbound_id = ?", groupID, inboundID).
-			Delete(&model.InboundGroupInbound{}).Error; err != nil {
-			return err
-		}
-
-		// Strict sync: remove inbound from all clients in this group
-		if len(clientIDs) > 0 {
-			if err := tx.Where("client_id IN ? AND inbound_id = ?", clientIDs, inboundID).
-				Delete(&model.ClientInbound{}).Error; err != nil {
-				return err
+	// The group's inbounds are read before the row is dropped, because the
+	// detach needs the membership, not the link.
+	clientIDs, err := s.groupClientIDs(groupID)
+	if err != nil {
+		return false, err
+	}
+	if err := db.Where("inbound_group_id = ? AND inbound_id = ?", groupID, inboundID).
+		Delete(&model.InboundGroupInbound{}).Error; err != nil {
+		return false, err
+	}
+	needRestart := false
+	clients := &ClientService{}
+	for _, clientID := range clientIDs {
+		nr, detachErr := clients.Detach(s, clientID, []int{inboundID})
+		needRestart = needRestart || nr
+		if detachErr != nil {
+			if errors.Is(detachErr, gorm.ErrRecordNotFound) {
+				continue
 			}
+			return needRestart, detachErr
 		}
-		return nil
-	})
+	}
+	return needRestart, nil
 }
 
 // GetGroupInbounds returns all inbounds in a group.
@@ -2908,69 +2950,46 @@ func (s *InboundService) GetGroupInbounds(groupID int) ([]*model.Inbound, error)
 }
 
 // LinkClientToInboundGroup links a client to an inbound group.
-// Strict sync: adds all group's inbounds to the client.
-func (s *InboundService) LinkClientToInboundGroup(clientID, groupID int) error {
+//
+// Strict sync: the client is really attached to every inbound of the group —
+// the client is written into each inbound's settings and the link table is
+// reconciled from it, so the group and the inbounds agree.
+func (s *InboundService) LinkClientToInboundGroup(clientID, groupID int) (bool, error) {
 	db := database.GetDB()
-	return db.Transaction(func(tx *gorm.DB) error {
-		// Link client to group
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).
-			Create(&model.InboundGroupClient{
-				InboundGroupId: groupID,
-				ClientId:       clientID,
-			}).Error; err != nil {
-			return err
-		}
-
-		// Get group's inbounds
-		var inboundIDs []int
-		if err := tx.Model(&model.InboundGroupInbound{}).
-			Where("inbound_group_id = ?", groupID).
-			Pluck("inbound_id", &inboundIDs).Error; err != nil {
-			return err
-		}
-
-		// Add all group inbounds to client
-		if len(inboundIDs) > 0 {
-			links := make([]model.ClientInbound, 0, len(inboundIDs))
-			for _, inboundID := range inboundIDs {
-				links = append(links, model.ClientInbound{
-					ClientId:  clientID,
-					InboundId: inboundID,
-				})
-			}
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&links).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&model.InboundGroupClient{
+			InboundGroupId: groupID,
+			ClientId:       clientID,
+		}).Error; err != nil {
+		return false, err
+	}
+	inboundIDs, err := s.groupInboundIDs(groupID)
+	if err != nil {
+		return false, err
+	}
+	if len(inboundIDs) == 0 {
+		return false, nil
+	}
+	return (&ClientService{}).Attach(s, clientID, inboundIDs)
 }
 
 // UnlinkClientFromInboundGroup unlinks a client from an inbound group.
-// Strict sync: removes all group's inbounds from the client.
-func (s *InboundService) UnlinkClientFromInboundGroup(clientID, groupID int) error {
+//
+// Strict sync: the client is really detached from every inbound of the group.
+func (s *InboundService) UnlinkClientFromInboundGroup(clientID, groupID int) (bool, error) {
 	db := database.GetDB()
-	return db.Transaction(func(tx *gorm.DB) error {
-		// Get group's inbounds
-		var inboundIDs []int
-		if err := tx.Model(&model.InboundGroupInbound{}).
-			Where("inbound_group_id = ?", groupID).
-			Pluck("inbound_id", &inboundIDs).Error; err != nil {
-			return err
-		}
-
-		// Remove group's inbounds from client
-		if len(inboundIDs) > 0 {
-			if err := tx.Where("client_id = ? AND inbound_id IN ?", clientID, inboundIDs).
-				Delete(&model.ClientInbound{}).Error; err != nil {
-				return err
-			}
-		}
-
-		// Remove client from group
-		return tx.Where("client_id = ? AND inbound_group_id = ?", clientID, groupID).
-			Delete(&model.InboundGroupClient{}).Error
-	})
+	inboundIDs, err := s.groupInboundIDs(groupID)
+	if err != nil {
+		return false, err
+	}
+	if err := db.Where("client_id = ? AND inbound_group_id = ?", clientID, groupID).
+		Delete(&model.InboundGroupClient{}).Error; err != nil {
+		return false, err
+	}
+	if len(inboundIDs) == 0 {
+		return false, nil
+	}
+	return (&ClientService{}).Detach(s, clientID, inboundIDs)
 }
 
 // GetClientInboundGroups returns all inbound groups a client belongs to.
@@ -2982,6 +3001,63 @@ func (s *InboundService) GetClientInboundGroups(clientID int) ([]*model.InboundG
 		Where("inbound_group_clients.client_id = ?", clientID).
 		Find(&groups).Error
 	return groups, err
+}
+
+// SetClientInboundGroup points a client at exactly one inbound group.
+//
+// A group of 0 detaches the client from every group it is in. The clients
+// that leave a group lose that group's inbounds for real, and the one that
+// joins gains them, so the membership and the inbounds stay in agreement.
+func (s *InboundService) SetClientInboundGroup(clientID, groupID int) (bool, error) {
+	db := database.GetDB()
+	var current []model.InboundGroupClient
+	if err := db.Where("client_id = ?", clientID).Find(&current).Error; err != nil {
+		return false, err
+	}
+	needRestart := false
+	clients := &ClientService{}
+	for _, link := range current {
+		if link.InboundGroupId == groupID {
+			continue
+		}
+		inboundIDs, err := s.groupInboundIDs(link.InboundGroupId)
+		if err != nil {
+			return needRestart, err
+		}
+		if len(inboundIDs) > 0 {
+			nr, detachErr := clients.Detach(s, clientID, inboundIDs)
+			needRestart = needRestart || nr
+			if detachErr != nil {
+				if errors.Is(detachErr, gorm.ErrRecordNotFound) {
+					continue
+				}
+				return needRestart, detachErr
+			}
+		}
+		if err := db.Where("client_id = ? AND inbound_group_id = ?", clientID, link.InboundGroupId).
+			Delete(&model.InboundGroupClient{}).Error; err != nil {
+			return needRestart, err
+		}
+	}
+	if groupID <= 0 {
+		return needRestart, nil
+	}
+	nr, linkErr := s.LinkClientToInboundGroup(clientID, groupID)
+	needRestart = needRestart || nr
+	if linkErr != nil {
+		return needRestart, linkErr
+	}
+	return needRestart, nil
+}
+
+// SetClientInboundGroupByEmail points the client identified by email at
+// exactly one inbound group.
+func (s *InboundService) SetClientInboundGroupByEmail(email string, groupID int) (bool, error) {
+	var rec model.ClientRecord
+	if err := database.GetDB().Where("email = ?", email).First(&rec).Error; err != nil {
+		return false, err
+	}
+	return s.SetClientInboundGroup(rec.Id, groupID)
 }
 
 // GetInboundGroupClients returns all clients linked to an inbound group.

@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
 # Exercise only installer function definitions, never its installation entry point.
+#
+# The panel port is chosen by the installer only while the installer also
+# configures the panel. This fork's install.sh installs the binary and the
+# service and leaves the panel's settings — port included — untouched, so the
+# functions under test are absent and there is nothing to regress on.
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/../.." && pwd)
 installer=${INSTALLER_UNDER_TEST:-"$repo_root/install.sh"}
 test_dir=$(mktemp -d)
 trap 'rm -rf -- "$test_dir"' EXIT
+
+has_function() {
+    grep -q "^$1() {" "$installer"
+}
+
+if ! has_function config_after_install; then
+    echo "SKIP ${installer##*/}: it does not configure the panel, so it chooses no port"
+    exit 0
+fi
 
 load_function() {
     local definition
@@ -21,7 +35,7 @@ load_function() {
 load_function is_port_in_use
 load_function config_after_install
 # The original installer has no selection helpers; its integration tests still run.
-if grep -q '^select_panel_port() {' "$installer"; then
+if has_function select_panel_port; then
     load_function normalize_panel_port
     load_function select_panel_port
 fi

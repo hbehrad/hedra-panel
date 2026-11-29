@@ -66,10 +66,14 @@ type ClientService struct{}
 var ErrClientNotInInbound = errors.New("client not found in inbound")
 
 type ClientCreatePayload struct {
-	Client     model.Client           `json:"client"`
-	InboundIds []int                  `json:"inboundIds"`
-	LimitHwid  int                    `json:"-"`
-	Traffic    *ClientPortableTraffic `json:"traffic,omitempty"`
+	Client     model.Client `json:"client"`
+	InboundIds []int        `json:"inboundIds"`
+	// GroupId links the new client to an inbound group, so the group keeps
+	// managing its membership: an inbound added to the group later reaches
+	// this client too (strict sync). 0 means "no group".
+	GroupId   int                    `json:"groupId,omitempty"`
+	LimitHwid int                    `json:"-"`
+	Traffic   *ClientPortableTraffic `json:"traffic,omitempty"`
 }
 
 const sqlInChunk = 400
@@ -83,6 +87,7 @@ func (p *ClientCreatePayload) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Client     json.RawMessage        `json:"client"`
 		InboundIds []int                  `json:"inboundIds"`
+		GroupId    int                    `json:"groupId"`
 		Traffic    *ClientPortableTraffic `json:"traffic"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -96,6 +101,7 @@ func (p *ClientCreatePayload) UnmarshalJSON(data []byte) error {
 	}
 	p.Client = withHwid.Client
 	p.InboundIds = raw.InboundIds
+	p.GroupId = raw.GroupId
 	p.LimitHwid = withHwid.LimitHwid
 	p.Traffic = raw.Traffic
 	// Omit enable → true (legacy API); explicit false is preserved (#6478).

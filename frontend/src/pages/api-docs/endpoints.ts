@@ -2049,6 +2049,17 @@ export const sections: readonly Section[] = [
         response:
           '{\n  "success": true,\n  "obj": [\n    "vless://uuid@host:443?...#user1"\n  ]\n}',
       },
+      {
+        method: 'GET',
+        path: '/panel/api/clients/inbound-groups/:email',
+        summary:
+          'Return the inbound groups a client is linked to. A client linked to a group receives every inbound of that group, and an inbound added to the group later reaches the client too (strict sync). The client form preselects the group from this, so an edit that does not touch the dropdown keeps the membership.',
+        params: [
+          { name: 'email', in: 'path', type: 'string', desc: 'Client email (unique identifier).' },
+        ],
+        responseSchema: 'InboundGroup',
+        responseSchemaArray: true,
+      },
     ],
   },
 

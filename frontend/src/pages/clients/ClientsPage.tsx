@@ -1015,7 +1015,9 @@ export default function ClientsPage() {
 
   const onSave = useCallback(
     async (
-      payload: Record<string, unknown> | { client: Record<string, unknown>; inboundIds: number[] },
+      payload:
+        | Record<string, unknown>
+        | { client: Record<string, unknown>; inboundIds: number[]; groupId?: number },
       meta:
         | { isEdit: false; email: string; externalLinks: ExternalLinkInput[] }
         | {
@@ -1027,7 +1029,9 @@ export default function ClientsPage() {
           },
     ) => {
       if (!meta.isEdit) {
-        const createMsg = await create(payload);
+        const createPayload =
+          'client' in payload ? payload : { client: payload, inboundIds: [] as number[] };
+        const createMsg = await create(createPayload);
         if (!createMsg?.success) return createMsg;
         if (meta.email && meta.externalLinks.length > 0) {
           const r = await setExternalLinks(meta.email, meta.externalLinks);
