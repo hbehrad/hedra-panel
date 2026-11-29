@@ -3,3 +3,33 @@
 .client-form-modal .ant-tabs-content > .ant-form-item:last-child {
   margin-bottom: 0;
 }
+
+/* Ensure modal fits viewport and footer stays visible */
+.client-form-modal .ant-modal-content {
+  max-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.client-form-modal .ant-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 80px; /* Space for sticky footer */
+}
+
+.client-form-modal .ant-modal-footer {
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
+  z-index: 10;
+  background: var(--ant-color-bg-container);
+  border-top: 1px solid var(--ant-color-border);
+  padding: 12px 24px;
+  box-shadow: 0 -4px 12px rgba(0,0,0,0.08);
+}
+
+/* Centered modal adjustments */
+.client-form-modal.ant-modal-centered .ant-modal-content {
+  max-height: calc(100vh - 40px);
+}

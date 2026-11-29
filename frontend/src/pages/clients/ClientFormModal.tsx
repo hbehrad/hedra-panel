@@ -991,11 +991,17 @@ export default function ClientFormModal({
         zIndex={CLIENT_FORM_MODAL_Z_INDEX}
         styles={{
           wrap: { maxHeight: '100vh', overflow: 'hidden' },
-          body: { maxHeight: 'calc(100vh - 200px)', overflowY: 'auto', overflowX: 'hidden' },
+          body: {
+            maxHeight: 'calc(100vh - 160px)',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            paddingBottom: 80,
+          },
           footer: {
-            position: 'sticky',
-            bottom: 0,
-            zIndex: 1,
+            display: 'flex',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
             padding: '12px 24px',
             borderTop: '1px solid var(--ant-color-border)',
             background: 'var(--ant-color-bg-container)',
