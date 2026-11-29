@@ -255,8 +255,24 @@ export default function ResellersPage() {
         cancelText={t('cancel')}
         destroyOnHidden
         width={600}
+        centered
         styles={{
-          body: { maxHeight: 'calc(100vh - 160px)', overflowY: 'auto', overflowX: 'hidden' },
+          wrap: { maxHeight: '100vh', overflow: 'hidden' },
+          body: {
+            maxHeight: 'calc(100vh - 160px)',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            paddingBottom: 80,
+          },
+          footer: {
+            display: 'flex',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            padding: '12px 24px',
+            borderTop: '1px solid var(--ant-color-border)',
+            background: 'var(--ant-color-bg-container)',
+          },
         }}
       >
         <Form layout="vertical" style={{ marginTop: 16 }}>
