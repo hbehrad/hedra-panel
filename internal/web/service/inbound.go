@@ -2733,7 +2733,9 @@ func (s *InboundService) GetInboundGroups() ([]*model.InboundGroup, error) {
 	db := database.GetDB()
 	var groups []*model.InboundGroup
 	err := db.Model(&model.InboundGroup{}).
-		Select("inbound_groups.*, COUNT(inbound_group_inbounds.inbound_id) as inbound_count").
+		Select(`inbound_groups.id, inbound_groups.name, inbound_groups.description,
+			inbound_groups.created_at, inbound_groups.updated_at,
+			COUNT(inbound_group_inbounds.inbound_id) as inbound_count`).
 		Joins("LEFT JOIN inbound_group_inbounds ON inbound_group_inbounds.inbound_group_id = inbound_groups.id").
 		Group("inbound_groups.id").
 		Order("inbound_groups.name").
@@ -2976,20 +2978,28 @@ func (s *InboundService) LinkClientToInboundGroup(clientID, groupID int) (bool, 
 // UnlinkClientFromInboundGroup unlinks a client from an inbound group.
 //
 // Strict sync: the client is really detached from every inbound of the group.
+// The group-link row is deleted only after detach succeeds so the invariant
+// is never broken — if detach fails, the client may remain on some inbounds
+// but the group-link row stays, keeping the state consistent.
 func (s *InboundService) UnlinkClientFromInboundGroup(clientID, groupID int) (bool, error) {
 	db := database.GetDB()
 	inboundIDs, err := s.groupInboundIDs(groupID)
 	if err != nil {
 		return false, err
 	}
+	var needRestart bool
+	if len(inboundIDs) > 0 {
+		var detachErr error
+		needRestart, detachErr = (&ClientService{}).Detach(s, clientID, inboundIDs)
+		if detachErr != nil && !errors.Is(detachErr, gorm.ErrRecordNotFound) {
+			return needRestart, detachErr
+		}
+	}
 	if err := db.Where("client_id = ? AND inbound_group_id = ?", clientID, groupID).
 		Delete(&model.InboundGroupClient{}).Error; err != nil {
 		return false, err
 	}
-	if len(inboundIDs) == 0 {
-		return false, nil
-	}
-	return (&ClientService{}).Detach(s, clientID, inboundIDs)
+	return false, nil
 }
 
 // GetClientInboundGroups returns all inbound groups a client belongs to.
