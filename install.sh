@@ -449,7 +449,30 @@ main() {
     fi
     verify_installation
     print_summary
+
+    # Store commit SHA for auto-update tracking
+    REMOTE_SHA=$(curl -sL "https://api.github.com/repos/${REPO}/commits/${BRANCH}" | grep '"sha"' | head -1 | cut -d'"' -f4 2>/dev/null || true)
+    if [[ -n "$REMOTE_SHA" ]]; then
+        echo "$REMOTE_SHA" > "${INSTALL_DIR}/.commit-sha"
+    fi
+
+    # Set up auto-update cron (every 6 hours) unless disabled
+    if [[ "${AUTO_UPDATE:-1}" == "1" ]]; then
+        setup_auto_update
+    fi
+
     trap - EXIT
+}
+
+setup_auto_update() {
+    log "Setting up auto-update from GitHub (every 6 hours)..."
+    mkdir -p /var/log/x-ui
+    # Remove old entries first
+    crontab -l 2>/dev/null | grep -v "hedra-panel/main/update.sh" | crontab - 2>/dev/null || true
+    # Add new cron entry
+    (crontab -l 2>/dev/null; echo "0 */6 * * * root curl -sL https://raw.githubusercontent.com/${REPO}/${BRANCH}/update.sh | bash >> /var/log/x-ui/auto-update.log 2>&1") | crontab -
+    info "Auto-update cron installed: every 6 hours from GitHub ${BRANCH}"
+    info "To disable: AUTO_UPDATE=0 bash install.sh  OR  crontab -e and remove the update.sh line"
 }
 
 main "$@"
