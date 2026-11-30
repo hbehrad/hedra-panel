@@ -509,12 +509,21 @@ build_from_source() {
         echo -e "${green}Installing Go 1.22+...${plain}"
         GO_VER="1.22.5"
         wget -q "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" -O /tmp/go.tar.gz
+        if [[ ! -s /tmp/go.tar.gz ]]; then
+            _fail "ERROR: Failed to download Go"
+        fi
         rm -rf /usr/local/go
         tar -C /usr/local -xzf /tmp/go.tar.gz
-        export PATH=$PATH:/usr/local/go/bin
-        echo 'export PATH=$PATH:/usr/local/go/bin' >> /etc/profile
+        if [[ ! -x /usr/local/go/bin/go ]]; then
+            _fail "ERROR: Go installation failed"
+        fi
     fi
     export PATH=$PATH:/usr/local/go/bin
+
+    # Verify Go works
+    if ! /usr/local/go/bin/go version &>/dev/null; then
+        _fail "ERROR: Go not working after installation"
+    fi
 
     # Install Node if needed — the repo's .nvmrc pins the required major
     NODE_MAJOR=26
@@ -546,7 +555,7 @@ build_from_source() {
 
     echo -e "${green}Building backend...${plain}"
     cd /tmp/3x-ui-build
-    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" go build -ldflags "-w -s" -o x-ui main.go
+    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" /usr/local/go/bin/go build -ldflags "-w -s" -o x-ui main.go
 
     if [[ ! -f x-ui ]]; then
         _fail "ERROR: Build failed - binary not created"
