@@ -500,6 +500,67 @@ _install_xui_service_unit() {
     return 0
 }
 
+# Build from source when no usable release is available (stale release, etc.)
+build_from_source() {
+    echo -e "${green}Building x-ui from source (this may take 2-5 minutes)...${plain}"
+
+    # Install Go if needed
+    if ! command -v go &>/dev/null || [[ "$(go version | grep -oE 'go1\.[0-9]+' | cut -d. -f2)" -lt 21 ]]; then
+        echo -e "${green}Installing Go 1.22+...${plain}"
+        GO_VER="1.22.5"
+        wget -q "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" -O /tmp/go.tar.gz
+        rm -rf /usr/local/go
+        tar -C /usr/local -xzf /tmp/go.tar.gz
+        export PATH=$PATH:/usr/local/go/bin
+        echo 'export PATH=$PATH:/usr/local/go/bin' >> /etc/profile
+    fi
+    export PATH=$PATH:/usr/local/go/bin
+
+    # Install Node if needed — the repo's .nvmrc pins the required major
+    NODE_MAJOR=26
+    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "$NODE_MAJOR" ]]; then
+        echo -e "${green}Installing Node.js ${NODE_MAJOR}.x...${plain}"
+        curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+        apt-get install -y nodejs
+    fi
+
+    echo -e "${green}Cloning repository...${plain}"
+    rm -rf /tmp/3x-ui-build
+    git clone --branch "main" --depth 1 "https://github.com/hbehrad/hedra-panel.git" /tmp/3x-ui-build
+    cd /tmp/3x-ui-build
+
+    echo -e "${green}Building frontend...${plain}"
+    cd /tmp/3x-ui-build/frontend
+    npm ci --no-audit --no-fund
+    npm run build
+    mkdir -p ../internal/web/dist
+    cp -r dist/* ../internal/web/dist/
+
+    echo -e "${green}Building backend...${plain}"
+    cd /tmp/3x-ui-build
+    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" go build -ldflags "-w -s" -o x-ui main.go
+
+    if [[ ! -f x-ui ]]; then
+        _fail "ERROR: Build failed - binary not created"
+    fi
+    echo -e "${green}Build completed successfully${plain}"
+
+    # Copy the built binary to the install directory
+    mkdir -p "${xui_folder}"
+    cp x-ui "${xui_folder}/x-ui.new"
+    chmod 755 "${xui_folder}/x-ui.new"
+    mv -f "${xui_folder}/x-ui.new" "${xui_folder}/x-ui"
+    echo -e "${green}Binary installed and verified${plain}"
+
+    # Restart service with new binary
+    systemctl start x-ui
+    sleep 3
+    if ! systemctl is-active --quiet x-ui; then
+        _fail "ERROR: Service failed to start after build"
+    fi
+    echo -e "${green}x-ui service started successfully!${plain}"
+}
+
 # Older tags predate some of these files (x-ui.rc arrived in v2.8.4). Serving
 # main's copy against an old binary is the mismatch this pinning exists to
 # prevent, so probe before the old install is removed and refuse the tag.
@@ -535,9 +596,23 @@ update_x-ui() {
         tag_version="${XUI_UPDATE_TAG}"
         echo -e "${green}Using update tag: ${tag_version}${plain}"
     else
-        tag_version=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+        # Get latest release tag + its commit SHA
+        RELEASE_JSON=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/releases/latest" 2> /dev/null)
+        tag_version=$(echo "$RELEASE_JSON" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+        release_sha=$(echo "$RELEASE_JSON" | grep '"target_commitish":' | sed -E 's/.*"([^"]+)".*/\1/')
+        
         if [[ ! -n "$tag_version" ]]; then
             _fail "ERROR: Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later"
+        fi
+        
+        # Compare release SHA with latest main SHA — if main is ahead, the release
+        # is stale and we must build from source to get the newest code.
+        MAIN_SHA=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/commits/main" 2> /dev/null | grep '"sha":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+        if [[ -n "$MAIN_SHA" && -n "$release_sha" && "$MAIN_SHA" != "$release_sha" ]]; then
+            # Release tag's commit != main HEAD → release is behind main
+            echo -e "${yellow}Release ${tag_version} (${release_sha:0:8}) is behind main (${MAIN_SHA:0:8}) — building from source${plain}"
+            build_from_source
+            return
         fi
     fi
     echo -e "Got x-ui latest version: ${tag_version}, beginning the installation..."
