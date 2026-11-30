@@ -121,6 +121,11 @@ download_binary() {
     fi
 
     chmod +x "${EXTRACTED}"
+    # Keep the release's terminal menu script; install_binary installs it when present.
+    EXTRACTED_SCRIPT="$(dirname "${EXTRACTED}")/x-ui.sh"
+    if [[ -f "${EXTRACTED_SCRIPT}" ]]; then
+        cp -f "${EXTRACTED_SCRIPT}" /tmp/3x-ui-build/x-ui.sh
+    fi
     mv "${EXTRACTED}" /tmp/3x-ui-build/x-ui
     rm -rf /tmp/3x-ui-build/extract
 
@@ -164,21 +169,35 @@ build_from_source() {
         go_archive="/tmp/hedra-go-${required_go}.tar.gz"
         go_downloaded=false
         rm -f "${go_archive}"
-        for go_base in "https://dl.google.com/go" "https://go.dev/dl" "https://golang.org/dl"; do
-            url="${go_base}/go${required_go}.linux-${go_arch}.tar.gz"
+        # Networks that block Google make go.dev and dl.google.com unusable.
+        # The GitHub-hosted copy is reachable wherever the clone succeeded.
+        go_name="go${required_go}.linux-${go_arch}.tar.gz"
+        go_urls=()
+        [[ -n "${HEDRA_GO_URL}" ]] && go_urls+=("${HEDRA_GO_URL}")
+        go_urls+=(
+            "https://dl.google.com/go/${go_name}"
+            "https://storage.googleapis.com/golang/${go_name}"
+            "https://go.dev/dl/${go_name}"
+            "https://golang.google.cn/dl/${go_name}"
+            "https://mirrors.aliyun.com/golang/${go_name}"
+            "https://mirrors.ustc.edu.cn/golang/${go_name}"
+            "https://mirrors.tuna.tsinghua.edu.cn/golang/${go_name}"
+            "https://github.com/hbehrad/hedra-panel/releases/download/toolchains/${go_name}"
+        )
+        for url in "${go_urls[@]}"; do
             info "Downloading ${url}"
             if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
                 -o "${go_archive}" "${url}"; then
                 if tar -tzf "${go_archive}" >/dev/null 2>&1; then
                     go_downloaded=true
-                    info "Downloaded successfully from ${go_base}"
+                    info "Downloaded successfully from ${url}"
                     break
                 fi
             fi
-            warn "Failed to download from ${go_base}, trying next..."
+            warn "Failed to download from ${url}, trying next..."
             rm -f "${go_archive}"
         done
-        [[ "${go_downloaded}" == true ]] || err "Failed to download Go ${required_go} from all mirrors"
+        [[ "${go_downloaded}" == true ]] || err "Failed to download Go ${required_go} from all mirrors (set HEDRA_GO_URL to a reachable mirror to override)"
         rm -rf /usr/local/go
         tar -C /usr/local -xzf "${go_archive}"
         go_bin="/usr/local/go/bin/go"

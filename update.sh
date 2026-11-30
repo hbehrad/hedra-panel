@@ -75,6 +75,9 @@ else
 fi
 # The panel sets XUI_UPDATE_PROXY to its egress bridge's socks5h URL for the GitHub downloads.
 # The IP lookups use plain curl so they still report this server's own address.
+# HEDRA_DOWNLOAD_PROXY lets an operator supply a working proxy by hand when the
+# direct routes to go.dev / dl.google.com are blocked.
+[[ -n "${HEDRA_DOWNLOAD_PROXY}" ]] && curl_bin="${curl_bin} --proxy ${HEDRA_DOWNLOAD_PROXY}"
 [[ -n "${XUI_UPDATE_PROXY}" ]] && curl_bin="${curl_bin} --proxy ${XUI_UPDATE_PROXY}"
 
 # Check OS and set release variable
@@ -535,22 +538,36 @@ build_from_source() {
         go_archive="/tmp/hedra-go-${required_go}.tar.gz"
         go_downloaded=false
         rm -f "${go_archive}"
-        # Try multiple mirrors in order of reliability
-        for go_base in "https://dl.google.com/go" "https://go.dev/dl" "https://go.dev/dl" "https://golang.org/dl"; do
-            url="${go_base}/go${required_go}.linux-${go_arch}.tar.gz"
+        # Networks that block Google (some Iranian/Chinese ISPs) make go.dev and
+        # dl.google.com unusable. Try the official mirrors plus the GitHub-hosted
+        # copy, which is reachable wherever the repository clone worked.
+        go_name="go${required_go}.linux-${go_arch}.tar.gz"
+        go_urls=()
+        [[ -n "${HEDRA_GO_URL}" ]] && go_urls+=("${HEDRA_GO_URL}")
+        go_urls+=(
+            "https://dl.google.com/go/${go_name}"
+            "https://storage.googleapis.com/golang/${go_name}"
+            "https://go.dev/dl/${go_name}"
+            "https://golang.google.cn/dl/${go_name}"
+            "https://mirrors.aliyun.com/golang/${go_name}"
+            "https://mirrors.ustc.edu.cn/golang/${go_name}"
+            "https://mirrors.tuna.tsinghua.edu.cn/golang/${go_name}"
+            "https://github.com/hbehrad/hedra-panel/releases/download/toolchains/${go_name}"
+        )
+        for url in "${go_urls[@]}"; do
             echo -e "${green}Downloading ${url}${plain}"
             if ${curl_bin} -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
                 -o "${go_archive}" "${url}"; then
                 if tar -tzf "${go_archive}" >/dev/null 2>&1; then
                     go_downloaded=true
-                    echo -e "${green}Downloaded successfully from ${go_base}${plain}"
+                    echo -e "${green}Downloaded successfully from ${url}${plain}"
                     break
                 fi
             fi
-            echo -e "${yellow}Failed to download from ${go_base}, trying next...${plain}"
+            echo -e "${yellow}Failed to download from ${url}, trying next...${plain}"
             rm -f "${go_archive}"
         done
-        [[ "${go_downloaded}" == true ]] || _fail "ERROR: Failed to download Go ${required_go} from all mirrors"
+        [[ "${go_downloaded}" == true ]] || _fail "ERROR: Failed to download Go ${required_go} from all mirrors (set HEDRA_GO_URL to a reachable mirror to override)"
         rm -rf /usr/local/go
         tar -C /usr/local -xzf "${go_archive}"
         go_bin="/usr/local/go/bin/go"
