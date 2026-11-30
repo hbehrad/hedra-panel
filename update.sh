@@ -808,9 +808,40 @@ update_x-ui() {
         _fail "ERROR: x-ui not installed."
     fi
 
+    # The release archive ships default geoip.dat/geosite.dat. Operators often
+    # keep custom region builds (IR/RU) with extra categories, so save the
+    # current files and put them back over the archive defaults after
+    # extraction instead of letting an update replace them.
+    local geo_backup_dir geo_file extract_status geo_restore_failed=false
+    geo_backup_dir="${xui_folder}/bin/.geo-update-$$"
+    rm -rf "${geo_backup_dir}" > /dev/null 2>&1
+    mkdir -p "${geo_backup_dir}" > /dev/null 2>&1
+    for geo_file in geoip.dat geosite.dat; do
+        if [[ -s "${xui_folder}/bin/${geo_file}" ]]; then
+            cp -f "${xui_folder}/bin/${geo_file}" "${geo_backup_dir}/${geo_file}" > /dev/null 2>&1 || rm -f "${geo_backup_dir}/${geo_file}" > /dev/null 2>&1
+        fi
+    done
+
     echo -e "${green}Installing new x-ui version...${plain}"
     tar zxvf x-ui-linux-$(arch).tar.gz > /dev/null 2>&1
-    if [[ $? -ne 0 ]]; then
+    extract_status=$?
+
+    # Restore with absolute paths so this also works after a partial/failed
+    # extraction. Keep the backup if a copy fails, and tell the operator where
+    # their original file is still available.
+    for geo_file in geoip.dat geosite.dat; do
+        if [[ -s "${geo_backup_dir}/${geo_file}" ]]; then
+            if cp -f "${geo_backup_dir}/${geo_file}" "${xui_folder}/bin/${geo_file}" > /dev/null 2>&1; then
+                rm -f "${geo_backup_dir}/${geo_file}" > /dev/null 2>&1
+            else
+                geo_restore_failed=true
+                echo -e "${yellow}Warning: could not restore ${geo_file}; its previous version is saved in ${geo_backup_dir}.${plain}"
+            fi
+        fi
+    done
+    [[ "${geo_restore_failed}" == true ]] || rm -rf "${geo_backup_dir}" > /dev/null 2>&1
+
+    if [[ ${extract_status} -ne 0 ]]; then
         rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
         _fail "ERROR: Failed to extract the x-ui release archive -- the previous installation has already been removed, so the panel will not start until this is fixed; try running the update again"
     fi
