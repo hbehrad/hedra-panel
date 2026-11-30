@@ -502,10 +502,11 @@ _install_xui_service_unit() {
 
 # Build from source when no usable release is available (stale release, etc.)
 build_from_source() {
+    set -e
     echo -e "${green}Building x-ui from source (this may take 2-5 minutes)...${plain}"
 
     # Install Go if needed
-    if ! command -v go &>/dev/null || [[ "$(go version | grep -oE 'go1\.[0-9]+' | cut -d. -f2)" -lt 21 ]]; then
+    if ! command -v go &>/dev/null || [[ "$(go version 2>/dev/null | grep -oE 'go1\.[0-9]+' | cut -d. -f2)" -lt 21 ]]; then
         echo -e "${green}Installing Go 1.22+...${plain}"
         GO_VER="1.22.5"
         wget -q "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" -O /tmp/go.tar.gz
@@ -515,7 +516,7 @@ build_from_source() {
         rm -rf /usr/local/go
         tar -C /usr/local -xzf /tmp/go.tar.gz
         if [[ ! -x /usr/local/go/bin/go ]]; then
-            _fail "ERROR: Go installation failed"
+            _fail "ERROR: Go installation failed - binary not found at /usr/local/go/bin/go"
         fi
     fi
     export PATH=$PATH:/usr/local/go/bin
