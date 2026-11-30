@@ -502,9 +502,11 @@ _install_xui_service_unit() {
 
 # Build from source when no usable release is available (stale release, etc.)
 build_from_source() {
-    set -e
+    set -eE
+    trap '_fail "ERROR: Source build failed near line ${LINENO}"' ERR
     local build_dir="/tmp/3x-ui-build"
     local required_go current_go go_bin go_arch node_major timestamp
+    local go_archive go_base go_downloaded node_setup node_current
 
     echo -e "${green}Building HEDRA Panel from source (this may take 2-5 minutes)...${plain}"
 
@@ -530,10 +532,25 @@ build_from_source() {
             *) _fail "ERROR: Source builds are unsupported on $(arch); install Go ${required_go} first" ;;
         esac
         echo -e "${green}Installing Go ${required_go}...${plain}"
-        wget -q "https://go.dev/dl/go${required_go}.linux-${go_arch}.tar.gz" -O /tmp/go.tar.gz
-        [[ -s /tmp/go.tar.gz ]] || _fail "ERROR: Failed to download Go ${required_go}"
+        go_archive="/tmp/hedra-go-${required_go}.tar.gz"
+        go_downloaded=false
+        rm -f "${go_archive}"
+        # go.dev is unreachable from some networks; try the official Google
+        # endpoint too, and never delete an existing Go until an archive works.
+        for go_base in "https://go.dev/dl" "https://dl.google.com/go"; do
+            echo -e "${green}Downloading ${go_base}/go${required_go}.linux-${go_arch}.tar.gz${plain}"
+            if ${curl_bin} -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
+                -o "${go_archive}" "${go_base}/go${required_go}.linux-${go_arch}.tar.gz"; then
+                if tar -tzf "${go_archive}" >/dev/null 2>&1; then
+                    go_downloaded=true
+                    break
+                fi
+            fi
+            rm -f "${go_archive}"
+        done
+        [[ "${go_downloaded}" == true ]] || _fail "ERROR: Failed to download Go ${required_go} from go.dev and dl.google.com"
         rm -rf /usr/local/go
-        tar -C /usr/local -xzf /tmp/go.tar.gz
+        tar -C /usr/local -xzf "${go_archive}"
         go_bin="/usr/local/go/bin/go"
     fi
     [[ -n "${go_bin}" && -x "${go_bin}" ]] || _fail "ERROR: Go is not executable"
@@ -545,7 +562,17 @@ build_from_source() {
     [[ "${node_major}" =~ ^[0-9]+$ ]] || node_major=26
     if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "${node_major}" ]]; then
         echo -e "${green}Installing Node.js ${node_major}.x...${plain}"
-        curl -fsSL "https://deb.nodesource.com/setup_${node_major}.x" | bash -
+        node_setup="/tmp/hedra-node-setup-${node_major}.sh"
+        node_current="$(node -v 2>/dev/null | sed 's/^v//' || echo 0)"
+        for i in 1 2 3; do
+            if ${curl_bin} -fL --retry 2 --connect-timeout 15 --max-time 60 -o "${node_setup}" "https://deb.nodesource.com/setup_${node_major}.x"; then
+                bash "${node_setup}" && node_current="$(node -v 2>/dev/null | sed 's/^v//' || echo 0)"
+                [[ "${node_current%%.*}" -ge "${node_major}" ]] && break
+            fi
+            echo -e "${yellow}NodeSource setup failed (attempt ${i}/3), retrying...${plain}"
+            sleep 5
+        done
+        [[ "${node_current%%.*}" -ge "${node_major}" ]] || _fail "ERROR: Node.js ${node_major}+ not installed after 3 attempts"
         apt-get install -y nodejs
     fi
 
