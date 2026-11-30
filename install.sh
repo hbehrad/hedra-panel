@@ -481,7 +481,7 @@ main() {
     fi
 
     # Set up auto-update cron (every 6 hours) unless disabled
-    if [[ "${AUTO_UPDATE:-1}" == "1" ]]; then
+    if [[ "${AUTO_UPDATE:-0}" == "1" ]]; then
         setup_auto_update
     fi
 
