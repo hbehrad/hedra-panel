@@ -3493,6 +3493,45 @@ func isTableEmpty(tableName string) (bool, error) {
 	return count == 0, err
 }
 
+// adoptLegacySQLiteDB renames an older, non-empty SQLite database to the path the
+// current build expects. The default file name follows the embedded application
+// name, so a branding/version change must not make the panel look empty while the
+// real data still sits beside it under a previous name.
+func adoptLegacySQLiteDB(target string) {
+	if _, err := os.Stat(target); err == nil {
+		return
+	}
+	dir := filepath.Dir(target)
+	var legacy string
+	var legacyMod time.Time
+	for _, legacyName := range []string{"3x-ui.db", "x-ui.db", "hedra-panel.db", "x-ui-trafic-multiplier.db"} {
+		src := filepath.Join(dir, legacyName)
+		info, err := os.Stat(src)
+		if err != nil || info.IsDir() || info.Size() == 0 {
+			continue
+		}
+		if legacy == "" || info.ModTime().After(legacyMod) {
+			legacy = src
+			legacyMod = info.ModTime()
+		}
+	}
+	if legacy == "" {
+		return
+	}
+	if err := os.Rename(legacy, target); err != nil {
+		log.Printf("adopt legacy SQLite database %s: %v", legacy, err)
+		return
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(legacy + suffix); err == nil {
+			if err := os.Rename(legacy+suffix, target+suffix); err != nil {
+				log.Printf("adopt legacy SQLite sidecar %s: %v", legacy+suffix, err)
+			}
+		}
+	}
+	log.Printf("Adopted legacy SQLite database %s as %s", legacy, target)
+}
+
 func InitDB(dbPath string) error {
 	var gormLogger logger.Interface
 	if config.IsDebug() {
@@ -3531,6 +3570,12 @@ func InitDB(dbPath string) error {
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
+		// The embedded application name determines the default database file
+		// name. HEDRA installs historically used HEDRA.db; a 3.12.0 build briefly
+		// embedded "3x-ui" and therefore opened an empty 3x-ui.db while the real
+		// data stayed in HEDRA.db. Adopt any older non-empty database instead of
+		// silently starting from scratch.
+		adoptLegacySQLiteDB(dbPath)
 		if err = cleanupSQLiteBackupDirs(filepath.Dir(dbPath)); err != nil {
 			log.Printf("clean SQLite backup directories: %v", err)
 		}
