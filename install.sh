@@ -339,7 +339,11 @@ install_assets() {
         info "Downloading Xray core..."
         XRAY_VER=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep tag_name | cut -d'"' -f4)
         wget -q "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip" -O /tmp/xray.zip
-        unzip -oq /tmp/xray.zip -d "${BIN_DIR}"
+        # Extract only the core binary. The archive also carries geoip.dat and
+        # geosite.dat, and unzipping everything would silently replace an
+        # operator's custom (region-specific) geo files. Missing geo files are
+        # downloaded by the loop below instead.
+        unzip -oq /tmp/xray.zip xray -d "${BIN_DIR}"
         chmod +x "${BIN_DIR}/xray"
         mv "${BIN_DIR}/xray" "${BIN_DIR}/xray-linux-amd64"
         rm /tmp/xray.zip
