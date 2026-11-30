@@ -164,9 +164,8 @@ build_from_source() {
         go_archive="/tmp/hedra-go-${required_go}.tar.gz"
         go_downloaded=false
         rm -f "${go_archive}"
-        # go.dev is unreachable from some networks; try the official Google
-        # endpoint too, and never delete an existing Go until an archive works.
-        for go_base in "https://go.dev/dl" "https://dl.google.com/go"; do
+        # dl.google.com is the canonical source; go.dev/dl redirects to it.
+        for go_base in "https://dl.google.com/go" "https://go.dev/dl"; do
             info "Downloading ${go_base}/go${required_go}.linux-${go_arch}.tar.gz"
             if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
                 -o "${go_archive}" "${go_base}/go${required_go}.linux-${go_arch}.tar.gz"; then
@@ -177,7 +176,7 @@ build_from_source() {
             fi
             rm -f "${go_archive}"
         done
-        [[ "${go_downloaded}" == true ]] || err "Failed to download Go ${required_go} from go.dev and dl.google.com"
+        [[ "${go_downloaded}" == true ]] || err "Failed to download Go ${required_go} from dl.google.com and go.dev"
         rm -rf /usr/local/go
         tar -C /usr/local -xzf "${go_archive}"
         go_bin="/usr/local/go/bin/go"
