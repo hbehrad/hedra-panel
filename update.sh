@@ -535,19 +535,22 @@ build_from_source() {
         go_archive="/tmp/hedra-go-${required_go}.tar.gz"
         go_downloaded=false
         rm -f "${go_archive}"
-        # dl.google.com is the canonical source; go.dev/dl redirects to it.
-        for go_base in "https://dl.google.com/go" "https://go.dev/dl"; do
-            echo -e "${green}Downloading ${go_base}/go${required_go}.linux-${go_arch}.tar.gz${plain}"
+        # Try multiple mirrors in order of reliability
+        for go_base in "https://dl.google.com/go" "https://go.dev/dl" "https://go.dev/dl" "https://golang.org/dl"; do
+            url="${go_base}/go${required_go}.linux-${go_arch}.tar.gz"
+            echo -e "${green}Downloading ${url}${plain}"
             if ${curl_bin} -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
-                -o "${go_archive}" "${go_base}/go${required_go}.linux-${go_arch}.tar.gz"; then
+                -o "${go_archive}" "${url}"; then
                 if tar -tzf "${go_archive}" >/dev/null 2>&1; then
                     go_downloaded=true
+                    echo -e "${green}Downloaded successfully from ${go_base}${plain}"
                     break
                 fi
             fi
+            echo -e "${yellow}Failed to download from ${go_base}, trying next...${plain}"
             rm -f "${go_archive}"
         done
-        [[ "${go_downloaded}" == true ]] || _fail "ERROR: Failed to download Go ${required_go} from dl.google.com and go.dev"
+        [[ "${go_downloaded}" == true ]] || _fail "ERROR: Failed to download Go ${required_go} from all mirrors"
         rm -rf /usr/local/go
         tar -C /usr/local -xzf "${go_archive}"
         go_bin="/usr/local/go/bin/go"
