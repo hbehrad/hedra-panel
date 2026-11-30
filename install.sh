@@ -60,12 +60,81 @@ detect_existing() {
     if [[ $IS_POSTGRES -eq 1 ]]; then
         info "PostgreSQL database detected (configured in /etc/default/x-ui)"
         EXISTING_DB=2
-    elif [[ -f "${DB_DIR}/x-ui.db" ]]; then
-        info "Found SQLite database at ${DB_DIR}/x-ui.db"
-        EXISTING_DB=1
     else
         EXISTING_DB=0
+        local sqlite_name
+        for sqlite_name in HEDRA.db 3x-ui.db x-ui.db hedra-panel.db x-ui-trafic-multiplier.db; do
+            if [[ -f "${DB_DIR}/${sqlite_name}" ]]; then
+                info "Found SQLite database at ${DB_DIR}/${sqlite_name}"
+                EXISTING_DB=1
+                break
+            fi
+        done
     fi
+}
+
+# read from the controlling terminal, not stdin: the documented installation
+# command pipes this script through `curl ... | bash`, so stdin is the script.
+read_install_input() {
+    local prompt="$1" variable="$2"
+    if [[ -t 0 ]]; then
+        read -rp "${prompt}" "${variable}"
+    elif [[ -r /dev/tty ]]; then
+        read -rp "${prompt}" "${variable}" < /dev/tty
+    else
+        return 1
+    fi
+}
+
+configure_database() {
+    # Existing data and its backend always win. In particular, HEDRA.db must be
+    # recognized here or reinstalling would prompt and could switch backends.
+    if [[ "${EXISTING_DB}" != "0" ]]; then
+        info "Keeping the existing database configuration"
+        return 0
+    fi
+
+    local db_type="${XUI_DB_TYPE:-sqlite}"
+    local choice="" dsn="${XUI_DB_DSN:-}"
+    if [[ -z "${XUI_DB_TYPE:-}" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; then
+        echo ""
+        echo "Select the panel database:"
+        echo "  1) SQLite (default; no external database required)"
+        echo "  2) PostgreSQL (existing server; enter a connection DSN)"
+        read_install_input "Choose [1]: " choice || choice="1"
+        [[ "${choice}" == "2" ]] && db_type="postgres"
+    fi
+    db_type="${db_type,,}"
+
+    case "${db_type}" in
+        sqlite)
+            info "Using SQLite at ${DB_DIR}/HEDRA.db"
+            ;;
+        postgres | postgresql)
+            while [[ -z "${dsn}" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; do
+                read_install_input "PostgreSQL DSN (postgres://user:pass@host:5432/dbname?sslmode=disable): " dsn || break
+                dsn="${dsn//[[:space:]]/}"
+            done
+            [[ -n "${dsn}" ]] || err "PostgreSQL was selected but XUI_DB_DSN is empty"
+            [[ "${dsn}" =~ ^postgres(ql)?:// ]] || err "XUI_DB_DSN must start with postgres:// or postgresql://"
+
+            # Preserve unrelated operator settings, replacing only the two keys
+            # owned by the database selector. Do not print the DSN: it contains
+            # the database password.
+            touch /etc/default/x-ui
+            sed -i '/^XUI_DB_TYPE=/d; /^XUI_DB_DSN=/d' /etc/default/x-ui
+            {
+                echo "XUI_DB_TYPE=postgres"
+                echo "XUI_DB_DSN=${dsn}"
+            } >> /etc/default/x-ui
+            chmod 600 /etc/default/x-ui
+            IS_POSTGRES=1
+            info "Using PostgreSQL; connection settings saved to /etc/default/x-ui"
+            ;;
+        *)
+            err "Unsupported XUI_DB_TYPE '${db_type}' (use sqlite or postgres)"
+            ;;
+    esac
 }
 
 install_deps() {
@@ -257,10 +326,13 @@ backup_existing() {
         info "Binary backed up to ${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
     fi
     
-    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
-        cp "${DB_DIR}/x-ui.db" "${DB_DIR}/x-ui.db.bak.${TIMESTAMP}"
-        info "Database backed up to ${DB_DIR}/x-ui.db.bak.${TIMESTAMP}"
-    fi
+    local sqlite_name
+    for sqlite_name in HEDRA.db 3x-ui.db x-ui.db hedra-panel.db x-ui-trafic-multiplier.db; do
+        if [[ -f "${DB_DIR}/${sqlite_name}" ]]; then
+            cp "${DB_DIR}/${sqlite_name}" "${DB_DIR}/${sqlite_name}.bak.${TIMESTAMP}"
+            info "Database backed up to ${DB_DIR}/${sqlite_name}.bak.${TIMESTAMP}"
+        fi
+    done
 
     # PostgreSQL: dump the DB if pg_dump is available and a DSN is configured
     if [[ "${IS_POSTGRES:-0}" == "1" ]] && command -v pg_dump >/dev/null 2>&1; then
@@ -358,6 +430,61 @@ install_assets() {
     info "Assets installed"
 }
 
+setup_service_sandbox() {
+    # ProtectSystem=full makes /etc and /usr read-only. Without these paths a
+    # fresh install cannot create HEDRA.db or bin/config.json and enters a
+    # restart loop. Resolve the same XUI_* paths that the unit passes to the
+    # panel so relocated stores remain writable too.
+    local env_file="/etc/default/x-ui"
+    local db_folder log_folder bin_folder main_folder
+    local path line="" seen_paths="" escaped_path
+    local dropin_dir dropin temp_file
+
+    if [[ -r "${env_file}" ]]; then
+        set -a
+        # shellcheck disable=SC1091
+        source "${env_file}"
+        set +a
+    fi
+
+    main_folder="${XUI_MAIN_FOLDER:-${INSTALL_DIR}}"
+    db_folder="${XUI_DB_FOLDER:-${DB_DIR}}"
+    log_folder="${XUI_LOG_FOLDER:-${LOG_DIR}}"
+    bin_folder="${XUI_BIN_FOLDER:-bin}"
+    if [[ "${bin_folder}" != /* ]]; then
+        bin_folder="${main_folder%/}/${bin_folder#./}"
+    fi
+
+    for path in "${db_folder}" "${log_folder}" "${bin_folder}" "${main_folder}"; do
+        [[ "${path}" == /* ]] || continue
+        if [[ "${path}" != "${path//[[:space:]]/}" ]]; then
+            warn "Cannot add a path containing whitespace to the systemd sandbox: ${path}"
+            continue
+        fi
+        case " ${seen_paths} " in
+            *" ${path} "*) continue ;;
+        esac
+        seen_paths="${seen_paths}${seen_paths:+ }${path}"
+        escaped_path="${path//%/%%}"
+        line="${line} -${escaped_path}"
+    done
+    line="${line# }"
+    [[ -n "${line}" ]] || err "Could not determine writable paths for the x-ui service"
+
+    dropin_dir="/etc/systemd/system/x-ui.service.d"
+    dropin="${dropin_dir}/10-xui-sandbox.conf"
+    temp_file="${dropin}.tmp.$$"
+    mkdir -p "${dropin_dir}"
+    cat > "${temp_file}" << EOF
+# Generated by install.sh. Re-run install/update after changing XUI_* paths.
+[Service]
+ReadWritePaths=${line}
+ReadWriteDirectories=${line}
+EOF
+    chmod 644 "${temp_file}"
+    mv -f "${temp_file}" "${dropin}"
+}
+
 setup_service() {
     log "Setting up systemd service..."
     
@@ -397,7 +524,8 @@ ProtectSystem=full
 PrivateTmp=yes
 UNITEOF
     fi
-    
+
+    setup_service_sandbox
     systemctl daemon-reload
     systemctl enable x-ui
     info "Service configured"
@@ -432,13 +560,12 @@ verify_installation() {
     systemctl status x-ui --no-pager | head -10
     
     # Check database
-    if [[ -f /etc/default/x-ui ]] && grep -q 'XUI_DB_TYPE=postgres' /etc/default/x-ui 2>/dev/null; then
-        info "PostgreSQL mode detected (existing config preserved)"
-        grep -E 'XUI_DB_(TYPE|DSN)' /etc/default/x-ui | sed 's/PASSWORD=.*/PASSWORD=***hidden***/' || true
+    if [[ -f /etc/default/x-ui ]] && grep -q '^XUI_DB_TYPE=postgres' /etc/default/x-ui 2>/dev/null; then
+        info "PostgreSQL mode configured in /etc/default/x-ui (DSN hidden)"
         info "Backup of the old config: /etc/default/x-ui.bak.${TIMESTAMP} (if a config existed)"
-    elif [[ -f "${DB_DIR}/x-ui.db" ]]; then
-        info "SQLite database found"
-        sqlite3 "${DB_DIR}/x-ui.db" "PRAGMA table_info(inbounds);" 2>/dev/null | grep -E "traffic_ratio|tag" || true
+    elif [[ -f "${DB_DIR}/HEDRA.db" ]]; then
+        info "SQLite database found at ${DB_DIR}/HEDRA.db"
+        sqlite3 "${DB_DIR}/HEDRA.db" "PRAGMA table_info(inbounds);" 2>/dev/null | grep -E "traffic_ratio|tag" || true
     fi
     
     # Check if panel responds (try both HTTP and HTTPS on common ports)
@@ -483,8 +610,8 @@ print_summary() {
     echo ""
     echo "Backups saved with timestamp: ${TIMESTAMP}"
     echo "  Binary:   ${INSTALL_DIR}/x-ui.bak.${TIMESTAMP}"
-    if [[ -f "${DB_DIR}/x-ui.db" ]]; then
-        echo "  Database: ${DB_DIR}/x-ui.db.bak.${TIMESTAMP} (SQLite)"
+    if [[ -f "${DB_DIR}/HEDRA.db" ]]; then
+        echo "  Database: ${DB_DIR}/HEDRA.db.bak.${TIMESTAMP} (SQLite)"
     fi
     if [[ -f /etc/default/x-ui ]]; then
         echo "  Config:   /etc/default/x-ui.bak.${TIMESTAMP} (PostgreSQL DSN or other env)"
@@ -539,6 +666,7 @@ main() {
     fi
 
     backup_existing
+    configure_database
     stop_service
     SERVICE_WAS_STOPPED=1
     install_binary
