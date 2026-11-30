@@ -79,19 +79,17 @@ download_binary() {
     mkdir -p /tmp/3x-ui-build
     rm -rf /tmp/3x-ui-build/x-ui /tmp/x-ui /tmp/x-ui.tar.gz
 
-    # Get latest release tag + its commit SHA
+    # Get latest release and resolve the tag to an actual commit SHA.
+    # target_commitish is generally the string "main", not a SHA.
     RELEASE_URL="https://api.github.com/repos/${REPO}/releases/latest"
     RELEASE_JSON=$(curl -sL "${RELEASE_URL}")
     RELEASE_TAG=$(echo "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d'"' -f4)
-    RELEASE_SHA=$(echo "$RELEASE_JSON" | grep '"target_commitish"' | head -1 | cut -d'"' -f4)
     DOWNLOAD_URL=$(echo "$RELEASE_JSON" | grep '"browser_download_url"' | grep 'x-ui-linux' | head -1 | cut -d'"' -f4)
 
-    # Compare release SHA with latest main SHA — if main is ahead, the release
-    # is stale and we must build from source to get the newest code.
+    RELEASE_SHA=$(curl -sL "https://api.github.com/repos/${REPO}/commits/${RELEASE_TAG}" | grep '"sha"' | head -1 | cut -d'"' -f4)
     MAIN_SHA=$(curl -sL "https://api.github.com/repos/${REPO}/commits/${BRANCH}" | grep '"sha"' | head -1 | cut -d'"' -f4)
-    if [[ -n "$MAIN_SHA" && -n "$RELEASE_SHA" && "$MAIN_SHA" != "$RELEASE_SHA" ]]; then
-        # Release tag's commit != main HEAD → release is behind main
-        warn "Release ${RELEASE_TAG} (${RELEASE_SHA:0:8}) is behind main (${MAIN_SHA:0:8}) — building from source"
+    if [[ -z "${RELEASE_SHA}" || -z "${MAIN_SHA}" || "$MAIN_SHA" != "$RELEASE_SHA" ]]; then
+        warn "Release ${RELEASE_TAG} does not match main (${MAIN_SHA:0:8}) — building HEDRA Panel from source"
         build_from_source
         return
     fi
@@ -136,49 +134,71 @@ download_binary() {
 }
 
 build_from_source() {
-    log "Building from source (this may take 2-5 minutes)..."
-    
-    # Install Go if needed
-    if ! command -v go &>/dev/null || [[ "$(go version | grep -oE 'go1\.[0-9]+' | cut -d. -f2)" -lt 21 ]]; then
-        log "Installing Go 1.22+..."
-        GO_VER="1.22.5"
-        wget -q "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" -O /tmp/go.tar.gz
+    log "Building HEDRA Panel from source (this may take 2-5 minutes)..."
+    local build_dir="/tmp/3x-ui-build"
+    local required_go current_go go_bin go_arch node_major
+
+    log "Cloning repository..."
+    rm -rf "${build_dir}"
+    git clone --branch "${BRANCH}" --depth 1 "https://github.com/${REPO}.git" "${build_dir}"
+    cd "${build_dir}"
+
+    # Match the Go version required by go.mod. Go 1.22 cannot build this repo.
+    required_go=$(awk '/^go / {print $2; exit}' go.mod)
+    [[ "${required_go}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || err "Cannot read required Go version from go.mod"
+    [[ "${required_go}" == *.*.* ]] || required_go="${required_go}.0"
+
+    go_bin="$(command -v go || true)"
+    current_go=""
+    if [[ -n "${go_bin}" ]]; then
+        current_go=$(${go_bin} version 2>/dev/null | awk '{print $3}' | sed 's/^go//' || true)
+    fi
+    if [[ "${current_go}" != "${required_go}" ]]; then
+        case "$(uname -m)" in
+            x86_64|amd64) go_arch="amd64" ;;
+            aarch64|arm64) go_arch="arm64" ;;
+            *) err "Source builds are unsupported on $(uname -m); install Go ${required_go} first" ;;
+        esac
+        log "Installing Go ${required_go}..."
+        wget -q "https://go.dev/dl/go${required_go}.linux-${go_arch}.tar.gz" -O /tmp/go.tar.gz
+        [[ -s /tmp/go.tar.gz ]] || err "Failed to download Go ${required_go}"
         rm -rf /usr/local/go
         tar -C /usr/local -xzf /tmp/go.tar.gz
-        export PATH=$PATH:/usr/local/go/bin
-        echo 'export PATH=$PATH:/usr/local/go/bin' >> /etc/profile
+        go_bin="/usr/local/go/bin/go"
     fi
-    export PATH=$PATH:/usr/local/go/bin
-    
-    # Install Node if needed — the repo's .nvmrc pins the required major
-    # (frontend needs type-stripping, which landed in Node 22; .nvmrc says 26).
-    NODE_MAJOR=$(cat /root/hedra-panel/.nvmrc 2>/dev/null || echo 26)
-    [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || NODE_MAJOR=26
-    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "$NODE_MAJOR" ]]; then
-        log "Installing Node.js ${NODE_MAJOR}.x..."
-        curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+    [[ -n "${go_bin}" && -x "${go_bin}" ]] || err "Go is not executable"
+    "${go_bin}" version >/dev/null
+    export PATH="$(dirname "${go_bin}"):${PATH}"
+
+    # Read Node's required major from the cloned repository, not /root/hedra-panel.
+    node_major=$(cat .nvmrc 2>/dev/null || echo 26)
+    [[ "${node_major}" =~ ^[0-9]+$ ]] || node_major=26
+    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "${node_major}" ]]; then
+        log "Installing Node.js ${node_major}.x..."
+        curl -fsSL "https://deb.nodesource.com/setup_${node_major}.x" | bash -
         apt-get install -y nodejs
     fi
-    
-    log "Cloning repository..."
-    rm -rf /tmp/3x-ui-build
-    git clone --branch "${BRANCH}" --depth 1 "https://github.com/${REPO}.git" /tmp/3x-ui-build
-    cd /tmp/3x-ui-build
-    
+
     log "Building frontend..."
-    cd /tmp/3x-ui-build/frontend
-    npm ci --no-audit --no-fund
+    cd "${build_dir}/frontend"
+    for i in 1 2 3; do
+        if npm ci --no-audit --no-fund; then
+            break
+        fi
+        [[ "${i}" -lt 3 ]] || err "npm ci failed after 3 attempts"
+        warn "npm ci failed, retrying (attempt ${i}/3)..."
+        rm -rf node_modules
+        sleep 5
+    done
     npm run build
-    mkdir -p ../internal/web/dist
-    cp -r dist/* ../internal/web/dist/
-    
+    # Vite writes to internal/web/dist; frontend/dist does not exist.
+    [[ -s "${build_dir}/internal/web/dist/index.html" ]] || err "Frontend build produced no dist/index.html"
+
     log "Building backend..."
-    cd /tmp/3x-ui-build
-    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" go build -ldflags "-w -s" -o x-ui main.go
-    
-    if [[ ! -f x-ui ]]; then
-        err "Build failed - binary not created"
-    fi
+    cd "${build_dir}"
+    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" "${go_bin}" build -ldflags "-w -s" -o x-ui main.go
+    [[ -x x-ui ]] || err "Build failed - binary not created"
+    ./x-ui -v >/dev/null
     log "Build completed successfully"
 }
 
@@ -253,6 +273,13 @@ install_binary() {
     cp /tmp/3x-ui-build/x-ui "${INSTALL_DIR}/x-ui.new"
     chmod 755 "${INSTALL_DIR}/x-ui.new"
     mv -f "${INSTALL_DIR}/x-ui.new" "${INSTALL_DIR}/x-ui"
+
+    # Keep the terminal menu in sync when building from source.
+    if [[ -f /tmp/3x-ui-build/x-ui.sh ]]; then
+        cp /tmp/3x-ui-build/x-ui.sh /usr/bin/x-ui.new
+        chmod 755 /usr/bin/x-ui.new
+        mv -f /usr/bin/x-ui.new /usr/bin/x-ui
+    fi
     info "Binary installed and verified"
 }
 
@@ -266,7 +293,7 @@ install_assets() {
         info "Downloading Xray core..."
         XRAY_VER=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep tag_name | cut -d'"' -f4)
         wget -q "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip" -O /tmp/xray.zip
-        unzip -q /tmp/xray.zip -d "${BIN_DIR}"
+        unzip -oq /tmp/xray.zip -d "${BIN_DIR}"
         chmod +x "${BIN_DIR}/xray"
         mv "${BIN_DIR}/xray" "${BIN_DIR}/xray-linux-amd64"
         rm /tmp/xray.zip
@@ -480,12 +507,21 @@ main() {
         echo "$REMOTE_SHA" > "${INSTALL_DIR}/.commit-sha"
     fi
 
-    # Set up auto-update cron (every 6 hours) unless disabled
+    # Auto-update is opt-in. The default path also removes legacy cron entries.
     if [[ "${AUTO_UPDATE:-0}" == "1" ]]; then
         setup_auto_update
+    else
+        disable_auto_update
     fi
 
     trap - EXIT
+}
+
+disable_auto_update() {
+    if crontab -l 2>/dev/null | grep -q "hedra-panel/main/update.sh"; then
+        crontab -l 2>/dev/null | grep -v "hedra-panel/main/update.sh" | crontab -
+        info "Auto-update cron removed (AUTO_UPDATE is disabled by default)"
+    fi
 }
 
 setup_auto_update() {

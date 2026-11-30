@@ -503,80 +503,94 @@ _install_xui_service_unit() {
 # Build from source when no usable release is available (stale release, etc.)
 build_from_source() {
     set -e
-    echo -e "${green}Building x-ui from source (this may take 2-5 minutes)...${plain}"
+    local build_dir="/tmp/3x-ui-build"
+    local required_go current_go go_bin go_arch node_major timestamp
 
-    # Install Go if needed
-    if ! command -v go &>/dev/null || [[ "$(go version 2>/dev/null | grep -oE 'go1\.[0-9]+' | cut -d. -f2)" -lt 21 ]]; then
-        echo -e "${green}Installing Go 1.22+...${plain}"
-        GO_VER="1.22.5"
-        wget -q "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" -O /tmp/go.tar.gz
-        if [[ ! -s /tmp/go.tar.gz ]]; then
-            _fail "ERROR: Failed to download Go"
-        fi
+    echo -e "${green}Building HEDRA Panel from source (this may take 2-5 minutes)...${plain}"
+
+    echo -e "${green}Cloning repository...${plain}"
+    rm -rf "${build_dir}"
+    git clone --branch "main" --depth 1 "https://github.com/hbehrad/hedra-panel.git" "${build_dir}"
+    cd "${build_dir}"
+
+    # Use the Go version required by go.mod, not an older hardcoded toolchain.
+    required_go=$(awk '/^go / {print $2; exit}' go.mod)
+    [[ "${required_go}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || _fail "ERROR: Cannot read required Go version from go.mod"
+    [[ "${required_go}" == *.*.* ]] || required_go="${required_go}.0"
+
+    go_bin="$(command -v go || true)"
+    current_go=""
+    if [[ -n "${go_bin}" ]]; then
+        current_go=$(${go_bin} version 2>/dev/null | awk '{print $3}' | sed 's/^go//' || true)
+    fi
+    if [[ "${current_go}" != "${required_go}" ]]; then
+        case "$(arch)" in
+            amd64) go_arch="amd64" ;;
+            arm64) go_arch="arm64" ;;
+            *) _fail "ERROR: Source builds are unsupported on $(arch); install Go ${required_go} first" ;;
+        esac
+        echo -e "${green}Installing Go ${required_go}...${plain}"
+        wget -q "https://go.dev/dl/go${required_go}.linux-${go_arch}.tar.gz" -O /tmp/go.tar.gz
+        [[ -s /tmp/go.tar.gz ]] || _fail "ERROR: Failed to download Go ${required_go}"
         rm -rf /usr/local/go
         tar -C /usr/local -xzf /tmp/go.tar.gz
-        if [[ ! -x /usr/local/go/bin/go ]]; then
-            _fail "ERROR: Go installation failed - binary not found at /usr/local/go/bin/go"
-        fi
+        go_bin="/usr/local/go/bin/go"
     fi
-    export PATH=$PATH:/usr/local/go/bin
+    [[ -n "${go_bin}" && -x "${go_bin}" ]] || _fail "ERROR: Go is not executable"
+    "${go_bin}" version >/dev/null
+    export PATH="$(dirname "${go_bin}"):${PATH}"
 
-    # Verify Go works
-    if ! /usr/local/go/bin/go version &>/dev/null; then
-        _fail "ERROR: Go not working after installation"
-    fi
-
-    # Install Node if needed — the repo's .nvmrc pins the required major
-    NODE_MAJOR=26
-    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "$NODE_MAJOR" ]]; then
-        echo -e "${green}Installing Node.js ${NODE_MAJOR}.x...${plain}"
-        curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+    # Read the Node requirement from the cloned repository (not the local machine).
+    node_major=$(cat .nvmrc 2>/dev/null || echo 26)
+    [[ "${node_major}" =~ ^[0-9]+$ ]] || node_major=26
+    if ! command -v node &>/dev/null || [[ "$(node -v | cut -d. -f1 | sed 's/v//')" -lt "${node_major}" ]]; then
+        echo -e "${green}Installing Node.js ${node_major}.x...${plain}"
+        curl -fsSL "https://deb.nodesource.com/setup_${node_major}.x" | bash -
         apt-get install -y nodejs
     fi
 
-    echo -e "${green}Cloning repository...${plain}"
-    rm -rf /tmp/3x-ui-build
-    git clone --branch "main" --depth 1 "https://github.com/hbehrad/hedra-panel.git" /tmp/3x-ui-build
-    cd /tmp/3x-ui-build
-
     echo -e "${green}Building frontend...${plain}"
-    cd /tmp/3x-ui-build/frontend
-    # Clean install with retries for npm issues
-    for i in {1..3}; do
-        if npm ci --no-audit --no-fund 2>/dev/null; then
+    cd "${build_dir}/frontend"
+    for i in 1 2 3; do
+        if npm ci --no-audit --no-fund; then
             break
         fi
-        echo -e "${yellow}npm ci failed, retrying (attempt $i/3)...${plain}"
-        rm -rf node_modules package-lock.json
+        [[ "${i}" -lt 3 ]] || _fail "ERROR: npm ci failed after 3 attempts"
+        echo -e "${yellow}npm ci failed, retrying (attempt ${i}/3)...${plain}"
+        rm -rf node_modules
         sleep 5
     done
     npm run build
-    mkdir -p ../internal/web/dist
-    cp -r dist/* ../internal/web/dist/
+    # Vite writes directly to internal/web/dist; frontend/dist does not exist.
+    [[ -s "${build_dir}/internal/web/dist/index.html" ]] || _fail "ERROR: Frontend build produced no dist/index.html"
 
     echo -e "${green}Building backend...${plain}"
-    cd /tmp/3x-ui-build
-    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" /usr/local/go/bin/go build -ldflags "-w -s" -o x-ui main.go
-
-    if [[ ! -f x-ui ]]; then
-        _fail "ERROR: Build failed - binary not created"
-    fi
+    cd "${build_dir}"
+    CGO_ENABLED=1 CGO_CFLAGS="-D_LARGEFILE64_SOURCE" "${go_bin}" build -ldflags "-w -s" -o x-ui main.go
+    [[ -x x-ui ]] || _fail "ERROR: Build failed - binary not created"
+    ./x-ui -v >/dev/null
     echo -e "${green}Build completed successfully${plain}"
 
-    # Copy the built binary to the install directory
+    # Stop the running process before replacing its executable, then restart it.
+    timestamp=$(date +%s)
+    if [[ -f "${xui_folder}/x-ui" ]]; then
+        cp "${xui_folder}/x-ui" "${xui_folder}/x-ui.bak.${timestamp}"
+    fi
+    systemctl stop x-ui >/dev/null 2>&1 || true
     mkdir -p "${xui_folder}"
     cp x-ui "${xui_folder}/x-ui.new"
     chmod 755 "${xui_folder}/x-ui.new"
     mv -f "${xui_folder}/x-ui.new" "${xui_folder}/x-ui"
-    echo -e "${green}Binary installed and verified${plain}"
-
-    # Restart service with new binary
-    systemctl start x-ui
-    sleep 3
-    if ! systemctl is-active --quiet x-ui; then
-        _fail "ERROR: Service failed to start after build"
+    if [[ -f x-ui.sh ]]; then
+        cp x-ui.sh /usr/bin/x-ui.new
+        chmod 755 /usr/bin/x-ui.new
+        mv -f /usr/bin/x-ui.new /usr/bin/x-ui
     fi
-    echo -e "${green}x-ui service started successfully!${plain}"
+    "${xui_folder}/x-ui" migrate
+    systemctl restart x-ui
+    sleep 3
+    systemctl is-active --quiet x-ui || _fail "ERROR: Service failed to start after build"
+    echo -e "${green}HEDRA Panel $( "${xui_folder}/x-ui" -v ) is running${plain}"
 }
 
 # Older tags predate some of these files (x-ui.rc arrived in v2.8.4). Serving
@@ -614,21 +628,19 @@ update_x-ui() {
         tag_version="${XUI_UPDATE_TAG}"
         echo -e "${green}Using update tag: ${tag_version}${plain}"
     else
-        # Get latest release tag + its commit SHA
+        # Get the latest release and resolve the release tag to an actual commit.
+        # target_commitish is usually just "main", so comparing it with a SHA is
+        # meaningless and made every release look stale.
         RELEASE_JSON=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/releases/latest" 2> /dev/null)
         tag_version=$(echo "$RELEASE_JSON" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-        release_sha=$(echo "$RELEASE_JSON" | grep '"target_commitish":' | sed -E 's/.*"([^"]+)".*/\1/')
-        
         if [[ ! -n "$tag_version" ]]; then
             _fail "ERROR: Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later"
         fi
-        
-        # Compare release SHA with latest main SHA — if main is ahead, the release
-        # is stale and we must build from source to get the newest code.
+
+        release_sha=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/commits/${tag_version}" 2> /dev/null | grep '"sha":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
         MAIN_SHA=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/commits/main" 2> /dev/null | grep '"sha":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-        if [[ -n "$MAIN_SHA" && -n "$release_sha" && "$MAIN_SHA" != "$release_sha" ]]; then
-            # Release tag's commit != main HEAD → release is behind main
-            echo -e "${yellow}Release ${tag_version} (${release_sha:0:8}) is behind main (${MAIN_SHA:0:8}) — building from source${plain}"
+        if [[ -z "${release_sha}" || -z "${MAIN_SHA}" || "$MAIN_SHA" != "$release_sha" ]]; then
+            echo -e "${yellow}Release ${tag_version} does not match main (${MAIN_SHA:0:8}) — building HEDRA Panel from source${plain}"
             build_from_source
             return
         fi
@@ -672,6 +684,13 @@ update_x-ui() {
     else
         rm -f "${archive}.sha256" "${archive}"
         _fail "ERROR: Failed to download the checksum for x-ui-linux-$(arch).tar.gz (HTTP ${sidecar_code})"
+    fi
+
+    # Validate the archive before stopping the panel or deleting the old binary.
+    # A truncated/corrupt download must leave the current installation untouched.
+    if ! tar -tzf "${archive}" >/dev/null 2>&1 || ! tar -tzf "${archive}" 2>/dev/null | grep -Eq '(^|/)x-ui$'; then
+        rm -f "${archive}"
+        _fail "ERROR: Downloaded release archive is invalid -- the current installation is untouched"
     fi
 
     # Download everything before x-ui stops, because its Xray and any panel egress bridge
