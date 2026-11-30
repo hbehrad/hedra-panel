@@ -531,7 +531,15 @@ build_from_source() {
 
     echo -e "${green}Building frontend...${plain}"
     cd /tmp/3x-ui-build/frontend
-    npm ci --no-audit --no-fund
+    # Clean install with retries for npm issues
+    for i in {1..3}; do
+        if npm ci --no-audit --no-fund 2>/dev/null; then
+            break
+        fi
+        echo -e "${yellow}npm ci failed, retrying (attempt $i/3)...${plain}"
+        rm -rf node_modules package-lock.json
+        sleep 5
+    done
     npm run build
     mkdir -p ../internal/web/dist
     cp -r dist/* ../internal/web/dist/
