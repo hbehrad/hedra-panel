@@ -765,8 +765,10 @@ update_x-ui() {
                 echo -e "${green}Removing old service unit version...${plain}"
                 rm -f /etc/init.d/x-ui > /dev/null 2>&1
             else
-                rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-                _fail "ERROR: x-ui service unit not installed."
+                # An interrupted install can leave a valid binary without its
+                # init script. The unit is installed below, so let the update
+                # repair that state instead of aborting before extraction.
+                echo -e "${yellow}No existing x-ui init script found; a new one will be installed.${plain}"
             fi
         else
             if [ -f "${xui_service}/x-ui.service" ]; then
@@ -776,8 +778,9 @@ update_x-ui() {
                 rm ${xui_service}/x-ui.service -f > /dev/null 2>&1
                 systemctl daemon-reload > /dev/null 2>&1
             else
-                rm x-ui-linux-$(arch).tar.gz -f > /dev/null 2>&1
-                _fail "ERROR: x-ui systemd unit not installed."
+                # Same recovery for installs interrupted before setup_service:
+                # the release ships the unit and the later steps enable/start it.
+                echo -e "${yellow}No existing x-ui systemd unit found; a new one will be installed.${plain}"
             fi
         fi
         # Kill any leftover mtg (MTProto) sidecars. x-ui runs them outside its own
