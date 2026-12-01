@@ -146,7 +146,7 @@ install_deps() {
 download_binary() {
     log "Downloading pre-built binary..."
     mkdir -p /tmp/3x-ui-build
-    rm -rf /tmp/3x-ui-build/x-ui /tmp/x-ui /tmp/x-ui.tar.gz
+    rm -rf /tmp/3x-ui-build/x-ui /tmp/3x-ui-build/x-ui.sh /tmp/3x-ui-build/bin /tmp/3x-ui-build/extract /tmp/x-ui /tmp/x-ui.tar.gz
 
     # Get latest release and resolve the tag to an actual commit SHA.
     # target_commitish is generally the string "main", not a SHA.
@@ -194,6 +194,13 @@ download_binary() {
     EXTRACTED_SCRIPT="$(dirname "${EXTRACTED}")/x-ui.sh"
     if [[ -f "${EXTRACTED_SCRIPT}" ]]; then
         cp -f "${EXTRACTED_SCRIPT}" /tmp/3x-ui-build/x-ui.sh
+    fi
+    # The HEDRA archive also contains Xray and the geo files. Stage them so a
+    # fresh install does not need a second Xray release API/download request.
+    EXTRACTED_BIN="$(dirname "${EXTRACTED}")/bin"
+    if [[ -d "${EXTRACTED_BIN}" ]]; then
+        mkdir -p /tmp/3x-ui-build/bin
+        cp -a "${EXTRACTED_BIN}/." /tmp/3x-ui-build/bin/
     fi
     mv "${EXTRACTED}" /tmp/3x-ui-build/x-ui
     rm -rf /tmp/3x-ui-build/extract
@@ -406,25 +413,40 @@ install_assets() {
     
     mkdir -p "${BIN_DIR}"
     
-    # Xray core
+    # Prefer the assets staged from HEDRA's own release. Besides avoiding a
+    # redundant 35 MB download, this keeps installation working when the Xray
+    # GitHub API is rate-limited or unreachable. Existing cores are preserved.
+    if [[ ! -f "${BIN_DIR}/xray-linux-amd64" && -f /tmp/3x-ui-build/bin/xray-linux-amd64 ]]; then
+        cp /tmp/3x-ui-build/bin/xray-linux-amd64 "${BIN_DIR}/xray-linux-amd64"
+        chmod 755 "${BIN_DIR}/xray-linux-amd64"
+        info "Installed the Xray core bundled with HEDRA Panel"
+    fi
+
+    # Source builds do not have release assets. Use latest/download directly,
+    # without an API request whose empty/rate-limited response produces a 404.
     if [[ ! -f "${BIN_DIR}/xray-linux-amd64" ]]; then
         info "Downloading Xray core..."
-        XRAY_VER=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep tag_name | cut -d'"' -f4)
-        wget -q "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip" -O /tmp/xray.zip
+        curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
+            "https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip" -o /tmp/xray.zip
         # Extract only the core binary. The archive also carries geoip.dat and
         # geosite.dat, and unzipping everything would silently replace an
         # operator's custom (region-specific) geo files. Missing geo files are
-        # downloaded by the loop below instead.
+        # installed by the loop below instead.
         unzip -oq /tmp/xray.zip xray -d "${BIN_DIR}"
         chmod +x "${BIN_DIR}/xray"
         mv "${BIN_DIR}/xray" "${BIN_DIR}/xray-linux-amd64"
-        rm /tmp/xray.zip
+        rm -f /tmp/xray.zip
     fi
-    
-    # Geo files
+
+    # Geo files bundled with the release are defaults for fresh installs.
+    # Existing files, including region-specific builds, are never overwritten.
     for f in geoip.dat geosite.dat; do
+        if [[ ! -f "${BIN_DIR}/${f}" && -f "/tmp/3x-ui-build/bin/${f}" ]]; then
+            cp "/tmp/3x-ui-build/bin/${f}" "${BIN_DIR}/${f}"
+        fi
         if [[ ! -f "${BIN_DIR}/${f}" ]]; then
-            wget -q "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/${f}" -O "${BIN_DIR}/${f}"
+            curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
+                "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/${f}" -o "${BIN_DIR}/${f}"
         fi
     done
     info "Assets installed"
