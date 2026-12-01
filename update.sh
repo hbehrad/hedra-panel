@@ -674,22 +674,15 @@ update_x-ui() {
         tag_version="${XUI_UPDATE_TAG}"
         echo -e "${green}Using update tag: ${tag_version}${plain}"
     else
-        # Get the latest release and resolve the release tag to an actual commit.
-        # target_commitish is usually just "main", so comparing it with a SHA is
-        # meaningless and made every release look stale.
+        # Latest stable is an immutable release, not a moving alias for main.
+        # Main may contain unreleased work; that must not trigger a source build
+        # or change what users receive from the stable updater.
         RELEASE_JSON=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/releases/latest" 2> /dev/null)
         tag_version=$(echo "$RELEASE_JSON" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
         if [[ ! -n "$tag_version" ]]; then
             _fail "ERROR: Failed to fetch x-ui version, it may be due to GitHub API restrictions, please try it later"
         fi
 
-        release_sha=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/commits/${tag_version}" 2> /dev/null | grep '"sha":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-        MAIN_SHA=$(${curl_bin} -Ls "https://api.github.com/repos/hbehrad/hedra-panel/commits/main" 2> /dev/null | grep '"sha":' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-        if [[ -z "${release_sha}" || -z "${MAIN_SHA}" || "$MAIN_SHA" != "$release_sha" ]]; then
-            echo -e "${yellow}Release ${tag_version} does not match main (${MAIN_SHA:0:8}) — building HEDRA Panel from source${plain}"
-            build_from_source
-            return
-        fi
     fi
     echo -e "Got x-ui latest version: ${tag_version}, beginning the installation..."
     # x-ui.rc and the unit files must come from the binary's own release; only the

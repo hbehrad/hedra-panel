@@ -1,12 +1,14 @@
 #!/bin/bash
-# Auto-installer for 3x-ui with traffic multiplier feature
-# Usage: curl -sL https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh | bash
-# Or: wget -qO- https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh | bash
+# Auto-installer for HEDRA Panel
+# Latest: bash <(curl -Ls https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh)
+# Specific release: bash <(curl -Ls https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh) v3.12.0
 
 set -e
 
 REPO="hbehrad/hedra-panel"
 BRANCH="main"
+REQUESTED_TAG="${1:-}"
+BUILD_REF="${BRANCH}"
 INSTALL_DIR="/usr/local/x-ui"
 DB_DIR="/etc/x-ui"
 BIN_DIR="${INSTALL_DIR}/bin"
@@ -148,23 +150,23 @@ download_binary() {
     mkdir -p /tmp/3x-ui-build
     rm -rf /tmp/3x-ui-build/x-ui /tmp/3x-ui-build/x-ui.sh /tmp/3x-ui-build/bin /tmp/3x-ui-build/extract /tmp/x-ui /tmp/x-ui.tar.gz
 
-    # Get latest release and resolve the tag to an actual commit SHA.
-    # target_commitish is generally the string "main", not a SHA.
-    RELEASE_URL="https://api.github.com/repos/${REPO}/releases/latest"
-    RELEASE_JSON=$(curl -sL "${RELEASE_URL}")
+    # Stable tags are immutable: an older requested release, or latest-stable
+    # after main has moved ahead, must still install its own published binary.
+    if [[ -n "${REQUESTED_TAG}" ]]; then
+        RELEASE_URL="https://api.github.com/repos/${REPO}/releases/tags/${REQUESTED_TAG}"
+    else
+        RELEASE_URL="https://api.github.com/repos/${REPO}/releases/latest"
+    fi
+    if ! RELEASE_JSON=$(curl -fsSL --retry 3 --connect-timeout 20 "${RELEASE_URL}"); then
+        err "Failed to fetch release ${REQUESTED_TAG:-latest} from GitHub"
+    fi
     RELEASE_TAG=$(echo "$RELEASE_JSON" | grep '"tag_name"' | head -1 | cut -d'"' -f4)
+    [[ -n "${RELEASE_TAG}" ]] || err "GitHub returned no tag for ${REQUESTED_TAG:-latest}"
+    BUILD_REF="${RELEASE_TAG}"
     DOWNLOAD_URL=$(echo "$RELEASE_JSON" | grep '"browser_download_url"' | grep 'x-ui-linux' | head -1 | cut -d'"' -f4)
 
-    RELEASE_SHA=$(curl -sL "https://api.github.com/repos/${REPO}/commits/${RELEASE_TAG}" | grep '"sha"' | head -1 | cut -d'"' -f4)
-    MAIN_SHA=$(curl -sL "https://api.github.com/repos/${REPO}/commits/${BRANCH}" | grep '"sha"' | head -1 | cut -d'"' -f4)
-    if [[ -z "${RELEASE_SHA}" || -z "${MAIN_SHA}" || "$MAIN_SHA" != "$RELEASE_SHA" ]]; then
-        warn "Release ${RELEASE_TAG} does not match main (${MAIN_SHA:0:8}) — building HEDRA Panel from source"
-        build_from_source
-        return
-    fi
-
     if [[ -z "${DOWNLOAD_URL}" ]]; then
-        warn "No pre-built release found, falling back to build from source..."
+        warn "No pre-built release found for ${RELEASE_TAG}, falling back to build from source..."
         build_from_source
         return
     fi
@@ -222,7 +224,7 @@ build_from_source() {
 
     log "Cloning repository..."
     rm -rf "${build_dir}"
-    git clone --branch "${BRANCH}" --depth 1 "https://github.com/${REPO}.git" "${build_dir}"
+    git clone --branch "${BUILD_REF}" --depth 1 "https://github.com/${REPO}.git" "${build_dir}"
     cd "${build_dir}"
 
     # Match the Go version required by go.mod. Go 1.22 cannot build this repo.
@@ -672,6 +674,9 @@ err_note() { echo -e "${RED}[!]${NC} $1"; }
 
 main() {
     check_root
+    if [[ -n "${REQUESTED_TAG}" && "${REQUESTED_TAG}" != "dev-latest" && ! "${REQUESTED_TAG}" =~ ^v[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
+        err "Invalid release tag '${REQUESTED_TAG}' (example: v3.12.0)"
+    fi
     echo "=========================================="
     echo "      HEDRA Panel Installer"
     echo "  Repo: ${REPO}"
@@ -682,8 +687,11 @@ main() {
     detect_existing
     install_deps
 
-    # Try download first, fallback to build
-    if ! download_binary; then
+    # Stable releases install their own assets; dev-latest tracks main source.
+    if [[ "${REQUESTED_TAG}" == "dev-latest" ]]; then
+        BUILD_REF="${BRANCH}"
+        build_from_source
+    elif ! download_binary; then
         build_from_source
     fi
 

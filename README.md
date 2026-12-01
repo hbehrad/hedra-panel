@@ -42,6 +42,14 @@ curl -sL https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh |
 
 The installer downloads the pre-built binary, backs up your current binary + database + service file, installs the Xray core and geo files, and starts the service.
 
+Releases are kept permanently. To install a specific previous version, pass its tag to the current installer:
+
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh) v3.12.0
+```
+
+Without a tag, the latest stable release is installed. Existing databases and settings are preserved when changing versions.
+
 ### Manual Build
 
 ```bash
@@ -71,7 +79,7 @@ cd .. && CGO_ENABLED=1 go build -ldflags "-w -s" -o x-ui main.go
 
 ### Credits
 
-Based on [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) v3.11.0 — the traffic-multiplier feature implements the design from [issue #5791](https://github.com/MHSanaei/3x-ui/issues/5791).
+Based on [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui) v3.12.0 — the traffic-multiplier feature implements the design from [issue #5791](https://github.com/MHSanaei/3x-ui/issues/5791).
 
 ### License
 
@@ -99,6 +107,14 @@ curl -sL https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh |
 ```
 
 اسکریپت نصب، باینری آماده را دانلود میکند، از باینری و دیتابیس و سرویس فعلی شما بکاپ میگیرد، Xray core و فایلهای geo را نصب و سرویس را استارت میکند.
+
+ریلیزهای قبلی حذف نمی‌شوند. برای نصب یک نسخه مشخص، تگ آن را به نصب‌کننده فعلی بدهید:
+
+```bash
+bash <(curl -Ls https://raw.githubusercontent.com/hbehrad/hedra-panel/main/install.sh) v3.12.0
+```
+
+بدون تگ، آخرین نسخه پایدار نصب می‌شود. هنگام تعویض نسخه، دیتابیس و تنظیمات فعلی حفظ می‌شوند.
 
 ### بیلد دستی
 
