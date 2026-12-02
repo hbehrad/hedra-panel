@@ -178,6 +178,7 @@ export interface AllSetting {
   tgBotChatId: string;
   tgBotEnable: boolean;
   tgBotProxy: string;
+  tgBotRequiredChannels: string;
   tgBotToken: string;
   tgCpu: number;
   tgEnabledEvents: string;
@@ -391,6 +392,7 @@ export interface AllSettingView {
   tgBotChatId: string;
   tgBotEnable: boolean;
   tgBotProxy: string;
+  tgBotRequiredChannels: string;
   tgBotToken: string;
   tgCpu: number;
   tgEnabledEvents: string;

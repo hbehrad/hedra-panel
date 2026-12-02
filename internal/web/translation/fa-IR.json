@@ -2067,7 +2067,9 @@
       "wechatReportTime": "زمان‌بندی گزارش",
       "wechatReportTimeDesc": "از عبارت cron یا پیش‌تنظیمی مانند @daily استفاده کنید.",
       "wechatEvents": "هشدارهای رویداد",
-      "wechatEventsDesc": "رویدادهای ارسال اعلان و آستانه هشدار را انتخاب کنید."
+      "wechatEventsDesc": "رویدادهای ارسال اعلان و آستانه هشدار را انتخاب کنید.",
+      "telegramRequiredChannels": "کانال‌های الزامی برای عضویت",
+      "telegramRequiredChannelsDesc": "کانال‌ها را با @username یا شناسه عددی و با کاما جدا کنید. برای خرید و تمدید، عضویت در همه کانال‌ها الزامی است و ربات باید در آن‌ها ادمین باشد. خالی یعنی بدون الزام."
     },
     "xray": {
       "save": "ذخیره",
@@ -3120,7 +3122,8 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "راهنمای نصب"
+      "guide": "راهنمای نصب",
+      "shop": "فروشگاه تلگرام"
     },
     "inline": {
       "noneTitle": "Nothing found",

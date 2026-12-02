@@ -2067,7 +2067,9 @@
       "wechatReportTime": "Rapor zamanlaması",
       "wechatReportTimeDesc": "Cron ifadesi veya @daily gibi bir ön ayar kullanın.",
       "wechatEvents": "Olay uyarıları",
-      "wechatEventsDesc": "Bildirim gönderecek olayları seçin ve uyarı eşiklerini ayarlayın."
+      "wechatEventsDesc": "Bildirim gönderecek olayları seçin ve uyarı eşiklerini ayarlayın.",
+      "telegramRequiredChannels": "Required channel memberships",
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
     },
     "xray": {
       "save": "Kaydet",
@@ -3120,7 +3122,8 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Kurulum rehberi"
+      "guide": "Kurulum rehberi",
+      "shop": "Telegram Shop"
     },
     "inline": {
       "noneTitle": "Nothing found",

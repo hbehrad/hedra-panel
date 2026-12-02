@@ -2067,7 +2067,9 @@
       "wechatReportTime": "レポートのスケジュール",
       "wechatReportTimeDesc": "Cron 式または @daily などのプリセットを使用します。",
       "wechatEvents": "イベントアラート",
-      "wechatEventsDesc": "WeChat 通知を送信するイベントとアラートのしきい値を選択します。"
+      "wechatEventsDesc": "WeChat 通知を送信するイベントとアラートのしきい値を選択します。",
+      "telegramRequiredChannels": "Required channel memberships",
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
     },
     "xray": {
       "importRules": "ルールをインポート",
@@ -3120,7 +3122,8 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "設定ガイド"
+      "guide": "設定ガイド",
+      "shop": "Telegram Shop"
     },
     "inline": {
       "noneTitle": "Nothing found",

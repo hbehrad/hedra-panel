@@ -50,6 +50,7 @@ export const AllSettingFieldsSchema = z
     tgBotEnable: z.boolean().optional(),
     tgBotToken: z.string().optional(),
     tgBotProxy: z.string().optional(),
+    tgBotRequiredChannels: z.string().optional(),
     tgBotAPIServer: z.string().optional(),
     tgBotChatId: z.string().optional(),
     tgRunTime: z.string().optional(),

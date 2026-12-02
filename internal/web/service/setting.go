@@ -101,6 +101,7 @@ var defaultValueMap = map[string]string{
 	"tgBotEnable":                 "false",
 	"tgBotToken":                  "",
 	"tgBotProxy":                  "",
+	"tgBotRequiredChannels":       "",
 	"tgBotAPIServer":              "",
 	"tgBotChatId":                 "",
 	"shopCardNumber":              "",
@@ -579,6 +580,10 @@ func (s *SettingService) GetTgBotProxy() (string, error) {
 
 func (s *SettingService) SetTgBotProxy(token string) error {
 	return s.setString("tgBotProxy", token)
+}
+
+func (s *SettingService) GetTgBotRequiredChannels() (string, error) {
+	return s.getString("tgBotRequiredChannels")
 }
 
 // GetPanelOutbound returns the Xray outbound tag the panel's own outbound

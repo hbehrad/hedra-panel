@@ -2067,7 +2067,9 @@
       "wechatReportTime": "Jadwal laporan",
       "wechatReportTimeDesc": "Gunakan ekspresi cron atau preset seperti @daily.",
       "wechatEvents": "Peringatan peristiwa",
-      "wechatEventsDesc": "Pilih peristiwa yang mengirim notifikasi dan atur ambang peringatan."
+      "wechatEventsDesc": "Pilih peristiwa yang mengirim notifikasi dan atur ambang peringatan.",
+      "telegramRequiredChannels": "Required channel memberships",
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
     },
     "xray": {
       "save": "Simpan",
@@ -3120,7 +3122,8 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Panduan pemasangan"
+      "guide": "Panduan pemasangan",
+      "shop": "Telegram Shop"
     },
     "inline": {
       "noneTitle": "Nothing found",

@@ -2067,7 +2067,9 @@
       "wechatReportTime": "Расписание отчётов",
       "wechatReportTimeDesc": "Используйте выражение cron или шаблон, например @daily.",
       "wechatEvents": "Оповещения о событиях",
-      "wechatEventsDesc": "Выберите события для уведомлений и пороговые значения."
+      "wechatEventsDesc": "Выберите события для уведомлений и пороговые значения.",
+      "telegramRequiredChannels": "Required channel memberships",
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
     },
     "xray": {
       "importRules": "Импорт правил",
@@ -3120,7 +3122,8 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "Инструкция"
+      "guide": "Инструкция",
+      "shop": "Telegram Shop"
     },
     "inline": {
       "noneTitle": "Nothing found",

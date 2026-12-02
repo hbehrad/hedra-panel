@@ -262,9 +262,19 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		return true
 	}
 
+	t.answerSilent(query.ID)
+	if parts[0] == "shop_joincheck" {
+		if t.enforceShopMembership(chatID, query.From.ID) {
+			t.screenShopHome(chatID, query.From.ID)
+		}
+		return true
+	}
+	if !t.enforceShopMembership(chatID, query.From.ID) {
+		return true
+	}
+
 	actor := callbackActor(query)
 	_, _ = (&service.ShopService{}).EnsureUser(query.From.ID, query.From.Username, query.From.FirstName)
-	t.answerSilent(query.ID)
 	switch parts[0] {
 	case shopCallbackHome:
 		t.screenShopHome(chatID, query.From.ID)

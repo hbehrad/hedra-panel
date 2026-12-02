@@ -2067,7 +2067,9 @@
       "wechatReportTime": "جدول التقارير",
       "wechatReportTimeDesc": "استخدم تعبير cron أو إعدادًا مثل @daily.",
       "wechatEvents": "تنبيهات الأحداث",
-      "wechatEventsDesc": "اختر الأحداث التي ترسل إشعارات واضبط حدود التنبيه."
+      "wechatEventsDesc": "اختر الأحداث التي ترسل إشعارات واضبط حدود التنبيه.",
+      "telegramRequiredChannels": "Required channel memberships",
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
     },
     "xray": {
       "save": "احفظ",
@@ -3120,7 +3122,8 @@
       "deplete": "Running out",
       "commands": "Commands",
       "broadcast": "Broadcast",
-      "guide": "دليل الإعداد"
+      "guide": "دليل الإعداد",
+      "shop": "Telegram Shop"
     },
     "inline": {
       "noneTitle": "Nothing found",

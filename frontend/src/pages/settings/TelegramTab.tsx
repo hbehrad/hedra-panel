@@ -164,6 +164,19 @@ export default function TelegramTab({ allSetting, updateSetting }: TelegramTabPr
 
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.telegramRequiredChannels')}
+                description={t('pages.settings.telegramRequiredChannelsDesc')}
+              >
+                <Input.TextArea
+                  value={allSetting.tgBotRequiredChannels}
+                  placeholder="@channel1, @channel2"
+                  autoSize={{ minRows: 2, maxRows: 5 }}
+                  onChange={(e) => updateSetting({ tgBotRequiredChannels: e.target.value })}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.telegramAPIServer')}
                 description={t('pages.settings.telegramAPIServerDesc')}
               >

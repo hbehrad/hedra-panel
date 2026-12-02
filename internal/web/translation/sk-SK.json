@@ -2188,7 +2188,9 @@
       "wechatReportTime": "Plán prehľadov",
       "wechatReportTimeDesc": "Použite výraz cron alebo predvoľbu ako @daily.",
       "wechatEvents": "Upozornenia na udalosti",
-      "wechatEventsDesc": "Vyberte udalosti pre oznámenia a nastavte prahy upozornení."
+      "wechatEventsDesc": "Vyberte udalosti pre oznámenia a nastavte prahy upozornení.",
+      "telegramRequiredChannels": "Required channel memberships",
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
     },
     "xray": {
       "save": "Uložiť",
@@ -3120,7 +3122,8 @@
       "deplete": "Dochádza",
       "commands": "Príkazy",
       "broadcast": "Hromadná správa",
-      "guide": "Návod na nastavenie"
+      "guide": "Návod na nastavenie",
+      "shop": "Telegram Shop"
     },
     "inline": {
       "noneTitle": "Nič sa nenašlo",

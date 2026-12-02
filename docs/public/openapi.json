@@ -587,6 +587,9 @@
           "tgBotProxy": {
             "type": "string"
           },
+          "tgBotRequiredChannels": {
+            "type": "string"
+          },
           "tgBotToken": {
             "type": "string"
           },
@@ -858,6 +861,7 @@
           "tgBotChatId",
           "tgBotEnable",
           "tgBotProxy",
+          "tgBotRequiredChannels",
           "tgBotToken",
           "tgCpu",
           "tgEnabledEvents",
@@ -1480,6 +1484,9 @@
           "tgBotProxy": {
             "type": "string"
           },
+          "tgBotRequiredChannels": {
+            "type": "string"
+          },
           "tgBotToken": {
             "type": "string"
           },
@@ -1761,6 +1768,7 @@
           "tgBotChatId",
           "tgBotEnable",
           "tgBotProxy",
+          "tgBotRequiredChannels",
           "tgBotToken",
           "tgCpu",
           "tgEnabledEvents",
