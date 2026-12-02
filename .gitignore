@@ -48,3 +48,5 @@ x-ui-final
 x-ui-new
 x-ui-test
 *.db
+__pycache__/
+*.pyc
