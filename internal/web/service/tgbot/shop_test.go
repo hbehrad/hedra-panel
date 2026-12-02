@@ -1,7 +1,9 @@
 package tgbot
 
 import (
+	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
@@ -9,6 +11,45 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mymmrac/telego"
 )
+
+func TestShopBuyCallbackRendersEnabledPlans(t *testing.T) {
+	tb, calls := newScreenTgbot(t, false)
+	initReportDB(t)
+	setTestAdmins(t, 31337)
+	plan := model.ShopPlan{
+		Name: "Ready 30GB", TrafficBytes: 1024, DurationDays: 30,
+		PriceToman: 1000, GroupId: 1, Enable: true,
+	}
+	if err := database.GetDB().Create(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	query := &telego.CallbackQuery{
+		ID: "buy-callback", Data: shopCallbackBuy,
+		From:    telego.User{ID: 119712966, FirstName: "Buyer"},
+		Message: &telego.Message{MessageID: 5913, Chat: telego.Chat{ID: 119712966, Type: telego.ChatTypePrivate}},
+	}
+	if _, ok := tb.gateCallback(query); !ok {
+		t.Fatal("an enabled plan must admit a first-time buyer to the shop callback")
+	}
+	tb.answerCallback(query, false)
+	got := calls()
+	if countMethod(got, "answerCallbackQuery") == 0 {
+		t.Fatalf("callback was not acknowledged: %+v", got)
+	}
+	if countMethod(got, "sendPhoto")+countMethod(got, "editMessageMedia")+countMethod(got, "editMessageCaption") == 0 {
+		t.Fatalf("Buy did not render the plan screen: %+v", got)
+	}
+	foundPlan := false
+	for _, call := range got {
+		if strings.Contains(fmt.Sprint(call.Payload), "Ready 30GB") {
+			foundPlan = true
+			break
+		}
+	}
+	if !foundPlan {
+		t.Fatalf("rendered screen does not contain the enabled plan: %+v", got)
+	}
+}
 
 func TestShopReceiptUsesExistingBotAndForwardsOnce(t *testing.T) {
 	tb, calls := newScreenTgbot(t, false)
