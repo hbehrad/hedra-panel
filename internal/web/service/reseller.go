@@ -562,22 +562,11 @@ type ActivityService struct{}
 
 func (s *ActivityService) db() *gorm.DB { return database.GetDB() }
 
-// Log writes one activity row. actorId == 0 means the panel super-admin.
+// Log is intentionally disabled. The Activity Log surface and its growing
+// table writes were removed from HEDRA; keep this no-op so existing mutation
+// paths do not need to know about that retirement.
 func (s *ActivityService) Log(actorType string, actorId int, actorName, action, targetType string, targetId int, targetName string, groupId *int, details, ip string) error {
-	row := &model.AdminActivityLog{
-		ActorType:  actorType,
-		ActorId:    actorId,
-		ActorName:  actorName,
-		Action:     action,
-		TargetType: targetType,
-		TargetId:   targetId,
-		TargetName: targetName,
-		GroupId:    groupId,
-		Details:    details,
-		Ip:         ip,
-		CreatedAt:  time.Now().UnixMilli(),
-	}
-	return s.db().Create(row).Error
+	return nil
 }
 
 type ActivityFilter struct {

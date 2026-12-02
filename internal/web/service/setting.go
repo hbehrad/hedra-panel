@@ -104,6 +104,7 @@ var defaultValueMap = map[string]string{
 	"tgBotRequiredChannels":       "",
 	"tgBotAPIServer":              "",
 	"tgBotChatId":                 "",
+	"shopName":                    "HEDRA Shop",
 	"shopCardNumber":              "",
 	"shopCardHolder":              "",
 	"shopCurrency":                "Toman",

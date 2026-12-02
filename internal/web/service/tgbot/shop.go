@@ -44,7 +44,11 @@ func (t *Tgbot) screenShopHome(chatID, userID int64, delivery ...screenDelivery)
 	if err != nil {
 		user, err = shops.EnsureUser(userID, "", "")
 	}
-	body := "<b>فروشگاه سرویس</b>\nاز گزینه‌های زیر استفاده کنید."
+	shopName := "HEDRA Shop"
+	if config, configErr := shops.GetConfig(); configErr == nil && config.ShopName != "" {
+		shopName = config.ShopName
+	}
+	body := "<b>" + html.EscapeString(shopName) + "</b>\nاز گزینه‌های زیر استفاده کنید."
 	if err == nil {
 		body += fmt.Sprintf("\nموجودی کیف پول: <b>%d تومان</b>", user.BalanceToman)
 	}

@@ -6235,6 +6235,7 @@
                 "example": {
                   "success": true,
                   "obj": {
+                    "shopName": "HEDRA Shop",
                     "cardNumber": "6037991234566789",
                     "cardHolder": "Example",
                     "currency": "Toman"
@@ -6259,6 +6260,7 @@
                 "type": "object"
               },
               "example": {
+                "shopName": "HEDRA Shop",
                 "cardNumber": "6037991234566789",
                 "cardHolder": "Example",
                 "currency": "Toman"
@@ -6286,6 +6288,7 @@
                 "example": {
                   "success": true,
                   "obj": {
+                    "shopName": "HEDRA Shop",
                     "cardNumber": "6037991234566789",
                     "cardHolder": "Example",
                     "currency": "Toman"
@@ -8190,52 +8193,6 @@
                       "type": "string"
                     },
                     "obj": {}
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/panel/api/inbounds/activity": {
-      "post": {
-        "tags": [
-          "Inbounds"
-        ],
-        "summary": "Audit-log page for the panel: newest first, with optional actorType, actorId, action, groupId, since (unix ms) and limit filters. Panel-admin only — a reseller reading the log could learn the identities of other resellers.",
-        "operationId": "post_panel_api_inbounds_activity",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "msg": {
-                      "type": "string"
-                    },
-                    "obj": {}
-                  }
-                },
-                "example": {
-                  "success": true,
-                  "obj": {
-                    "items": [
-                      {
-                        "id": 1,
-                        "actorType": "reseller",
-                        "actorName": "milad",
-                        "action": "client.create",
-                        "targetType": "client",
-                        "targetName": "alice@x"
-                      }
-                    ],
-                    "total": 1
                   }
                 }
               }

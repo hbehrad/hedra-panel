@@ -128,6 +128,7 @@ interface ShopUser {
 }
 
 interface ShopConfig {
+  shopName: string;
   cardNumber: string;
   cardHolder: string;
   currency: string;
@@ -149,7 +150,12 @@ const DEFAULT_PLAN: PlanFormValues = {
   isTrial: false,
 };
 
-const DEFAULT_CONFIG: ShopConfig = { cardNumber: '', cardHolder: '', currency: '' };
+const DEFAULT_CONFIG: ShopConfig = {
+  shopName: 'HEDRA Shop',
+  cardNumber: '',
+  cardHolder: '',
+  currency: '',
+};
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'processing',
@@ -369,6 +375,7 @@ export default function ShopPage() {
   useEffect(() => {
     if (configQuery.data) {
       configForm.setFieldsValue({
+        shopName: configQuery.data.shopName ?? 'HEDRA Shop',
         cardNumber: configQuery.data.cardNumber ?? '',
         cardHolder: configQuery.data.cardHolder ?? '',
         currency: configQuery.data.currency ?? '',
@@ -1021,12 +1028,26 @@ export default function ShopPage() {
                           initialValues={DEFAULT_CONFIG}
                           onFinish={(values) =>
                             configMutation.mutate({
+                              shopName: values.shopName.trim(),
                               cardNumber: values.cardNumber.trim(),
                               cardHolder: values.cardHolder.trim(),
                               currency: values.currency.trim(),
                             })
                           }
                         >
+                          <Form.Item
+                            name="shopName"
+                            label={t('pages.shop.settings.shopName')}
+                            rules={[
+                              {
+                                required: true,
+                                whitespace: true,
+                                message: requiredMessage(t('pages.shop.settings.shopName')),
+                              },
+                            ]}
+                          >
+                            <Input maxLength={128} placeholder="HEDRA Shop" />
+                          </Form.Item>
                           <Form.Item
                             name="cardNumber"
                             label={t('pages.shop.settings.cardNumber')}

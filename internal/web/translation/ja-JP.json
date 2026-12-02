@@ -133,7 +133,6 @@
     "themeSystem": "システム",
     "groupReport": "Group Traffic Report",
     "resellers": "Resellers",
-    "activity": "Activity Log",
     "shop": "Telegram Shop"
   },
   "pages": {
@@ -2869,7 +2868,8 @@
         "currencyPlaceholder": "e.g. IRT",
         "saveSuccess": "Payment settings saved successfully.",
         "saveError": "Unable to save payment settings.",
-        "descriptionText": "Bank card details shown to Telegram buyers for manual card-to-card payments."
+        "descriptionText": "Bank card details shown to Telegram buyers for manual card-to-card payments.",
+        "shopName": "Shop name"
       },
       "validation": {
         "required": "{{field}} is required.",

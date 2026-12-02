@@ -79,7 +79,6 @@ export const PALETTE_KEYWORDS: Record<string, string[]> = {
   '/groups': ['groups', 'tags', 'batch', 'inbound groups'],
   '/report/groups': ['group report', 'traffic report', 'group traffic', 'usage'],
   '/resellers': ['resellers', 'reseller', 'dealers', 'partners', 'scope'],
-  '/activity': ['activity', 'audit', 'log', 'history'],
   '/nodes': ['nodes', 'servers', 'cluster', 'remote nodes'],
   '/hosts': ['hosts', 'sni', 'domains'],
   '/outbound': ['outbounds', 'freedom', 'blackhole', 'socks', 'http', 'warp', 'nord', 'pia'],

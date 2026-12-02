@@ -257,16 +257,16 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/config',
         summary: 'Read the card-to-card details shown to Telegram buyers. Panel-admin only.',
         response:
-          '{\n  "success": true,\n  "obj": { "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
+          '{\n  "success": true,\n  "obj": { "shopName": "HEDRA Shop", "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/config',
         summary:
           'Save card-to-card settings. The existing Telegram bot token and admin chats are reused.',
-        body: '{\n  "cardNumber": "6037991234566789",\n  "cardHolder": "Example",\n  "currency": "Toman"\n}',
+        body: '{\n  "shopName": "HEDRA Shop",\n  "cardNumber": "6037991234566789",\n  "cardHolder": "Example",\n  "currency": "Toman"\n}',
         response:
-          '{\n  "success": true,\n  "obj": { "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
+          '{\n  "success": true,\n  "obj": { "shopName": "HEDRA Shop", "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
       },
       {
         method: 'GET',
@@ -543,14 +543,6 @@ export const sections: readonly Section[] = [
           'Detach one client from a group. Panel-admin only: detaching hands the client to no reseller at all, so it is not a reseller’s decision.',
         params: [{ name: 'id', in: 'path', type: 'number', desc: 'Inbound group ID.' }],
         body: '{\n  "clientId": 12\n}',
-      },
-      {
-        method: 'POST',
-        path: '/panel/api/inbounds/activity',
-        summary:
-          'Audit-log page for the panel: newest first, with optional actorType, actorId, action, groupId, since (unix ms) and limit filters. Panel-admin only — a reseller reading the log could learn the identities of other resellers.',
-        response:
-          '{\n  "success": true,\n  "obj": {\n    "items": [\n      { "id": 1, "actorType": "reseller", "actorName": "milad", "action": "client.create", "targetType": "client", "targetName": "alice@x" }\n    ],\n    "total": 1\n  }\n}',
       },
       {
         method: 'POST',

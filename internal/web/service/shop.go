@@ -24,6 +24,7 @@ var (
 // shopCardHolder and shopCurrency. The existing tgBotToken/tgBotChatId settings
 // remain the only Telegram bot credentials and administrator list.
 type ShopConfig struct {
+	ShopName   string `json:"shopName"`
 	CardNumber string `json:"cardNumber"`
 	CardHolder string `json:"cardHolder"`
 	Currency   string `json:"currency"`
@@ -62,6 +63,14 @@ func (s *ShopService) db() *gorm.DB { return database.GetDB() }
 
 func (s *ShopService) GetConfig() (ShopConfig, error) {
 	settings := &SettingService{}
+	shopName, err := settings.getString("shopName")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	shopName = strings.TrimSpace(shopName)
+	if shopName == "" {
+		shopName = "HEDRA Shop"
+	}
 	cardNumber, err := settings.getString("shopCardNumber")
 	if err != nil {
 		return ShopConfig{}, err
@@ -78,21 +87,25 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if currency == "" {
 		currency = "Toman"
 	}
-	return ShopConfig{CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency}, nil
+	return ShopConfig{ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency}, nil
 }
 
 func (s *ShopService) SaveConfig(config ShopConfig) error {
-	if len(config.CardNumber) > 128 || len(config.CardHolder) > 256 || len(config.Currency) > 32 {
+	if len(config.ShopName) > 128 || len(config.CardNumber) > 128 || len(config.CardHolder) > 256 || len(config.Currency) > 32 {
 		return errors.New("shop card configuration is too long")
 	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		for key, value := range map[string]string{
+			"shopName":       strings.TrimSpace(config.ShopName),
 			"shopCardNumber": strings.TrimSpace(config.CardNumber),
 			"shopCardHolder": strings.TrimSpace(config.CardHolder),
 			"shopCurrency":   strings.TrimSpace(config.Currency),
 		} {
 			if key == "shopCurrency" && value == "" {
 				value = "Toman"
+			}
+			if key == "shopName" && value == "" {
+				value = "HEDRA Shop"
 			}
 			var row model.Setting
 			err := tx.Where("key = ?", key).First(&row).Error

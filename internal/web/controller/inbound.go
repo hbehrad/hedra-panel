@@ -127,7 +127,6 @@ func (a *InboundController) initRouter(g *gin.RouterGroup) {
 	// Reseller management and the audit log are admin-only: a reseller that
 	// could rewrite the reseller table would grant itself any group.
 	g.POST("/resellers", middleware.RequireAdmin(), a.resellerAction)
-	g.POST("/activity", middleware.RequireAdmin(), a.listActivity)
 }
 
 // getInbounds retrieves the list of inbounds for the logged-in user.
@@ -965,33 +964,6 @@ func (a *InboundController) resellerAction(c *gin.Context) {
 	default:
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("unknown action"))
 	}
-}
-
-// ========== Activity log ==========
-
-func (a *InboundController) listActivity(c *gin.Context) {
-	svc := service.ActivityService{}
-	f := service.ActivityFilter{Limit: 50}
-	f.ActorType = c.Query("actorType")
-	if v, err := strconv.Atoi(c.Query("actorId")); err == nil {
-		f.ActorId = v
-	}
-	f.Action = c.Query("action")
-	if v, err := strconv.Atoi(c.Query("groupId")); err == nil {
-		f.GroupId = v
-	}
-	if v, err := strconv.ParseInt(c.Query("since"), 10, 64); err == nil {
-		f.Since = v
-	}
-	if v, err := strconv.Atoi(c.Query("limit")); err == nil {
-		f.Limit = v
-	}
-	rows, total, err := svc.List(f)
-	if err != nil {
-		jsonMsg(c, I18nWeb(c, "get"), err)
-		return
-	}
-	jsonObj(c, gin.H{"items": rows, "total": total}, nil)
 }
 
 // ========== Reseller-scoped helpers ==========
