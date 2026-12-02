@@ -13,6 +13,7 @@ type ShopPlan struct {
 	GroupId      int    `json:"groupId" gorm:"column:group_id;index;not null"`
 	ClientGroup  string `json:"clientGroup" gorm:"column:client_group;default:''"`
 	Enable       bool   `json:"enable" gorm:"default:true;index"`
+	IsTrial      bool   `json:"isTrial" gorm:"column:is_trial;default:false;index"`
 	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
 	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
@@ -36,6 +37,7 @@ func (ShopUser) TableName() string { return "shop_users" }
 const (
 	ShopOrderTypePurchase = "purchase"
 	ShopOrderTypeRenew    = "renew"
+	ShopOrderTypeTrial    = "trial"
 
 	ShopPaymentWallet = "wallet"
 	ShopPaymentCard   = "card"
@@ -89,3 +91,16 @@ type ShopOrder struct {
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }
+
+// ShopTrialClaim is a permanent, unique lifetime marker. Orders may be deleted
+// or plans edited, but a Telegram ID can never receive a second free trial.
+type ShopTrialClaim struct {
+	Id          int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	TelegramID  int64  `json:"telegramId" gorm:"column:telegram_id;uniqueIndex;not null"`
+	OrderId     int    `json:"orderId" gorm:"column:order_id;index"`
+	ClientId    int    `json:"clientId" gorm:"column:client_id;index"`
+	ClientEmail string `json:"clientEmail" gorm:"column:client_email"`
+	CreatedAt   int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (ShopTrialClaim) TableName() string { return "shop_trial_claims" }

@@ -99,6 +99,7 @@ func allModels() []any {
 		&model.ShopPlan{},
 		&model.ShopUser{},
 		&model.ShopOrder{},
+		&model.ShopTrialClaim{},
 	}
 }
 

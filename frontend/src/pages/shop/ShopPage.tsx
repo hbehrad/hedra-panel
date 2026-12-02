@@ -68,6 +68,7 @@ interface ShopPlan {
   groupId: number;
   clientGroup: string;
   enable: boolean;
+  isTrial: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -82,6 +83,7 @@ interface PlanPayload {
   groupId: number;
   clientGroup: string;
   enable: boolean;
+  isTrial: boolean;
 }
 
 interface PlanFormValues {
@@ -93,6 +95,7 @@ interface PlanFormValues {
   groupId?: number;
   clientGroup: string;
   enable: boolean;
+  isTrial: boolean;
 }
 
 interface ShopOrder {
@@ -143,6 +146,7 @@ const DEFAULT_PLAN: PlanFormValues = {
   groupId: undefined,
   clientGroup: '',
   enable: true,
+  isTrial: false,
 };
 
 const DEFAULT_CONFIG: ShopConfig = { cardNumber: '', cardHolder: '', currency: '' };
@@ -351,6 +355,7 @@ export default function ShopPage() {
               groupId: editingPlan.groupId,
               clientGroup: editingPlan.clientGroup ?? '',
               enable: Boolean(editingPlan.enable),
+              isTrial: Boolean(editingPlan.isTrial),
             }
           : DEFAULT_PLAN,
       );
@@ -452,10 +457,11 @@ export default function ShopPage() {
       description: values.description.trim(),
       trafficBytes: Math.round(values.trafficGB * BYTES_PER_GB),
       durationDays: Math.trunc(values.durationDays),
-      priceToman: Math.trunc(values.priceToman),
+      priceToman: values.isTrial ? 0 : Math.trunc(values.priceToman),
       groupId: values.groupId,
       clientGroup: values.clientGroup.trim(),
       enable: values.enable,
+      isTrial: values.isTrial,
     };
     savePlanMutation.mutate(payload);
   };
@@ -470,6 +476,7 @@ export default function ShopPage() {
       groupId: plan.groupId,
       clientGroup: plan.clientGroup ?? '',
       enable,
+      isTrial: Boolean(plan.isTrial),
     });
   };
   const submitBalance = (values: BalanceFormValues) => {
@@ -540,6 +547,17 @@ export default function ShopPage() {
         const text = displayText(value);
         return text === EMPTY_DASH ? text : <Tag color="purple">{text}</Tag>;
       },
+    },
+    {
+      title: t('pages.shop.orders.kind'),
+      key: 'isTrial',
+      width: 110,
+      render: (_, plan) =>
+        plan.isTrial ? (
+          <Tag color="green">{t('pages.shop.orders.trial')}</Tag>
+        ) : (
+          <Tag>{t('pages.shop.orders.purchase')}</Tag>
+        ),
     },
     {
       title: t('pages.shop.enabled'),
@@ -653,6 +671,7 @@ export default function ShopPage() {
         const kind = typeof value === 'string' ? value.trim().toLowerCase() : '';
         if (kind === 'purchase') return <Tag color="blue">{t('pages.shop.orders.purchase')}</Tag>;
         if (kind === 'renew') return <Tag color="cyan">{t('pages.shop.orders.renew')}</Tag>;
+        if (kind === 'trial') return <Tag color="green">{t('pages.shop.orders.trial')}</Tag>;
         return displayText(value);
       },
     },
@@ -1224,6 +1243,14 @@ export default function ShopPage() {
             extra={t('pages.shop.plans.clientGroupHint')}
           >
             <Input allowClear maxLength={100} />
+          </Form.Item>
+          <Form.Item
+            name="isTrial"
+            label={t('pages.shop.plans.isTrial')}
+            extra={t('pages.shop.plans.isTrialHint')}
+            valuePropName="checked"
+          >
+            <Switch />
           </Form.Item>
           <Form.Item name="enable" label={t('pages.shop.enabled')} valuePropName="checked">
             <Switch

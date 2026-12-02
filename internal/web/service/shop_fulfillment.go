@@ -94,7 +94,7 @@ func (s *ShopService) fulfillClientOrder(order *model.ShopOrder) (bool, error) {
 		return false, errors.New("nil shop order")
 	}
 	switch order.Type {
-	case model.ShopOrderTypePurchase:
+	case model.ShopOrderTypePurchase, model.ShopOrderTypeTrial:
 		return s.fulfillShopPurchase(order)
 	case model.ShopOrderTypeRenew:
 		return s.fulfillShopRenewal(order)

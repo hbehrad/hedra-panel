@@ -146,7 +146,13 @@ func (s *ShopService) ListPlans() ([]model.ShopPlan, error) {
 
 func (s *ShopService) EnabledPlans() ([]model.ShopPlan, error) {
 	rows := make([]model.ShopPlan, 0)
-	err := s.db().Where("enable = ?", true).Order("price_toman asc, id asc").Find(&rows).Error
+	err := s.db().Where("enable = ? AND is_trial = ?", true, false).Order("price_toman asc, id asc").Find(&rows).Error
+	return rows, err
+}
+
+func (s *ShopService) EnabledTrialPlans() ([]model.ShopPlan, error) {
+	rows := make([]model.ShopPlan, 0)
+	err := s.db().Where("enable = ? AND is_trial = ?", true, true).Order("id asc").Find(&rows).Error
 	return rows, err
 }
 
@@ -316,6 +322,9 @@ func (s *ShopService) Quote(buyerTelegramID int64, planID int) (*ShopQuote, erro
 	}
 	if err := ValidateShopPlan(&plan); err != nil {
 		return nil, err
+	}
+	if plan.IsTrial {
+		return nil, errors.New("trial plans cannot be purchased")
 	}
 	// Deliberately keyed only by the buyer's own Telegram ID. Client/inbound
 	// scope is not consulted and can never confer a reseller discount.
@@ -616,6 +625,9 @@ func (s *ShopService) runClaimedFulfillment(order *model.ShopOrder) (*ShopFulfil
 	}
 	order.Status = model.ShopStatusCompleted
 	order.CompletedAt = now
+	// The claim already contains the unique order/user identity; client metadata
+	// is informational only and must not turn a delivered trial into an error.
+	_ = s.recordTrialClaim(order)
 	return &ShopFulfillmentResult{Order: order, NeedRestart: needRestart, Delivered: true}, nil
 }
 

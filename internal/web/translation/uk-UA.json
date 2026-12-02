@@ -2809,7 +2809,9 @@
         "deleteConfirmTitle": "Delete this plan?",
         "deleteConfirmDescription": "Delete \"{{name}}\"? This action cannot be undone.",
         "empty": "No shop plans yet.",
-        "descriptionLabel": "Description"
+        "descriptionLabel": "Description",
+        "isTrial": "Free trial",
+        "isTrialHint": "Each Telegram user can claim this plan only once in their lifetime. Traffic, duration and inbound group come from this plan; its price becomes zero."
       },
       "orders": {
         "buyer": "Buyer",
@@ -2841,7 +2843,8 @@
         "statusDelivering": "Delivering",
         "error": "Error",
         "empty": "No shop orders found.",
-        "orderId": "Order ID"
+        "orderId": "Order ID",
+        "trial": "Free trial"
       },
       "users": {
         "telegramId": "Telegram ID",

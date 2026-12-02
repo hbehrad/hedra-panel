@@ -48,7 +48,17 @@ func (t *Tgbot) screenShopHome(chatID, userID int64, delivery ...screenDelivery)
 	if err == nil {
 		body += fmt.Sprintf("\nموجودی کیف پول: <b>%d تومان</b>", user.BalanceToman)
 	}
-	t.renderScreen(chatID, t.rootScreen("shop", body, shopMenuRows()...), delivery...)
+	rows := shopMenuRows()
+	if trials, trialErr := shops.EnabledTrialPlans(); trialErr == nil && len(trials) > 0 {
+		trialRows := make([][]telego.InlineKeyboardButton, 0, len(trials))
+		for _, plan := range trials {
+			trialRows = append(trialRows, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton("🎁 تست رایگان: "+plan.Name).WithCallbackData(fmt.Sprintf("shop_trial:%d", plan.Id)),
+			))
+		}
+		rows = append(trialRows, rows...)
+	}
+	t.renderScreen(chatID, t.rootScreen("shop", body, rows...), delivery...)
 }
 
 func (t *Tgbot) screenShopPlans(chatID, userID int64, renewal bool) {
@@ -286,6 +296,12 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.screenShopWallet(chatID, query.From.ID, query.From.Username, query.From.FirstName)
 	case shopCallbackServices:
 		t.screenClientHome(chatID, query.From.ID)
+	case "shop_trial":
+		planID, ok := numeric(1)
+		if !ok {
+			return true
+		}
+		t.handleShopTrial(chatID, query.From, planID)
 	case "shop_plan":
 		if id, ok := numeric(1); ok {
 			t.screenShopInvoice(chatID, query.From.ID, id, 0)
@@ -326,6 +342,33 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.sendCallbackAnswerTgBot(query.ID, "عملیات نامعتبر است.")
 	}
 	return true
+}
+
+func (t *Tgbot) handleShopTrial(chatID int64, buyer telego.User, planID int) {
+	shops := &service.ShopService{}
+	order, err := shops.CreateTrialOrder(buyer.ID, buyer.Username, buyer.FirstName, planID)
+	if err != nil {
+		if err == service.ErrShopTrialAlreadyClaimed {
+			t.sendNotice(chatID, "شما قبلاً تست رایگان دریافت کرده‌اید. هر کاربر فقط یک‌بار در تمام عمرش می‌تواند تست رایگان بگیرد.")
+		} else {
+			t.sendNotice(chatID, "ساخت تست رایگان ناموفق بود: "+html.EscapeString(err.Error()))
+		}
+		return
+	}
+	result, err := shops.FulfillOrder(order.Id)
+	if result != nil && result.NeedRestart {
+		t.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		_ = shops.ReleaseTrialClaim(order.Id)
+		t.sendNotice(chatID, "تحویل تست رایگان ناموفق بود؛ می‌توانید دوباره تلاش کنید: "+html.EscapeString(err.Error()))
+		return
+	}
+	if result == nil || !result.Delivered {
+		t.sendNotice(chatID, "این تست قبلاً پردازش شده است.")
+		return
+	}
+	t.screenShopSuccess(chatID, result.Order, screenSendNew)
 }
 
 func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser, state string) {
