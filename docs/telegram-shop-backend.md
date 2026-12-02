@@ -1,0 +1,51 @@
+# Integrated Telegram shop backend
+
+The shop runs inside the existing Go `tgbot` receiver. It uses the existing
+`tgBotToken`, `tgBotChatId`, proxy/API-server settings and long-polling loop;
+there is no PHP component, second bot, or second bot token.
+
+## Settings
+
+Card-to-card configuration is stored in the existing `settings` table:
+
+- `shopCardNumber` (default empty; card payments are unavailable until set)
+- `shopCardHolder` (default empty)
+- `shopCurrency` (default `Toman`; prices and wallets still use integer Toman)
+
+Administrators manage these through `GET`/`POST /panel/api/shop/config`.
+Telegram token/admin settings are not duplicated in the shop API.
+
+## Panel API
+
+All routes require the normal panel API authentication and `requireAdmin`, and
+return the panel `Msg` envelope (`success`, `msg`, `obj`).
+
+- `GET|POST /panel/api/shop/config`
+- `GET|POST /panel/api/shop/plans`
+- `POST /panel/api/shop/plans/delete/:id`
+- `GET /panel/api/shop/orders` (newest first)
+- `GET /panel/api/shop/users`
+- `POST /panel/api/shop/users/balance` with
+  `{ "telegramId": 123, "amountToman": 50000 }`; the amount is a signed,
+  non-zero delta and an overdraft is rejected.
+
+A plan's `trafficBytes` is bytes (not GB), `priceToman` is an integer, and
+`groupId` selects the existing inbound group used for new-client fan-out.
+Reseller create/update actions additionally accept `telegramId` and
+`discountPercent` (0 through 100). A discount is resolved only by an exact,
+enabled reseller/Telegram buyer ID match.
+
+## Order transitions
+
+Wallet orders debit and enter `processing` atomically, then one worker claims
+`fulfilling`. Card orders move from `awaiting_receipt` to `pending_review` when
+the buyer submits a receipt; an admin approval performs the same single claim.
+Successful delivery ends at `completed`, rejection at `rejected`, and failed
+fulfillment at `failed`. A failed wallet fulfillment refunds its snapshotted
+amount in the same transaction that closes the claim. Repeated callbacks only
+read the resulting state and cannot deliver or refund again.
+
+External client/node writes are intentionally delegated to the existing client
+services. As with other panel client fan-out operations, those external writes
+are not one distributed database transaction; the order error and wallet refund
+are recorded if any step reports failure.

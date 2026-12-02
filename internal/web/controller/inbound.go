@@ -885,14 +885,16 @@ func (a *InboundController) getGroupTrafficReport(c *gin.Context) {
 
 func (a *InboundController) resellerAction(c *gin.Context) {
 	var body struct {
-		Action       string   `json:"action"`
-		ID           int      `json:"id"`
-		Username     string   `json:"username"`
-		Password     string   `json:"password"`
-		Note         string   `json:"note"`
-		Enable       *bool    `json:"enable"`
-		GroupIds     []int    `json:"groupIds"`
-		ClientGroups []string `json:"clientGroups"`
+		Action          string   `json:"action"`
+		ID              int      `json:"id"`
+		Username        string   `json:"username"`
+		Password        string   `json:"password"`
+		Note            string   `json:"note"`
+		Enable          *bool    `json:"enable"`
+		GroupIds        []int    `json:"groupIds"`
+		ClientGroups    []string `json:"clientGroups"`
+		TelegramID      *int64   `json:"telegramId"`
+		DiscountPercent *int     `json:"discountPercent"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -908,7 +910,15 @@ func (a *InboundController) resellerAction(c *gin.Context) {
 		}
 		jsonObj(c, list, nil)
 	case "create":
-		rec, err := svc.CreateReseller(body.Username, body.Password, body.Note, body.GroupIds, body.ClientGroups)
+		var telegramID int64
+		var discountPercent int
+		if body.TelegramID != nil {
+			telegramID = *body.TelegramID
+		}
+		if body.DiscountPercent != nil {
+			discountPercent = *body.DiscountPercent
+		}
+		rec, err := svc.CreateResellerWithShop(body.Username, body.Password, body.Note, body.GroupIds, body.ClientGroups, telegramID, discountPercent)
 		if err != nil {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
@@ -919,7 +929,25 @@ func (a *InboundController) resellerAction(c *gin.Context) {
 			jsonMsg(c, I18nWeb(c, "get"), errors.New("id is required"))
 			return
 		}
-		if err := svc.UpdateReseller(body.ID, body.Username, body.Password, body.Note, body.Enable, body.GroupIds, body.ClientGroups); err != nil {
+		var err error
+		if body.TelegramID == nil && body.DiscountPercent == nil {
+			err = svc.UpdateReseller(body.ID, body.Username, body.Password, body.Note, body.Enable, body.GroupIds, body.ClientGroups)
+		} else {
+			var current *service.ResellerRecord
+			current, err = svc.GetReseller(body.ID)
+			if err == nil {
+				telegramID := current.TelegramID
+				discountPercent := current.DiscountPercent
+				if body.TelegramID != nil {
+					telegramID = *body.TelegramID
+				}
+				if body.DiscountPercent != nil {
+					discountPercent = *body.DiscountPercent
+				}
+				err = svc.UpdateResellerWithShop(body.ID, body.Username, body.Password, body.Note, body.Enable, body.GroupIds, body.ClientGroups, telegramID, discountPercent)
+			}
+		}
+		if err != nil {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 			return
 		}

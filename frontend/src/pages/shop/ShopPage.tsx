@@ -1,0 +1,1319 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Form,
+  Input,
+  InputNumber,
+  Layout,
+  Modal,
+  Popconfirm,
+  Row,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import type { ColumnsType } from 'antd/es/table';
+import {
+  CreditCardOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  ProfileOutlined,
+  ReloadOutlined,
+  ShopOutlined,
+  ShoppingOutlined,
+  TeamOutlined,
+  WalletOutlined,
+} from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import AppSidebar from '@/layouts/AppSidebar';
+import { HttpUtil } from '@/utils';
+import type { InboundGroup } from '@/schemas/inbound';
+
+const BYTES_PER_GB = 1024 ** 3;
+const JSON_OPTIONS = {
+  headers: { 'Content-Type': 'application/json' },
+  silent: true,
+} as const;
+const EMPTY_DASH = '—';
+
+const QUERY_KEYS = {
+  plans: ['shop', 'plans'] as const,
+  orders: ['shop', 'orders'] as const,
+  users: ['shop', 'users'] as const,
+  config: ['shop', 'config'] as const,
+  groups: ['inbound-groups'] as const,
+};
+
+type ShopTab = 'plans' | 'orders' | 'users' | 'settings';
+type Timestamp = number | string | null | undefined;
+
+interface ShopPlan {
+  id: number;
+  name: string;
+  description: string;
+  trafficBytes: number;
+  durationDays: number;
+  priceToman: number;
+  groupId: number;
+  clientGroup: string;
+  enable: boolean;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+interface PlanPayload {
+  id?: number;
+  name: string;
+  description: string;
+  trafficBytes: number;
+  durationDays: number;
+  priceToman: number;
+  groupId: number;
+  clientGroup: string;
+  enable: boolean;
+}
+
+interface PlanFormValues {
+  name: string;
+  description: string;
+  trafficGB: number;
+  durationDays: number;
+  priceToman: number;
+  groupId?: number;
+  clientGroup: string;
+  enable: boolean;
+}
+
+interface ShopOrder {
+  id: number | string;
+  telegramId?: number | string | null;
+  buyerTelegramId?: number | string | null;
+  username?: string | null;
+  buyerUsername?: string | null;
+  planName: string | null;
+  clientEmail: string | null;
+  kind?: string | null;
+  type?: string | null;
+  status: string | null;
+  paymentMethod: string | null;
+  amountToman: number | string | null;
+  discountPercent: number | string | null;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  error: string | null;
+}
+
+interface ShopUser {
+  id: number;
+  telegramId: number;
+  username: string | null;
+  firstName: string | null;
+  balanceToman: number | string | null;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+interface ShopConfig {
+  cardNumber: string;
+  cardHolder: string;
+  currency: string;
+}
+
+interface BalanceFormValues {
+  amountToman: number | null;
+}
+
+const DEFAULT_PLAN: PlanFormValues = {
+  name: '',
+  description: '',
+  trafficGB: 0,
+  durationDays: 30,
+  priceToman: 0,
+  groupId: undefined,
+  clientGroup: '',
+  enable: true,
+};
+
+const DEFAULT_CONFIG: ShopConfig = { cardNumber: '', cardHolder: '', currency: '' };
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: 'processing',
+  awaiting_payment: 'warning',
+  awaiting_receipt: 'warning',
+  awaiting_review: 'warning',
+  pending_review: 'warning',
+  processing: 'processing',
+  delivering: 'processing',
+  fulfilling: 'processing',
+  paid: 'success',
+  success: 'success',
+  completed: 'success',
+  failed: 'error',
+  canceled: 'error',
+  cancelled: 'error',
+  expired: 'warning',
+  refunded: 'purple',
+  rejected: 'error',
+};
+
+const STATUS_TRANSLATIONS: Record<string, string> = {
+  pending: 'pages.shop.orders.statusPending',
+  awaiting_payment: 'pages.shop.orders.statusAwaitingPayment',
+  awaiting_receipt: 'pages.shop.orders.statusAwaitingReceipt',
+  awaiting_review: 'pages.shop.orders.statusAwaitingReview',
+  pending_review: 'pages.shop.orders.statusAwaitingReview',
+  processing: 'pages.shop.orders.statusProcessing',
+  delivering: 'pages.shop.orders.statusDelivering',
+  fulfilling: 'pages.shop.orders.statusDelivering',
+  paid: 'pages.shop.orders.statusPaid',
+  success: 'pages.shop.orders.statusSuccess',
+  completed: 'pages.shop.orders.statusCompleted',
+  failed: 'pages.shop.orders.statusFailed',
+  canceled: 'pages.shop.orders.statusCancelled',
+  cancelled: 'pages.shop.orders.statusCancelled',
+  expired: 'pages.shop.orders.statusExpired',
+  refunded: 'pages.shop.orders.statusRefunded',
+  rejected: 'pages.shop.orders.statusRejected',
+};
+
+function finiteNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const result = Number(value);
+  return Number.isFinite(result) ? result : null;
+}
+
+function displayText(value: unknown): string {
+  if (value === null || value === undefined) return EMPTY_DASH;
+  const text = String(value).trim();
+  return text || EMPTY_DASH;
+}
+
+function displayUsername(username: unknown): string {
+  if (username === null || username === undefined) return EMPTY_DASH;
+  const normalized = String(username).trim().replace(/^@+/, '');
+  return normalized ? `@${normalized}` : EMPTY_DASH;
+}
+
+function formatDate(value: Timestamp, formatter: Intl.DateTimeFormat): string {
+  const numeric = finiteNumber(value);
+  if (numeric === null || numeric === 0) return EMPTY_DASH;
+  const milliseconds = Math.abs(numeric) < 100_000_000_000 ? numeric * 1000 : numeric;
+  const date = new Date(milliseconds);
+  return Number.isNaN(date.getTime()) ? EMPTY_DASH : formatter.format(date);
+}
+
+function normalizedStatus(status: unknown): string {
+  return typeof status === 'string'
+    ? status
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+    : '';
+}
+
+function errorText(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+async function fetchList<T>(url: string, fallbackMessage: string): Promise<T[]> {
+  const msg = await HttpUtil.get<T[]>(url, undefined, { silent: true });
+  if (!msg.success) throw new Error(msg.msg || fallbackMessage);
+  return Array.isArray(msg.obj) ? msg.obj : [];
+}
+
+function QueryErrorAlert({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return (
+    <Alert
+      type="error"
+      showIcon
+      style={{ marginBottom: 16 }}
+      title={errorText(error, t('pages.shop.loadError'))}
+      action={
+        <Button size="small" onClick={onRetry}>
+          {t('pages.shop.retry')}
+        </Button>
+      }
+    />
+  );
+}
+
+export default function ShopPage() {
+  const { t, i18n } = useTranslation();
+  const [messageApi, messageContextHolder] = message.useMessage();
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<ShopTab>('plans');
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<ShopPlan | null>(null);
+  const [selectedUser, setSelectedUser] = useState<ShopUser | null>(null);
+  const [planForm] = Form.useForm<PlanFormValues>();
+  const [balanceForm] = Form.useForm<BalanceFormValues>();
+  const [configForm] = Form.useForm<ShopConfig>();
+  const amountDelta = Form.useWatch('amountToman', balanceForm);
+
+  const locale = i18n.resolvedLanguage || i18n.language || 'en-US';
+  const moneyFormatter = useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
+    [locale],
+  );
+  const decimalFormatter = useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }),
+    [locale],
+  );
+  const dateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+    [locale],
+  );
+
+  const money = (value: unknown) => {
+    const numeric = finiteNumber(value);
+    return numeric === null
+      ? EMPTY_DASH
+      : `${moneyFormatter.format(numeric)} ${t('pages.shop.toman')}`;
+  };
+  const traffic = (value: unknown) => {
+    const numeric = finiteNumber(value);
+    return numeric === null
+      ? EMPTY_DASH
+      : `${decimalFormatter.format(numeric / BYTES_PER_GB)} ${t('pages.shop.gb')}`;
+  };
+  const date = (value: Timestamp) => formatDate(value, dateFormatter);
+  const requiredMessage = (field: string) => t('pages.shop.validation.required', { field });
+
+  const plansQuery = useQuery({
+    queryKey: QUERY_KEYS.plans,
+    queryFn: () => fetchList<ShopPlan>('/panel/api/shop/plans', t('pages.shop.loadError')),
+    enabled: activeTab === 'plans',
+    staleTime: 10_000,
+  });
+  const ordersQuery = useQuery({
+    queryKey: QUERY_KEYS.orders,
+    queryFn: () => fetchList<ShopOrder>('/panel/api/shop/orders', t('pages.shop.loadError')),
+    enabled: activeTab === 'orders',
+    staleTime: 10_000,
+  });
+  const usersQuery = useQuery({
+    queryKey: QUERY_KEYS.users,
+    queryFn: () => fetchList<ShopUser>('/panel/api/shop/users', t('pages.shop.loadError')),
+    enabled: activeTab === 'users',
+    staleTime: 10_000,
+  });
+  const configQuery = useQuery({
+    queryKey: QUERY_KEYS.config,
+    queryFn: async () => {
+      const msg = await HttpUtil.get<ShopConfig>('/panel/api/shop/config', undefined, {
+        silent: true,
+      });
+      if (!msg.success) throw new Error(msg.msg || t('pages.shop.loadError'));
+      return msg.obj ?? DEFAULT_CONFIG;
+    },
+    enabled: activeTab === 'settings',
+    staleTime: 30_000,
+  });
+  const groupsQuery = useQuery({
+    queryKey: QUERY_KEYS.groups,
+    queryFn: () => fetchList<InboundGroup>('/panel/api/inbounds/groups', t('pages.shop.loadError')),
+    enabled: activeTab === 'plans',
+    staleTime: 30_000,
+  });
+
+  const plans = plansQuery.data ?? [];
+  const orders = ordersQuery.data ?? [];
+  const users = usersQuery.data ?? [];
+  const groups = groupsQuery.data ?? [];
+
+  useEffect(() => {
+    if (planModalOpen) {
+      planForm.setFieldsValue(
+        editingPlan
+          ? {
+              name: editingPlan.name ?? '',
+              description: editingPlan.description ?? '',
+              trafficGB: (finiteNumber(editingPlan.trafficBytes) ?? 0) / BYTES_PER_GB,
+              durationDays: finiteNumber(editingPlan.durationDays) ?? 1,
+              priceToman: finiteNumber(editingPlan.priceToman) ?? 0,
+              groupId: editingPlan.groupId,
+              clientGroup: editingPlan.clientGroup ?? '',
+              enable: Boolean(editingPlan.enable),
+            }
+          : DEFAULT_PLAN,
+      );
+    }
+  }, [editingPlan, planForm, planModalOpen]);
+
+  useEffect(() => {
+    if (selectedUser) balanceForm.setFieldsValue({ amountToman: null });
+  }, [balanceForm, selectedUser]);
+
+  useEffect(() => {
+    if (configQuery.data) {
+      configForm.setFieldsValue({
+        cardNumber: configQuery.data.cardNumber ?? '',
+        cardHolder: configQuery.data.cardHolder ?? '',
+        currency: configQuery.data.currency ?? '',
+      });
+    }
+  }, [configForm, configQuery.data]);
+
+  const invalidatePlans = () => {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans });
+  };
+
+  const savePlanMutation = useMutation({
+    mutationFn: (payload: PlanPayload) =>
+      HttpUtil.post('/panel/api/shop/plans', payload, JSON_OPTIONS),
+    onSuccess: (msg, payload) => {
+      if (!msg.success) {
+        messageApi.error(msg.msg || t('pages.shop.plans.saveError'));
+        return;
+      }
+      messageApi.success(
+        t(payload.id === undefined ? 'pages.shop.plans.created' : 'pages.shop.plans.updated'),
+      );
+      setPlanModalOpen(false);
+      setEditingPlan(null);
+      invalidatePlans();
+    },
+    onError: (error) => messageApi.error(errorText(error, t('pages.shop.plans.saveError'))),
+  });
+
+  const deletePlanMutation = useMutation({
+    mutationFn: (id: number) =>
+      HttpUtil.post(`/panel/api/shop/plans/delete/${id}`, undefined, JSON_OPTIONS),
+    onSuccess: (msg) => {
+      if (!msg.success) {
+        messageApi.error(msg.msg || t('pages.shop.plans.deleteError'));
+        return;
+      }
+      messageApi.success(t('pages.shop.plans.deleted'));
+      invalidatePlans();
+    },
+    onError: (error) => messageApi.error(errorText(error, t('pages.shop.plans.deleteError'))),
+  });
+
+  const balanceMutation = useMutation({
+    mutationFn: (payload: { telegramId: number; amountToman: number }) =>
+      HttpUtil.post('/panel/api/shop/users/balance', payload, JSON_OPTIONS),
+    onSuccess: (msg) => {
+      if (!msg.success) {
+        messageApi.error(msg.msg || t('pages.shop.users.adjustError'));
+        return;
+      }
+      messageApi.success(t('pages.shop.users.adjustSuccess'));
+      setSelectedUser(null);
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
+    },
+    onError: (error) => messageApi.error(errorText(error, t('pages.shop.users.adjustError'))),
+  });
+
+  const configMutation = useMutation({
+    mutationFn: (payload: ShopConfig) =>
+      HttpUtil.post('/panel/api/shop/config', payload, JSON_OPTIONS),
+    onSuccess: (msg) => {
+      if (!msg.success) {
+        messageApi.error(msg.msg || t('pages.shop.settings.saveError'));
+        return;
+      }
+      messageApi.success(t('pages.shop.settings.saveSuccess'));
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.config });
+    },
+    onError: (error) => messageApi.error(errorText(error, t('pages.shop.settings.saveError'))),
+  });
+
+  const openCreatePlan = () => {
+    setEditingPlan(null);
+    setPlanModalOpen(true);
+  };
+  const openEditPlan = (plan: ShopPlan) => {
+    setEditingPlan(plan);
+    setPlanModalOpen(true);
+  };
+  const submitPlan = (values: PlanFormValues) => {
+    if (values.groupId === undefined) return;
+    const payload: PlanPayload = {
+      ...(editingPlan ? { id: editingPlan.id } : {}),
+      name: values.name.trim(),
+      description: values.description.trim(),
+      trafficBytes: Math.round(values.trafficGB * BYTES_PER_GB),
+      durationDays: Math.trunc(values.durationDays),
+      priceToman: Math.trunc(values.priceToman),
+      groupId: values.groupId,
+      clientGroup: values.clientGroup.trim(),
+      enable: values.enable,
+    };
+    savePlanMutation.mutate(payload);
+  };
+  const togglePlan = (plan: ShopPlan, enable: boolean) => {
+    savePlanMutation.mutate({
+      id: plan.id,
+      name: plan.name ?? '',
+      description: plan.description ?? '',
+      trafficBytes: finiteNumber(plan.trafficBytes) ?? 0,
+      durationDays: finiteNumber(plan.durationDays) ?? 0,
+      priceToman: finiteNumber(plan.priceToman) ?? 0,
+      groupId: plan.groupId,
+      clientGroup: plan.clientGroup ?? '',
+      enable,
+    });
+  };
+  const submitBalance = (values: BalanceFormValues) => {
+    if (!selectedUser || values.amountToman === null || values.amountToman === 0) return;
+    balanceMutation.mutate({
+      telegramId: selectedUser.telegramId,
+      amountToman: Math.trunc(values.amountToman),
+    });
+  };
+
+  const planColumns: ColumnsType<ShopPlan> = [
+    {
+      title: t('pages.shop.plans.name'),
+      dataIndex: 'name',
+      key: 'name',
+      width: 180,
+      render: (value: unknown) => <Typography.Text strong>{displayText(value)}</Typography.Text>,
+    },
+    {
+      title: t('pages.shop.plans.descriptionLabel'),
+      dataIndex: 'description',
+      key: 'description',
+      width: 220,
+      ellipsis: true,
+      render: displayText,
+    },
+    {
+      title: t('pages.shop.plans.trafficGB'),
+      dataIndex: 'trafficBytes',
+      key: 'trafficBytes',
+      width: 120,
+      render: traffic,
+    },
+    {
+      title: t('pages.shop.plans.durationDays'),
+      dataIndex: 'durationDays',
+      key: 'durationDays',
+      width: 120,
+      render: (value: unknown) => {
+        const numeric = finiteNumber(value);
+        return numeric === null
+          ? EMPTY_DASH
+          : t('pages.shop.daysValue', { value: decimalFormatter.format(numeric) });
+      },
+    },
+    {
+      title: t('pages.shop.plans.priceToman'),
+      dataIndex: 'priceToman',
+      key: 'priceToman',
+      width: 150,
+      render: money,
+    },
+    {
+      title: t('pages.shop.plans.inboundGroup'),
+      dataIndex: 'groupId',
+      key: 'groupId',
+      width: 160,
+      render: (value: number) => (
+        <Tag color="blue">{groups.find((group) => group.id === value)?.name ?? `#${value}`}</Tag>
+      ),
+    },
+    {
+      title: t('pages.shop.plans.clientGroup'),
+      dataIndex: 'clientGroup',
+      key: 'clientGroup',
+      width: 150,
+      render: (value: unknown) => {
+        const text = displayText(value);
+        return text === EMPTY_DASH ? text : <Tag color="purple">{text}</Tag>;
+      },
+    },
+    {
+      title: t('pages.shop.enabled'),
+      dataIndex: 'enable',
+      key: 'enable',
+      width: 105,
+      render: (value: boolean, plan) => (
+        <Switch
+          checked={Boolean(value)}
+          loading={savePlanMutation.isPending && savePlanMutation.variables?.id === plan.id}
+          disabled={savePlanMutation.isPending}
+          aria-label={t(value ? 'pages.shop.enabled' : 'pages.shop.disabled')}
+          onChange={(checked) => togglePlan(plan, checked)}
+        />
+      ),
+    },
+    {
+      title: t('pages.shop.dates'),
+      key: 'dates',
+      width: 215,
+      render: (_, plan) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text>{date(plan.createdAt)}</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('pages.shop.updatedAt')}: {date(plan.updatedAt)}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t('pages.shop.actions'),
+      key: 'actions',
+      width: 125,
+      fixed: 'right',
+      render: (_, plan) => (
+        <Space size={0}>
+          <Button
+            type="link"
+            size="small"
+            icon={<EditOutlined aria-hidden />}
+            aria-label={t('pages.shop.edit')}
+            onClick={() => openEditPlan(plan)}
+          />
+          <Popconfirm
+            title={t('pages.shop.plans.deleteConfirmTitle')}
+            description={t('pages.shop.plans.deleteConfirmDescription', { name: plan.name })}
+            okText={t('pages.shop.delete')}
+            cancelText={t('pages.shop.cancel')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => deletePlanMutation.mutate(plan.id)}
+          >
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<DeleteOutlined aria-hidden />}
+              aria-label={t('pages.shop.delete')}
+              loading={deletePlanMutation.isPending && deletePlanMutation.variables === plan.id}
+            />
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  const orderColumns: ColumnsType<ShopOrder> = [
+    {
+      title: t('pages.shop.orders.orderId'),
+      dataIndex: 'id',
+      key: 'id',
+      width: 85,
+      render: displayText,
+    },
+    {
+      title: t('pages.shop.orders.buyer'),
+      key: 'buyer',
+      width: 180,
+      render: (_, order) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text>
+            {displayUsername(order.buyerUsername ?? order.username)}
+          </Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('pages.shop.users.telegramId')}:{' '}
+            {displayText(order.buyerTelegramId ?? order.telegramId)}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t('pages.shop.orders.plan'),
+      dataIndex: 'planName',
+      key: 'planName',
+      width: 150,
+      render: displayText,
+    },
+    {
+      title: t('pages.shop.orders.client'),
+      dataIndex: 'clientEmail',
+      key: 'clientEmail',
+      width: 190,
+      ellipsis: true,
+      render: displayText,
+    },
+    {
+      title: t('pages.shop.orders.kind'),
+      key: 'kind',
+      width: 115,
+      render: (_, order) => {
+        const value = order.type ?? order.kind;
+        const kind = typeof value === 'string' ? value.trim().toLowerCase() : '';
+        if (kind === 'purchase') return <Tag color="blue">{t('pages.shop.orders.purchase')}</Tag>;
+        if (kind === 'renew') return <Tag color="cyan">{t('pages.shop.orders.renew')}</Tag>;
+        return displayText(value);
+      },
+    },
+    {
+      title: t('pages.shop.orders.amount'),
+      key: 'amount',
+      width: 175,
+      render: (_, order) => {
+        const discount = finiteNumber(order.discountPercent);
+        return (
+          <Space direction="vertical" size={0}>
+            <Typography.Text strong>{money(order.amountToman)}</Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('pages.shop.orders.discount')}:{' '}
+              {discount === null ? EMPTY_DASH : `${decimalFormatter.format(discount)}%`}
+            </Typography.Text>
+          </Space>
+        );
+      },
+    },
+    {
+      title: t('pages.shop.orders.paymentMethod'),
+      dataIndex: 'paymentMethod',
+      key: 'paymentMethod',
+      width: 125,
+      render: (value: unknown) => {
+        const method = typeof value === 'string' ? value.trim().toLowerCase() : '';
+        if (method === 'wallet') return <Tag color="gold">{t('pages.shop.orders.wallet')}</Tag>;
+        if (method === 'card') return <Tag color="geekblue">{t('pages.shop.orders.card')}</Tag>;
+        return displayText(value);
+      },
+    },
+    {
+      title: t('pages.shop.orders.status'),
+      dataIndex: 'status',
+      key: 'status',
+      width: 140,
+      render: (value: unknown) => {
+        const status = normalizedStatus(value);
+        if (!status) return <Tag>{t('pages.shop.orders.statusUnknown')}</Tag>;
+        const translationKey = STATUS_TRANSLATIONS[status];
+        return (
+          <Tag color={STATUS_COLORS[status] ?? 'default'}>
+            {translationKey ? t(translationKey) : displayText(value)}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: t('pages.shop.dates'),
+      key: 'dates',
+      width: 215,
+      render: (_, order) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text>{date(order.createdAt)}</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('pages.shop.updatedAt')}: {date(order.updatedAt)}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t('pages.shop.orders.error'),
+      dataIndex: 'error',
+      key: 'error',
+      width: 230,
+      render: (value: unknown) => {
+        const text = displayText(value);
+        return text === EMPTY_DASH ? (
+          text
+        ) : (
+          <Typography.Text type="danger" style={{ overflowWrap: 'anywhere' }}>
+            {text}
+          </Typography.Text>
+        );
+      },
+    },
+  ];
+
+  const userColumns: ColumnsType<ShopUser> = [
+    {
+      title: t('pages.shop.users.telegramId'),
+      dataIndex: 'telegramId',
+      key: 'telegramId',
+      width: 160,
+      render: (value: number) => (
+        <Typography.Text copyable={{ text: String(value) }}>{displayText(value)}</Typography.Text>
+      ),
+    },
+    {
+      title: t('pages.shop.users.user'),
+      key: 'user',
+      width: 220,
+      render: (_, user) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text strong>{displayText(user.firstName)}</Typography.Text>
+          <Typography.Text type="secondary">{displayUsername(user.username)}</Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t('pages.shop.users.wallet'),
+      dataIndex: 'balanceToman',
+      key: 'balanceToman',
+      width: 180,
+      render: (value: unknown) => {
+        const numeric = finiteNumber(value);
+        return (
+          <Typography.Text strong type={numeric !== null && numeric < 0 ? 'danger' : undefined}>
+            {money(value)}
+          </Typography.Text>
+        );
+      },
+    },
+    {
+      title: t('pages.shop.dates'),
+      key: 'dates',
+      width: 215,
+      render: (_, user) => (
+        <Space direction="vertical" size={0}>
+          <Typography.Text>{date(user.createdAt)}</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {t('pages.shop.updatedAt')}: {date(user.updatedAt)}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: t('pages.shop.actions'),
+      key: 'actions',
+      width: 165,
+      fixed: 'right',
+      render: (_, user) => (
+        <Button
+          size="small"
+          icon={<WalletOutlined aria-hidden />}
+          onClick={() => setSelectedUser(user)}
+        >
+          {t('pages.shop.users.adjustBalance')}
+        </Button>
+      ),
+    },
+  ];
+
+  const refreshActiveTab = () => {
+    if (activeTab === 'plans') {
+      void plansQuery.refetch();
+      void groupsQuery.refetch();
+    } else if (activeTab === 'orders') void ordersQuery.refetch();
+    else if (activeTab === 'users') void usersQuery.refetch();
+    else void configQuery.refetch();
+  };
+  const activeLoading =
+    activeTab === 'plans'
+      ? plansQuery.isFetching || groupsQuery.isFetching
+      : activeTab === 'orders'
+        ? ordersQuery.isFetching
+        : activeTab === 'users'
+          ? usersQuery.isFetching
+          : configQuery.isFetching;
+
+  const currentBalance = finiteNumber(selectedUser?.balanceToman);
+  const numericDelta = finiteNumber(amountDelta);
+  const projectedBalance =
+    currentBalance !== null && numericDelta !== null ? currentBalance + numericDelta : null;
+
+  return (
+    <Layout className="groups-page">
+      {messageContextHolder}
+      <AppSidebar />
+      <Layout className="content-shell">
+        <Layout.Content id="content-layout" className="content-area">
+          <Card>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 16,
+                marginBottom: 12,
+              }}
+            >
+              <Space size={12} align="start">
+                <div
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 44,
+                    height: 44,
+                    flexShrink: 0,
+                    borderRadius: 12,
+                    color: 'var(--ant-color-primary)',
+                    background: 'var(--ant-color-primary-bg)',
+                    fontSize: 22,
+                  }}
+                >
+                  <ShopOutlined aria-hidden />
+                </div>
+                <div>
+                  <Typography.Title
+                    level={2}
+                    style={{ margin: 0, fontSize: 'clamp(22px, 4vw, 28px)' }}
+                  >
+                    {t('menu.shop')}
+                  </Typography.Title>
+                  <Typography.Text type="secondary">{t('pages.shop.subtitle')}</Typography.Text>
+                </div>
+              </Space>
+              <Space wrap>
+                {activeTab === 'plans' && (
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined aria-hidden />}
+                    onClick={openCreatePlan}
+                  >
+                    {t('pages.shop.plans.add')}
+                  </Button>
+                )}
+                <Button
+                  icon={<ReloadOutlined aria-hidden />}
+                  loading={activeLoading}
+                  onClick={refreshActiveTab}
+                >
+                  {t('pages.shop.refresh')}
+                </Button>
+              </Space>
+            </div>
+
+            <Tabs
+              activeKey={activeTab}
+              onChange={(key) => setActiveTab(key as ShopTab)}
+              items={[
+                {
+                  key: 'plans',
+                  label: (
+                    <Space size={6}>
+                      <ShoppingOutlined aria-hidden />
+                      {t('pages.shop.tabs.plans')}
+                    </Space>
+                  ),
+                  children: (
+                    <>
+                      <QueryErrorAlert
+                        error={plansQuery.error}
+                        onRetry={() => void plansQuery.refetch()}
+                      />
+                      <QueryErrorAlert
+                        error={groupsQuery.error}
+                        onRetry={() => void groupsQuery.refetch()}
+                      />
+                      <Table<ShopPlan>
+                        rowKey="id"
+                        columns={planColumns}
+                        dataSource={plans}
+                        loading={plansQuery.isFetching}
+                        scroll={{ x: 1640 }}
+                        pagination={{ pageSize: 10, showSizeChanger: true }}
+                        locale={{ emptyText: t('pages.shop.plans.empty') }}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  key: 'orders',
+                  label: (
+                    <Space size={6}>
+                      <ProfileOutlined aria-hidden />
+                      {t('pages.shop.tabs.orders')}
+                    </Space>
+                  ),
+                  children: (
+                    <>
+                      <QueryErrorAlert
+                        error={ordersQuery.error}
+                        onRetry={() => void ordersQuery.refetch()}
+                      />
+                      <Table<ShopOrder>
+                        rowKey="id"
+                        columns={orderColumns}
+                        dataSource={orders}
+                        loading={ordersQuery.isFetching}
+                        scroll={{ x: 1755 }}
+                        size="small"
+                        pagination={{ pageSize: 15, showSizeChanger: true }}
+                        locale={{ emptyText: t('pages.shop.orders.empty') }}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  key: 'users',
+                  label: (
+                    <Space size={6}>
+                      <TeamOutlined aria-hidden />
+                      {t('pages.shop.tabs.users')}
+                    </Space>
+                  ),
+                  children: (
+                    <>
+                      <QueryErrorAlert
+                        error={usersQuery.error}
+                        onRetry={() => void usersQuery.refetch()}
+                      />
+                      <Table<ShopUser>
+                        rowKey="id"
+                        columns={userColumns}
+                        dataSource={users}
+                        loading={usersQuery.isFetching}
+                        scroll={{ x: 940 }}
+                        pagination={{ pageSize: 15, showSizeChanger: true }}
+                        locale={{ emptyText: t('pages.shop.users.empty') }}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  key: 'settings',
+                  label: (
+                    <Space size={6}>
+                      <CreditCardOutlined aria-hidden />
+                      {t('pages.shop.tabs.settings')}
+                    </Space>
+                  ),
+                  children: (
+                    <>
+                      <QueryErrorAlert
+                        error={configQuery.error}
+                        onRetry={() => void configQuery.refetch()}
+                      />
+                      <Card
+                        type="inner"
+                        style={{ maxWidth: 680 }}
+                        title={
+                          <Space>
+                            <CreditCardOutlined aria-hidden />
+                            {t('pages.shop.settings.title')}
+                          </Space>
+                        }
+                      >
+                        <Typography.Paragraph type="secondary">
+                          {t('pages.shop.settings.descriptionText')}
+                        </Typography.Paragraph>
+                        <Form<ShopConfig>
+                          form={configForm}
+                          layout="vertical"
+                          initialValues={DEFAULT_CONFIG}
+                          onFinish={(values) =>
+                            configMutation.mutate({
+                              cardNumber: values.cardNumber.trim(),
+                              cardHolder: values.cardHolder.trim(),
+                              currency: values.currency.trim(),
+                            })
+                          }
+                        >
+                          <Form.Item
+                            name="cardNumber"
+                            label={t('pages.shop.settings.cardNumber')}
+                            rules={[
+                              {
+                                required: true,
+                                whitespace: true,
+                                message: requiredMessage(t('pages.shop.settings.cardNumber')),
+                              },
+                            ]}
+                          >
+                            <Input
+                              inputMode="numeric"
+                              autoComplete="off"
+                              maxLength={32}
+                              placeholder={t('pages.shop.settings.cardNumberPlaceholder')}
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="cardHolder"
+                            label={t('pages.shop.settings.cardHolder')}
+                            rules={[
+                              {
+                                required: true,
+                                whitespace: true,
+                                message: requiredMessage(t('pages.shop.settings.cardHolder')),
+                              },
+                            ]}
+                          >
+                            <Input maxLength={100} autoComplete="name" />
+                          </Form.Item>
+                          <Form.Item
+                            name="currency"
+                            label={t('pages.shop.settings.currency')}
+                            rules={[
+                              {
+                                required: true,
+                                whitespace: true,
+                                message: requiredMessage(t('pages.shop.settings.currency')),
+                              },
+                            ]}
+                          >
+                            <Input
+                              maxLength={16}
+                              placeholder={t('pages.shop.settings.currencyPlaceholder')}
+                            />
+                          </Form.Item>
+                          <Button
+                            type="primary"
+                            htmlType="submit"
+                            loading={configMutation.isPending}
+                            icon={<CreditCardOutlined aria-hidden />}
+                          >
+                            {t('pages.shop.save')}
+                          </Button>
+                        </Form>
+                      </Card>
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </Card>
+        </Layout.Content>
+      </Layout>
+
+      <Modal
+        title={editingPlan ? t('pages.shop.plans.edit') : t('pages.shop.plans.add')}
+        open={planModalOpen}
+        onCancel={() => setPlanModalOpen(false)}
+        onOk={() => planForm.submit()}
+        okText={editingPlan ? t('pages.shop.save') : t('pages.shop.create')}
+        cancelText={t('pages.shop.cancel')}
+        confirmLoading={savePlanMutation.isPending}
+        cancelButtonProps={{ disabled: savePlanMutation.isPending }}
+        maskClosable={!savePlanMutation.isPending}
+        closable={!savePlanMutation.isPending}
+        destroyOnHidden
+        centered
+        width="min(720px, calc(100vw - 32px))"
+        styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' } }}
+      >
+        <Form<PlanFormValues>
+          form={planForm}
+          layout="vertical"
+          initialValues={DEFAULT_PLAN}
+          preserve={false}
+          onFinish={submitPlan}
+          style={{ marginTop: 16 }}
+        >
+          <Row gutter={16}>
+            <Col xs={24} sm={12}>
+              <Form.Item
+                name="name"
+                label={t('pages.shop.plans.name')}
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: requiredMessage(t('pages.shop.plans.name')),
+                  },
+                ]}
+              >
+                <Input maxLength={100} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item
+                name="groupId"
+                label={t('pages.shop.plans.inboundGroup')}
+                rules={[
+                  {
+                    required: true,
+                    message: requiredMessage(t('pages.shop.plans.inboundGroup')),
+                  },
+                ]}
+              >
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  loading={groupsQuery.isFetching}
+                  placeholder={t('pages.shop.plans.selectInboundGroup')}
+                  options={groups.map((group) => ({
+                    value: group.id,
+                    label: `${group.name} (${group.inboundCount})`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="description" label={t('pages.shop.plans.descriptionLabel')}>
+            <Input.TextArea rows={3} maxLength={500} showCount />
+          </Form.Item>
+          <Row gutter={16}>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="trafficGB"
+                label={t('pages.shop.plans.trafficGB')}
+                rules={[
+                  {
+                    required: true,
+                    message: requiredMessage(t('pages.shop.plans.trafficGB')),
+                  },
+                  {
+                    type: 'number',
+                    min: 0,
+                    message: t('pages.shop.validation.nonNegative', {
+                      field: t('pages.shop.plans.trafficGB'),
+                    }),
+                  },
+                ]}
+              >
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={0}
+                  step={1}
+                  precision={3}
+                  addonAfter={t('pages.shop.gb')}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="durationDays"
+                label={t('pages.shop.plans.durationDays')}
+                rules={[
+                  {
+                    required: true,
+                    message: requiredMessage(t('pages.shop.plans.durationDays')),
+                  },
+                  {
+                    type: 'number',
+                    min: 1,
+                    message: t('pages.shop.validation.positive', {
+                      field: t('pages.shop.plans.durationDays'),
+                    }),
+                  },
+                ]}
+              >
+                <InputNumber style={{ width: '100%' }} min={1} step={1} precision={0} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item
+                name="priceToman"
+                label={t('pages.shop.plans.priceToman')}
+                rules={[
+                  {
+                    required: true,
+                    message: requiredMessage(t('pages.shop.plans.priceToman')),
+                  },
+                  {
+                    type: 'number',
+                    min: 0,
+                    message: t('pages.shop.validation.nonNegative', {
+                      field: t('pages.shop.plans.priceToman'),
+                    }),
+                  },
+                ]}
+              >
+                <InputNumber
+                  style={{ width: '100%' }}
+                  min={0}
+                  step={1000}
+                  precision={0}
+                  addonAfter={t('pages.shop.toman')}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item
+            name="clientGroup"
+            label={t('pages.shop.plans.clientGroup')}
+            extra={t('pages.shop.plans.clientGroupHint')}
+          >
+            <Input allowClear maxLength={100} />
+          </Form.Item>
+          <Form.Item name="enable" label={t('pages.shop.enabled')} valuePropName="checked">
+            <Switch
+              checkedChildren={t('pages.shop.enabled')}
+              unCheckedChildren={t('pages.shop.disabled')}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title={t('pages.shop.users.adjustBalance')}
+        open={selectedUser !== null}
+        onCancel={() => setSelectedUser(null)}
+        onOk={() => balanceForm.submit()}
+        okText={t('pages.shop.confirm')}
+        cancelText={t('pages.shop.cancel')}
+        confirmLoading={balanceMutation.isPending}
+        cancelButtonProps={{ disabled: balanceMutation.isPending }}
+        maskClosable={!balanceMutation.isPending}
+        closable={!balanceMutation.isPending}
+        destroyOnHidden
+        centered
+        width="min(520px, calc(100vw - 32px))"
+      >
+        <Form<BalanceFormValues>
+          form={balanceForm}
+          layout="vertical"
+          preserve={false}
+          initialValues={{ amountToman: null }}
+          onFinish={submitBalance}
+          style={{ marginTop: 16 }}
+        >
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={t('pages.shop.users.balanceHint')}
+          />
+          <Typography.Paragraph>
+            <Typography.Text strong>{displayText(selectedUser?.firstName)}</Typography.Text>
+            <br />
+            <Typography.Text type="secondary">
+              {displayUsername(selectedUser?.username)} · {t('pages.shop.users.telegramId')}:{' '}
+              {displayText(selectedUser?.telegramId)}
+            </Typography.Text>
+          </Typography.Paragraph>
+          <Typography.Paragraph>
+            {t('pages.shop.users.currentBalance')}:{' '}
+            <Typography.Text strong>{money(selectedUser?.balanceToman)}</Typography.Text>
+          </Typography.Paragraph>
+          <Form.Item
+            name="amountToman"
+            label={t('pages.shop.users.amountDelta')}
+            rules={[
+              {
+                required: true,
+                message: requiredMessage(t('pages.shop.users.amountDelta')),
+              },
+              {
+                validator: (_, value: number | null | undefined) => {
+                  if (value === null || value === undefined) return Promise.resolve();
+                  if (!Number.isInteger(value) || value === 0) {
+                    return Promise.reject(
+                      new Error(t('pages.shop.validation.signedNonZeroInteger')),
+                    );
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <InputNumber
+              style={{ width: '100%' }}
+              precision={0}
+              step={1000}
+              placeholder={t('pages.shop.users.amountPlaceholder')}
+              addonAfter={t('pages.shop.toman')}
+            />
+          </Form.Item>
+          {projectedBalance !== null && numericDelta !== 0 && (
+            <Typography.Paragraph>
+              {t('pages.shop.users.newBalance')}:{' '}
+              <Typography.Text strong type={projectedBalance < 0 ? 'danger' : undefined}>
+                {money(projectedBalance)}
+              </Typography.Text>
+            </Typography.Paragraph>
+          )}
+        </Form>
+      </Modal>
+    </Layout>
+  );
+}

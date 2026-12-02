@@ -73,6 +73,30 @@ func (s *ResellerService) GetReseller(id int) (*ResellerRecord, error) {
 	}, nil
 }
 
+func (s *ResellerService) validateShopTerms(telegramID int64, discountPercent, exceptID int) error {
+	if telegramID < 0 {
+		return errors.New("telegramId must be zero or a positive Telegram user ID")
+	}
+	if discountPercent < 0 || discountPercent > 100 {
+		return errors.New("discountPercent must be between 0 and 100")
+	}
+	if telegramID == 0 {
+		return nil
+	}
+	var count int64
+	q := s.db().Model(&model.Reseller{}).Where("telegram_id = ?", telegramID)
+	if exceptID > 0 {
+		q = q.Where("id <> ?", exceptID)
+	}
+	if err := q.Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return errors.New("telegramId is already assigned to another reseller")
+	}
+	return nil
+}
+
 // FindResellerByUsername is used by the reseller login.
 func (s *ResellerService) FindResellerByUsername(username string) (*model.Reseller, error) {
 	var r model.Reseller
@@ -88,8 +112,16 @@ func (s *ResellerService) CheckPassword(r *model.Reseller, password string) bool
 	return crypto.CheckPasswordHash(r.Password, password)
 }
 
-// CreateReseller creates a reseller and (optionally) its group bindings.
+// CreateReseller creates a reseller without a Telegram shop identity.
 func (s *ResellerService) CreateReseller(username, password, note string, groupIds []int, clientGroups []string) (*ResellerRecord, error) {
+	return s.CreateResellerWithShop(username, password, note, groupIds, clientGroups, 0, 0)
+}
+
+// CreateResellerWithShop creates a reseller and its direct Telegram shop terms.
+func (s *ResellerService) CreateResellerWithShop(username, password, note string, groupIds []int, clientGroups []string, telegramID int64, discountPercent int) (*ResellerRecord, error) {
+	if err := s.validateShopTerms(telegramID, discountPercent, 0); err != nil {
+		return nil, err
+	}
 	username = strings.TrimSpace(username)
 	if username == "" {
 		return nil, errors.New("username is required")
@@ -102,11 +134,13 @@ func (s *ResellerService) CreateReseller(username, password, note string, groupI
 		return nil, err
 	}
 	r := &model.Reseller{
-		Username:     username,
-		Password:     hash,
-		Note:         note,
-		Enable:       true,
-		ClientGroups: EncodeClientGroups(clientGroups),
+		Username:        username,
+		Password:        hash,
+		Note:            note,
+		Enable:          true,
+		ClientGroups:    EncodeClientGroups(clientGroups),
+		TelegramID:      telegramID,
+		DiscountPercent: discountPercent,
 	}
 	err = s.db().Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(r).Error; err != nil {
@@ -120,11 +154,33 @@ func (s *ResellerService) CreateReseller(username, password, note string, groupI
 	return s.GetReseller(r.Id)
 }
 
-// UpdateReseller updates credentials/groups/enable of a reseller. An empty
-// password keeps the current hash. clientGroups == nil means "leave unchanged".
+// UpdateReseller updates credentials/groups/enable of a reseller while leaving
+// its Telegram shop terms unchanged. An empty password keeps the current hash.
+// clientGroups == nil means "leave unchanged".
 func (s *ResellerService) UpdateReseller(id int, username, password, note string, enable *bool, groupIds []int, clientGroups []string) error {
+	return s.updateReseller(id, username, password, note, enable, groupIds, clientGroups, nil, nil)
+}
+
+// UpdateResellerWithShop also replaces the reseller's direct Telegram shop terms.
+func (s *ResellerService) UpdateResellerWithShop(id int, username, password, note string, enable *bool, groupIds []int, clientGroups []string, telegramID int64, discountPercent int) error {
+	return s.updateReseller(id, username, password, note, enable, groupIds, clientGroups, &telegramID, &discountPercent)
+}
+
+func (s *ResellerService) updateReseller(id int, username, password, note string, enable *bool, groupIds []int, clientGroups []string, telegramID *int64, discountPercent *int) error {
+	if telegramID != nil || discountPercent != nil {
+		if telegramID == nil || discountPercent == nil {
+			return errors.New("telegramId and discountPercent must be supplied together")
+		}
+		if err := s.validateShopTerms(*telegramID, *discountPercent, id); err != nil {
+			return err
+		}
+	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		updates := map[string]any{"username": strings.TrimSpace(username), "note": note}
+		if telegramID != nil {
+			updates["telegram_id"] = *telegramID
+			updates["discount_percent"] = *discountPercent
+		}
 		if enable != nil {
 			updates["enable"] = *enable
 		}

@@ -1,0 +1,419 @@
+package tgbot
+
+import (
+	"context"
+	"fmt"
+	"html"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mymmrac/telego"
+	tu "github.com/mymmrac/telego/telegoutil"
+)
+
+const (
+	shopCallbackHome     = "shop_home"
+	shopCallbackBuy      = "shop_buy"
+	shopCallbackRenew    = "shop_renew"
+	shopCallbackWallet   = "shop_wallet"
+	shopCallbackServices = "shop_services"
+	shopReceiptState     = "shop_receipt:"
+)
+
+func shopMenuRows() [][]telego.InlineKeyboardButton {
+	return [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("🛍 خرید سرویس").WithCallbackData(shopCallbackBuy),
+			tu.InlineKeyboardButton("🔁 تمدید").WithCallbackData(shopCallbackRenew),
+		),
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("💳 کیف پول").WithCallbackData(shopCallbackWallet),
+			tu.InlineKeyboardButton("📋 سرویس‌های من").WithCallbackData(shopCallbackServices),
+		),
+	}
+}
+
+func (t *Tgbot) screenShopHome(chatID, userID int64, delivery ...screenDelivery) {
+	shops := &service.ShopService{}
+	user, err := shops.GetUser(userID)
+	if err != nil {
+		user, err = shops.EnsureUser(userID, "", "")
+	}
+	body := "<b>فروشگاه سرویس</b>\nاز گزینه‌های زیر استفاده کنید."
+	if err == nil {
+		body += fmt.Sprintf("\nموجودی کیف پول: <b>%d تومان</b>", user.BalanceToman)
+	}
+	t.renderScreen(chatID, t.rootScreen("shop", body, shopMenuRows()...), delivery...)
+}
+
+func (t *Tgbot) screenShopPlans(chatID, userID int64, renewal bool) {
+	shops := &service.ShopService{}
+	plans, err := shops.EnabledPlans()
+	if err != nil {
+		t.sendNotice(chatID, "خطا در دریافت پلن‌ها: "+html.EscapeString(err.Error()))
+		return
+	}
+	if len(plans) == 0 {
+		t.renderScreen(chatID, t.newScreen("shop", "در حال حاضر پلن فعالی وجود ندارد.", t.backRow()))
+		return
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(plans)+1)
+	for _, plan := range plans {
+		callback := "shop_plan:" + strconv.Itoa(plan.Id)
+		if renewal {
+			callback = "shop_rpl:" + strconv.Itoa(plan.Id)
+		}
+		label := fmt.Sprintf("%s — %d تومان", plan.Name, plan.PriceToman)
+		rows = append(rows, tu.InlineKeyboardRow(tu.InlineKeyboardButton(label).WithCallbackData(callback)))
+	}
+	rows = append(rows, t.backRow())
+	title := "پلن مورد نظر برای خرید را انتخاب کنید:"
+	if renewal {
+		title = "ابتدا پلن تمدید را انتخاب کنید:"
+	}
+	t.renderScreen(chatID, t.newScreen("shop", title, rows...))
+}
+
+func (t *Tgbot) screenShopRenewClients(chatID, userID int64, planID int) {
+	shops := &service.ShopService{}
+	if _, err := shops.Quote(userID, planID); err != nil {
+		t.sendNotice(chatID, "این پلن دیگر فعال نیست.")
+		return
+	}
+	clients, err := shops.ShopOwnedClients(userID)
+	if err != nil || len(clients) == 0 {
+		t.renderScreen(chatID, t.newScreen("shop", "سرویس متصل به این حساب تلگرام برای تمدید پیدا نشد.", t.backRow()))
+		return
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(clients)+1)
+	for _, client := range clients {
+		data := fmt.Sprintf("shop_ri:%d:%d", planID, client.Id)
+		rows = append(rows, tu.InlineKeyboardRow(tu.InlineKeyboardButton(client.Email).WithCallbackData(data)))
+	}
+	rows = append(rows, t.backRow())
+	t.renderScreen(chatID, t.newScreen("shop", "سرویس خود را برای تمدید انتخاب کنید. فقط سرویس‌های متصل به حساب شما نمایش داده می‌شوند:", rows...))
+}
+
+func shopInvoiceText(quote *service.ShopQuote, renewalClient string) string {
+	plan := quote.Plan
+	var body strings.Builder
+	body.WriteString("<b>پیش‌فاکتور</b>\n")
+	fmt.Fprintf(&body, "پلن: <b>%s</b>\n", html.EscapeString(plan.Name))
+	if plan.Description != "" {
+		fmt.Fprintf(&body, "%s\n", html.EscapeString(plan.Description))
+	}
+	fmt.Fprintf(&body, "حجم: %s\nمدت: %d روز\n", common.FormatTraffic(plan.TrafficBytes), plan.DurationDays)
+	if renewalClient != "" {
+		fmt.Fprintf(&body, "سرویس: <code>%s</code>\n", html.EscapeString(renewalClient))
+	}
+	fmt.Fprintf(&body, "قیمت پایه: %d تومان\n", plan.PriceToman)
+	if quote.DiscountPercent > 0 {
+		fmt.Fprintf(&body, "تخفیف نماینده: %d%%\n", quote.DiscountPercent)
+	}
+	fmt.Fprintf(&body, "مبلغ نهایی: <b>%d تومان</b>", quote.AmountToman)
+	return body.String()
+}
+
+func (t *Tgbot) screenShopInvoice(chatID, userID int64, planID, clientID int) {
+	shops := &service.ShopService{}
+	quote, err := shops.Quote(userID, planID)
+	if err != nil {
+		t.sendNotice(chatID, "پلن انتخاب‌شده معتبر یا فعال نیست.")
+		return
+	}
+	renewalClient := ""
+	rows := [][]telego.InlineKeyboardButton{}
+	if clientID > 0 {
+		clients := &service.ClientService{}
+		record, err := clients.GetRecordByID(clientID)
+		if err != nil || record.TgID != userID {
+			t.sendNotice(chatID, "این سرویس متعلق به حساب تلگرام شما نیست.")
+			return
+		}
+		renewalClient = record.Email
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("💳 پرداخت از کیف پول").WithCallbackData(fmt.Sprintf("shop_rw:%d:%d", planID, clientID)),
+			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_rc:%d:%d", planID, clientID)),
+		))
+	} else {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("💳 پرداخت از کیف پول").WithCallbackData(fmt.Sprintf("shop_bw:%d", planID)),
+			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_bc:%d", planID)),
+		))
+	}
+	rows = append(rows, t.backRow())
+	t.renderScreen(chatID, t.newScreen("shop", shopInvoiceText(quote, renewalClient), rows...))
+}
+
+func (t *Tgbot) screenShopWallet(chatID, userID int64, username, firstName string) {
+	user, err := (&service.ShopService{}).EnsureUser(userID, username, firstName)
+	if err != nil {
+		t.sendNotice(chatID, "خطا در دریافت کیف پول.")
+		return
+	}
+	body := fmt.Sprintf("💳 <b>کیف پول</b>\nموجودی فعلی: <b>%d تومان</b>\n\nشارژ کیف پول پس از تأیید واریز توسط مدیر انجام می‌شود.", user.BalanceToman)
+	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
+}
+
+func (t *Tgbot) startShopCardOrder(chatID int64, actor chatUser, request service.ShopOrderRequest) {
+	shops := &service.ShopService{}
+	config, err := shops.GetConfig()
+	if err != nil || strings.TrimSpace(config.CardNumber) == "" {
+		t.sendNotice(chatID, "پرداخت کارت به کارت هنوز توسط مدیر تنظیم نشده است.")
+		return
+	}
+	request.PaymentMethod = model.ShopPaymentCard
+	order, err := shops.CreateOrder(request)
+	if err != nil {
+		t.sendNotice(chatID, "ایجاد سفارش ناموفق بود: "+html.EscapeString(err.Error()))
+		return
+	}
+	userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
+	body := fmt.Sprintf("🧾 <b>سفارش #%d</b>\nمبلغ قابل پرداخت: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.",
+		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
+}
+
+func (t *Tgbot) payShopWallet(chatID int64, request service.ShopOrderRequest) {
+	shops := &service.ShopService{}
+	request.PaymentMethod = model.ShopPaymentWallet
+	order, err := shops.CreateOrder(request)
+	if err != nil {
+		message := "پرداخت از کیف پول انجام نشد: "
+		if err == service.ErrShopInsufficientBalance {
+			message = "موجودی کیف پول کافی نیست. ابتدا توسط مدیر کیف پول خود را شارژ کنید."
+		} else {
+			message += err.Error()
+		}
+		t.sendNotice(chatID, html.EscapeString(message))
+		return
+	}
+	result, err := shops.FulfillOrder(order.Id)
+	if result != nil && result.NeedRestart {
+		t.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		message := "تحویل سفارش ناموفق بود."
+		if result != nil && result.Order != nil && result.Order.Status == model.ShopStatusFailed {
+			message += " مبلغ سفارش به کیف پول شما بازگردانده شد."
+		}
+		message += "\n" + err.Error()
+		t.sendNotice(chatID, html.EscapeString(message))
+		return
+	}
+	if result == nil || !result.Delivered {
+		t.sendNotice(chatID, "این سفارش قبلاً پردازش شده است.")
+		return
+	}
+	t.screenShopSuccess(chatID, result.Order, screenSendNew)
+}
+
+func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery ...screenDelivery) {
+	if order == nil {
+		return
+	}
+	body := fmt.Sprintf("✅ <b>سفارش #%d با موفقیت تحویل شد</b>\nپلن: %s\nحجم: %s\nمدت: %d روز",
+		order.Id, html.EscapeString(order.PlanName), common.FormatTraffic(order.TrafficBytes), order.DurationDays)
+	rows := make([][]telego.InlineKeyboardButton, 0, 2)
+	if order.ClientEmail != "" {
+		body += "\nسرویس: <code>" + html.EscapeString(order.ClientEmail) + "</code>"
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("🔗 لینک‌های سرویس").WithCallbackData(t.encodeQuery("client_sub_links "+order.ClientEmail)),
+			tu.InlineKeyboardButton("QR").WithCallbackData(t.encodeQuery("client_qr_links "+order.ClientEmail)),
+		))
+	}
+	rows = append(rows, t.backRow())
+	t.renderScreen(chatID, t.newScreen("shop", body, rows...), delivery...)
+}
+
+// handleShopCallback owns every shop_ callback before the legacy admin/client
+// router. Order and ownership checks live in ShopService, not in callback data.
+func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
+	data := query.Data
+	if !strings.HasPrefix(data, "shop_") {
+		return false
+	}
+	chatID := query.Message.GetChat().ID
+	parts := strings.Split(data, ":")
+	numeric := func(index int) (int, bool) {
+		if index >= len(parts) {
+			return 0, false
+		}
+		value, err := strconv.Atoi(parts[index])
+		return value, err == nil && value > 0
+	}
+
+	if parts[0] == "shop_approve" || parts[0] == "shop_reject" {
+		if !checkAdmin(query.From.ID) {
+			t.sendCallbackAnswerTgBot(query.ID, "فقط مدیر می‌تواند رسید را بررسی کند.")
+			return true
+		}
+		orderID, ok := numeric(1)
+		if !ok {
+			t.sendCallbackAnswerTgBot(query.ID, "سفارش نامعتبر است.")
+			return true
+		}
+		t.handleShopReviewCallback(query, orderID, parts[0] == "shop_approve")
+		return true
+	}
+
+	actor := callbackActor(query)
+	_, _ = (&service.ShopService{}).EnsureUser(query.From.ID, query.From.Username, query.From.FirstName)
+	t.answerSilent(query.ID)
+	switch parts[0] {
+	case shopCallbackHome:
+		t.screenShopHome(chatID, query.From.ID)
+	case shopCallbackBuy:
+		t.screenShopPlans(chatID, query.From.ID, false)
+	case shopCallbackRenew:
+		t.screenShopPlans(chatID, query.From.ID, true)
+	case shopCallbackWallet:
+		t.screenShopWallet(chatID, query.From.ID, query.From.Username, query.From.FirstName)
+	case shopCallbackServices:
+		t.screenClientHome(chatID, query.From.ID)
+	case "shop_plan":
+		if id, ok := numeric(1); ok {
+			t.screenShopInvoice(chatID, query.From.ID, id, 0)
+		}
+	case "shop_rpl":
+		if id, ok := numeric(1); ok {
+			t.screenShopRenewClients(chatID, query.From.ID, id)
+		}
+	case "shop_ri":
+		planID, okPlan := numeric(1)
+		clientID, okClient := numeric(2)
+		if okPlan && okClient {
+			t.screenShopInvoice(chatID, query.From.ID, planID, clientID)
+		}
+	case "shop_bw", "shop_bc", "shop_rw", "shop_rc":
+		planID, ok := numeric(1)
+		if !ok {
+			return true
+		}
+		request := service.ShopOrderRequest{
+			BuyerTelegramID: query.From.ID, BuyerUsername: query.From.Username,
+			BuyerFirstName: query.From.FirstName, PlanId: planID, Type: model.ShopOrderTypePurchase,
+		}
+		if parts[0] == "shop_rw" || parts[0] == "shop_rc" {
+			clientID, valid := numeric(2)
+			if !valid {
+				return true
+			}
+			request.Type = model.ShopOrderTypeRenew
+			request.ClientId = clientID
+		}
+		if parts[0] == "shop_bw" || parts[0] == "shop_rw" {
+			t.payShopWallet(chatID, request)
+		} else {
+			t.startShopCardOrder(chatID, actor, request)
+		}
+	default:
+		t.sendCallbackAnswerTgBot(query.ID, "عملیات نامعتبر است.")
+	}
+	return true
+}
+
+func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser, state string) {
+	orderID, err := strconv.Atoi(strings.TrimPrefix(state, shopReceiptState))
+	if err != nil || orderID <= 0 || message.From == nil {
+		userStateMgr.clear(actor)
+		return
+	}
+	fileID := ""
+	if len(message.Photo) > 0 {
+		fileID = message.Photo[len(message.Photo)-1].FileID
+	} else if message.Document != nil {
+		fileID = message.Document.FileID
+	}
+	if fileID == "" {
+		t.sendNotice(message.Chat.ID, "لطفاً رسید را به صورت عکس یا فایل ارسال کنید.")
+		return
+	}
+	shops := &service.ShopService{}
+	order, changed, err := shops.AttachReceipt(orderID, message.From.ID, fileID, message.Chat.ID, message.MessageID)
+	userStateMgr.clear(actor)
+	if err != nil {
+		t.sendNotice(message.Chat.ID, "ثبت رسید ناموفق بود: "+html.EscapeString(err.Error()))
+		return
+	}
+	if !changed {
+		t.sendNotice(message.Chat.ID, "رسید این سفارش قبلاً ثبت شده است.")
+		return
+	}
+	t.forwardShopReceipt(order, message)
+	t.sendNotice(message.Chat.ID, fmt.Sprintf("رسید سفارش #%d ثبت شد و برای مدیر ارسال گردید. نتیجه بررسی اطلاع داده می‌شود.", order.Id))
+}
+
+func (t *Tgbot) forwardShopReceipt(order *model.ShopOrder, source *telego.Message) {
+	bot := liveBot()
+	if bot == nil || order == nil {
+		return
+	}
+	caption := fmt.Sprintf("🧾 رسید سفارش #%d\nخریدار: %s (%d)\nپلن: %s\nنوع: %s\nمبلغ: %d تومان\nتخفیف: %d%%",
+		order.Id, html.EscapeString(order.BuyerFirstName), order.BuyerTelegramID,
+		html.EscapeString(order.PlanName), order.Type, order.AmountToman, order.DiscountPercent)
+	markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
+		tu.InlineKeyboardButton("✅ تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve:%d", order.Id)),
+		tu.InlineKeyboardButton("❌ رد رسید").WithCallbackData(fmt.Sprintf("shop_reject:%d", order.Id)),
+	))
+	for _, adminID := range adminSnapshot() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_, err := bot.CopyMessage(ctx, &telego.CopyMessageParams{
+			ChatID: tu.ID(adminID), MessageThreadID: adminTopic(adminID),
+			FromChatID: tu.ID(source.Chat.ID), MessageID: source.MessageID,
+			Caption: caption, ParseMode: "HTML", ReplyMarkup: markup,
+		})
+		cancel()
+		if err != nil {
+			logger.Warning("Failed to forward shop receipt to admin ", adminID, ": ", err)
+		}
+	}
+}
+
+func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID int, approve bool) {
+	chatID := query.Message.GetChat().ID
+	shops := &service.ShopService{}
+	if !approve {
+		order, changed, err := shops.RejectReceipt(orderID)
+		if err != nil {
+			t.sendCallbackAnswerTgBot(query.ID, err.Error())
+			return
+		}
+		t.editMessageCallbackTgBot(chatID, query.Message.GetMessageID(), &telego.InlineKeyboardMarkup{})
+		if changed {
+			t.sendCallbackAnswerTgBot(query.ID, "رسید رد شد.")
+			t.sendNotice(order.BuyerTelegramID, fmt.Sprintf("❌ رسید سفارش #%d رد شد. در صورت نیاز با مدیر تماس بگیرید.", order.Id))
+		} else {
+			t.sendCallbackAnswerTgBot(query.ID, "این سفارش قبلاً بسته شده است: "+order.Status)
+		}
+		return
+	}
+
+	result, err := shops.ApproveReceipt(orderID)
+	if result != nil && result.NeedRestart {
+		t.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
+		if result != nil && result.Order != nil {
+			t.sendNotice(result.Order.BuyerTelegramID, fmt.Sprintf("تحویل سفارش #%d پس از تأیید رسید ناموفق بود: %s", orderID, html.EscapeString(err.Error())))
+		}
+		return
+	}
+	t.editMessageCallbackTgBot(chatID, query.Message.GetMessageID(), &telego.InlineKeyboardMarkup{})
+	if result == nil || result.Order == nil {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		return
+	}
+	if !result.Delivered {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش قبلاً پردازش شده است: "+result.Order.Status)
+		return
+	}
+	t.sendCallbackAnswerTgBot(query.ID, "رسید تأیید و سفارش تحویل شد.")
+	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
+}

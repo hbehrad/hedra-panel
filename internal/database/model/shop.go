@@ -1,0 +1,91 @@
+package model
+
+// ShopPlan is an administrator-defined, ready-to-sell service specification.
+// TrafficBytes is stored as bytes (despite the legacy TotalGB field name used by
+// clients) and PriceToman is an integer amount in Toman.
+type ShopPlan struct {
+	Id           int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Name         string `json:"name" gorm:"not null"`
+	Description  string `json:"description" gorm:"default:''"`
+	TrafficBytes int64  `json:"trafficBytes" gorm:"not null"`
+	DurationDays int    `json:"durationDays" gorm:"not null"`
+	PriceToman   int64  `json:"priceToman" gorm:"not null"`
+	GroupId      int    `json:"groupId" gorm:"column:group_id;index;not null"`
+	ClientGroup  string `json:"clientGroup" gorm:"column:client_group;default:''"`
+	Enable       bool   `json:"enable" gorm:"default:true;index"`
+	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopPlan) TableName() string { return "shop_plans" }
+
+// ShopUser is a Telegram customer's wallet. TelegramID is the identity used by
+// the bot; no panel username/password or second bot identity is involved.
+type ShopUser struct {
+	Id           int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	TelegramID   int64  `json:"telegramId" gorm:"column:telegram_id;uniqueIndex;not null"`
+	Username     string `json:"username" gorm:"default:''"`
+	FirstName    string `json:"firstName" gorm:"column:first_name;default:''"`
+	BalanceToman int64  `json:"balanceToman" gorm:"column:balance_toman;not null;default:0"`
+	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopUser) TableName() string { return "shop_users" }
+
+const (
+	ShopOrderTypePurchase = "purchase"
+	ShopOrderTypeRenew    = "renew"
+
+	ShopPaymentWallet = "wallet"
+	ShopPaymentCard   = "card"
+
+	ShopStatusAwaitingReceipt = "awaiting_receipt"
+	ShopStatusPendingReview   = "pending_review"
+	ShopStatusProcessing      = "processing"
+	ShopStatusFulfilling      = "fulfilling"
+	ShopStatusCompleted       = "completed"
+	ShopStatusRejected        = "rejected"
+	ShopStatusFailed          = "failed"
+)
+
+// ShopOrder keeps every commercial and fulfillment value needed to deliver an
+// approved order. Plan and price fields are snapshots: callback data and later
+// plan edits can never change the amount or service that was sold.
+type ShopOrder struct {
+	Id               int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	ShopUserId       int    `json:"shopUserId" gorm:"column:shop_user_id;index"`
+	BuyerTelegramID  int64  `json:"buyerTelegramId" gorm:"column:buyer_telegram_id;index;not null"`
+	BuyerUsername    string `json:"buyerUsername" gorm:"column:buyer_username;default:''"`
+	BuyerFirstName   string `json:"buyerFirstName" gorm:"column:buyer_first_name;default:''"`
+	PlanId           int    `json:"planId" gorm:"column:plan_id;index"`
+	PlanName         string `json:"planName" gorm:"column:plan_name"`
+	PlanDescription  string `json:"planDescription" gorm:"column:plan_description"`
+	TrafficBytes     int64  `json:"trafficBytes" gorm:"column:traffic_bytes"`
+	DurationDays     int    `json:"durationDays" gorm:"column:duration_days"`
+	GroupId          int    `json:"groupId" gorm:"column:group_id"`
+	ClientGroup      string `json:"clientGroup" gorm:"column:client_group"`
+	BasePriceToman   int64  `json:"basePriceToman" gorm:"column:base_price_toman"`
+	DiscountPercent  int    `json:"discountPercent" gorm:"column:discount_percent;default:0"`
+	AmountToman      int64  `json:"amountToman" gorm:"column:amount_toman"`
+	ResellerId       int    `json:"resellerId" gorm:"column:reseller_id;default:0"`
+	Type             string `json:"type" gorm:"index"`
+	PaymentMethod    string `json:"paymentMethod" gorm:"column:payment_method"`
+	ClientId         int    `json:"clientId" gorm:"column:client_id;index"`
+	ClientEmail      string `json:"clientEmail" gorm:"column:client_email"`
+	Status           string `json:"status" gorm:"index"`
+	ReceiptFileID    string `json:"receiptFileId" gorm:"column:receipt_file_id"`
+	ReceiptChatID    int64  `json:"receiptChatId" gorm:"column:receipt_chat_id"`
+	ReceiptMessageID int    `json:"receiptMessageId" gorm:"column:receipt_message_id"`
+	Error            string `json:"error" gorm:"default:''"`
+	PaidAt           int64  `json:"paidAt" gorm:"column:paid_at;default:0"`
+	ApprovedAt       int64  `json:"approvedAt" gorm:"column:approved_at;default:0"`
+	RejectedAt       int64  `json:"rejectedAt" gorm:"column:rejected_at;default:0"`
+	CompletedAt      int64  `json:"completedAt" gorm:"column:completed_at;default:0"`
+	RefundedAt       int64  `json:"refundedAt" gorm:"column:refunded_at;default:0"`
+	RefundAmount     int64  `json:"refundAmountToman" gorm:"column:refund_amount_toman;default:0"`
+	CreatedAt        int64  `json:"createdAt" gorm:"autoCreateTime:milli;index"`
+	UpdatedAt        int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopOrder) TableName() string { return "shop_orders" }

@@ -237,18 +237,83 @@ export const sections: readonly Section[] = [
         response: '{\n  "success": true,\n  "obj": "csrf-token-string"\n}',
       },
       {
-        method: 'GET',
-        path: '/sponsors',
-        summary:
-          'Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.',
-        responseSchema: 'SponsorList',
-      },
-      {
         method: 'POST',
         path: '/getTwoFactorEnable',
         summary:
           'Returns whether 2FA is enabled on the panel — used by the login page to decide whether to show the OTP field.',
         response: '{\n  "success": true,\n  "obj": false\n}',
+      },
+    ],
+  },
+
+  {
+    id: 'telegram-shop',
+    title: 'Telegram Shop',
+    description:
+      'Admin-only management for the integrated Go Telegram shop. Customers purchase and renew through the existing Telegram bot; these endpoints manage plans, card settings, orders and wallet balances.',
+    endpoints: [
+      {
+        method: 'GET',
+        path: '/panel/api/shop/config',
+        summary: 'Read the card-to-card details shown to Telegram buyers. Panel-admin only.',
+        response:
+          '{\n  "success": true,\n  "obj": { "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/config',
+        summary:
+          'Save card-to-card settings. The existing Telegram bot token and admin chats are reused.',
+        body: '{\n  "cardNumber": "6037991234566789",\n  "cardHolder": "Example",\n  "currency": "Toman"\n}',
+        response:
+          '{\n  "success": true,\n  "obj": { "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/plans',
+        summary: 'List ready-to-sell Telegram plans, including disabled plans.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "name": "30 GB / 30 days", "trafficBytes": 32212254720, "durationDays": 30, "priceToman": 150000, "groupId": 1, "clientGroup": "retail", "enable": true }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/plans',
+        summary:
+          'Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out.',
+        body: '{\n  "name": "30 GB / 30 days",\n  "description": "Retail plan",\n  "trafficBytes": 32212254720,\n  "durationDays": 30,\n  "priceToman": 150000,\n  "groupId": 1,\n  "clientGroup": "retail",\n  "enable": true\n}',
+        response:
+          '{\n  "success": true,\n  "obj": { "id": 1, "name": "30 GB / 30 days", "enable": true }\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/plans/delete/:id',
+        summary: 'Delete a plan. Existing orders retain their plan and price snapshots.',
+        params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Shop plan ID.' }],
+        response: '{\n  "success": true,\n  "obj": { "deleted": 1 }\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/orders',
+        summary:
+          'List purchase and renewal orders newest first, with payment, discount, receipt and fulfillment state.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "buyerTelegramId": 123456, "buyerUsername": "customer", "planName": "30 GB / 30 days", "type": "purchase", "paymentMethod": "wallet", "amountToman": 150000, "discountPercent": 0, "status": "completed" }\n  ]\n}',
+      },
+      {
+        method: 'GET',
+        path: '/panel/api/shop/users',
+        summary: 'List Telegram customers and their current wallet balances.',
+        response:
+          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "telegramId": 123456, "username": "customer", "firstName": "Ali", "balanceToman": 50000 }\n  ]\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/shop/users/balance',
+        summary:
+          'Atomically adjust a Telegram wallet by a signed nonzero Toman delta. Positive credits and negative debits; overdrafts are rejected.',
+        body: '{\n  "telegramId": 123456,\n  "amountToman": 50000\n}',
+        response:
+          '{\n  "success": true,\n  "obj": { "telegramId": 123456, "balanceToman": 100000 }\n}',
       },
     ],
   },

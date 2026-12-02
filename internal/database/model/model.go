@@ -141,11 +141,13 @@ func (InboundGroupClient) TableName() string { return "inbound_group_clients" }
 // clients of the inbound groups the super-admin assigned to it. Reseller
 // sessions are separate from the panel admin session.
 type Reseller struct {
-	Id       int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
-	Username string `json:"username" form:"username" gorm:"uniqueIndex;not null"`
-	Password string `json:"-" form:"password"`
-	Note     string `json:"note" form:"note" gorm:"default:''"`
-	Enable   bool   `json:"enable" form:"enable" gorm:"default:true"`
+	Id              int    `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
+	Username        string `json:"username" form:"username" gorm:"uniqueIndex;not null"`
+	Password        string `json:"-" form:"password"`
+	Note            string `json:"note" form:"note" gorm:"default:''"`
+	Enable          bool   `json:"enable" form:"enable" gorm:"default:true"`
+	TelegramID      int64  `json:"telegramId" form:"telegramId" gorm:"column:telegram_id;index;default:0"`
+	DiscountPercent int    `json:"discountPercent" form:"discountPercent" gorm:"column:discount_percent;default:0"`
 	// ClientGroups is a JSON array of client-name group tags (e.g. ["hxhd"]).
 	// The reseller may only see/assign these groups and the clients tagged
 	// with them. Stored as text; empty means none assigned.

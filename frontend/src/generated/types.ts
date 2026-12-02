@@ -1179,9 +1179,11 @@ export interface RealityWatchStatus {
 
 export interface Reseller {
   createdAt: number;
+  discountPercent: number;
   enable: boolean;
   id: number;
   note: string;
+  telegramId: number;
   updatedAt: number;
   username: string;
 }
@@ -1189,10 +1191,12 @@ export interface Reseller {
 export interface ResellerRecord {
   clientGroups: string[];
   createdAt: number;
+  discountPercent: number;
   enable: boolean;
   groupIds: number[];
   id: number;
   note: string;
+  telegramId: number;
   updatedAt: number;
   username: string;
 }
@@ -1242,24 +1246,6 @@ export interface Setting {
   id: number;
   key: string;
   value: string;
-}
-
-export interface Sponsor {
-  enable?: boolean | null;
-  from?: string | null;
-  id: string;
-  link: string;
-  logo?: string;
-  name: string;
-  slots: string[];
-  text: Record<string, string>;
-  title: Record<string, string>;
-  until: string;
-}
-
-export interface SponsorList {
-  contact?: string;
-  sponsors: Sponsor[];
 }
 
 export interface Status {

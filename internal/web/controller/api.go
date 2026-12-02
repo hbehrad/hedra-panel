@@ -258,6 +258,9 @@ func (a *APIController) initRouter(g *gin.RouterGroup, router http.Handler) {
 	// Subscription balancers — client-side balancers for the JSON sub output
 	NewSubBalancerController(api)
 
+	// Integrated Telegram shop administration (the shop itself uses the same bot).
+	NewShopController(api.Group("/shop"))
+
 	// REALITY watch — spare targets and automatic replacement per REALITY inbound
 	realityWatch := api.Group("/realityWatch")
 	realityWatch.Use(middleware.RequireAdmin())

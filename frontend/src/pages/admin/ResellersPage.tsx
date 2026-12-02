@@ -1,7 +1,19 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layout } from 'antd';
-import { Button, Card, Form, Input, Modal, Select, Switch, Table, Tag, message } from 'antd';
+import {
+  Button,
+  Card,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Switch,
+  Table,
+  Tag,
+  message,
+} from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -18,6 +30,8 @@ interface Reseller {
   createdAt: number;
   groupIds: number[];
   clientGroups?: string[];
+  telegramId: number;
+  discountPercent: number;
 }
 
 const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } } as const;
@@ -34,6 +48,8 @@ export default function ResellersPage() {
   const [formNote, setFormNote] = useState('');
   const [formGroups, setFormGroups] = useState<number[]>([]);
   const [formClientGroups, setFormClientGroups] = useState<string[]>([]);
+  const [formTelegramId, setFormTelegramId] = useState(0);
+  const [formDiscountPercent, setFormDiscountPercent] = useState(0);
   const [formEnable, setFormEnable] = useState(true);
 
   const resellersQuery = useQuery({
@@ -96,6 +112,8 @@ export default function ResellersPage() {
     setFormNote('');
     setFormGroups([]);
     setFormClientGroups([]);
+    setFormTelegramId(0);
+    setFormDiscountPercent(0);
     setFormEnable(true);
     setModalOpen(true);
   };
@@ -107,6 +125,8 @@ export default function ResellersPage() {
     setFormNote(r.note || '');
     setFormGroups(r.groupIds || []);
     setFormClientGroups(r.clientGroups || []);
+    setFormTelegramId(r.telegramId || 0);
+    setFormDiscountPercent(r.discountPercent || 0);
     setFormEnable(r.enable);
     setModalOpen(true);
   };
@@ -122,6 +142,8 @@ export default function ResellersPage() {
       note: formNote,
       groupIds: formGroups,
       clientGroups: formClientGroups,
+      telegramId: formTelegramId,
+      discountPercent: formDiscountPercent,
       enable: formEnable,
     };
     if (formPassword.trim()) payload.password = formPassword.trim();
@@ -180,6 +202,12 @@ export default function ResellersPage() {
           ))}
         </>
       ),
+    },
+    {
+      title: t('pages.admin.discountPercent'),
+      dataIndex: 'discountPercent',
+      key: 'discountPercent',
+      render: (value: number) => `${value || 0}%`,
     },
     {
       title: t('enable'),
@@ -327,6 +355,29 @@ export default function ResellersPage() {
               onChange={setFormClientGroups}
               placeholder={t('pages.admin.selectClientGroups')}
               tokenSeparators={[',']}
+            />
+          </Form.Item>
+          <Form.Item label={t('pages.clients.telegramId')} htmlFor={`${uid}-telegram-id`}>
+            <InputNumber
+              id={`${uid}-telegram-id`}
+              style={{ width: '100%' }}
+              min={0}
+              precision={0}
+              value={formTelegramId}
+              onChange={(value) => setFormTelegramId(value ?? 0)}
+              placeholder={t('pages.clients.telegramIdPlaceholder')}
+            />
+          </Form.Item>
+          <Form.Item label={t('pages.admin.discountPercent')} htmlFor={`${uid}-discount-percent`}>
+            <InputNumber
+              id={`${uid}-discount-percent`}
+              style={{ width: '100%' }}
+              min={0}
+              max={100}
+              precision={0}
+              value={formDiscountPercent}
+              onChange={(value) => setFormDiscountPercent(value ?? 0)}
+              addonAfter="%"
             />
           </Form.Item>
           <Form.Item label={t('enable')} htmlFor={`${uid}-enable`}>

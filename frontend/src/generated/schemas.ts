@@ -5255,6 +5255,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "format": "int64",
         "type": "integer"
       },
+      "discountPercent": {
+        "type": "integer"
+      },
       "enable": {
         "type": "boolean"
       },
@@ -5263,6 +5266,10 @@ export const SCHEMAS: Record<string, unknown> = {
       },
       "note": {
         "type": "string"
+      },
+      "telegramId": {
+        "format": "int64",
+        "type": "integer"
       },
       "updatedAt": {
         "format": "int64",
@@ -5274,9 +5281,11 @@ export const SCHEMAS: Record<string, unknown> = {
     },
     "required": [
       "createdAt",
+      "discountPercent",
       "enable",
       "id",
       "note",
+      "telegramId",
       "updatedAt",
       "username"
     ],
@@ -5295,6 +5304,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "format": "int64",
         "type": "integer"
       },
+      "discountPercent": {
+        "type": "integer"
+      },
       "enable": {
         "type": "boolean"
       },
@@ -5310,6 +5322,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "note": {
         "type": "string"
       },
+      "telegramId": {
+        "format": "int64",
+        "type": "integer"
+      },
       "updatedAt": {
         "format": "int64",
         "type": "integer"
@@ -5321,10 +5337,12 @@ export const SCHEMAS: Record<string, unknown> = {
     "required": [
       "clientGroups",
       "createdAt",
+      "discountPercent",
       "enable",
       "groupIds",
       "id",
       "note",
+      "telegramId",
       "updatedAt",
       "username"
     ],
@@ -5495,90 +5513,6 @@ export const SCHEMAS: Record<string, unknown> = {
       "id",
       "key",
       "value"
-    ],
-    "type": "object"
-  },
-  "Sponsor": {
-    "description": "Sponsor is one paid placement published in the repo's sponsors.json.",
-    "properties": {
-      "enable": {
-        "example": true,
-        "nullable": true,
-        "type": "boolean"
-      },
-      "from": {
-        "example": "2026-10-01T00:00:00Z",
-        "format": "date-time",
-        "nullable": true,
-        "type": "string"
-      },
-      "id": {
-        "example": "acme-2026-10",
-        "type": "string"
-      },
-      "link": {
-        "example": "https://acme.example/?utm_source=3x-ui",
-        "type": "string"
-      },
-      "logo": {
-        "example": "/sponsors/logo/acme.png",
-        "type": "string"
-      },
-      "name": {
-        "example": "Acme VPS",
-        "type": "string"
-      },
-      "slots": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "text": {
-        "additionalProperties": {
-          "type": "string"
-        },
-        "type": "object"
-      },
-      "title": {
-        "additionalProperties": {
-          "type": "string"
-        },
-        "type": "object"
-      },
-      "until": {
-        "example": "2026-11-01T00:00:00Z",
-        "format": "date-time",
-        "type": "string"
-      }
-    },
-    "required": [
-      "id",
-      "link",
-      "name",
-      "slots",
-      "text",
-      "title",
-      "until"
-    ],
-    "type": "object"
-  },
-  "SponsorList": {
-    "description": "SponsorList is the active sponsor set plus the contact link for new sponsors.",
-    "properties": {
-      "contact": {
-        "example": "https://t.me/example",
-        "type": "string"
-      },
-      "sponsors": {
-        "items": {
-          "$ref": "#/components/schemas/Sponsor"
-        },
-        "type": "array"
-      }
-    },
-    "required": [
-      "sponsors"
     ],
     "type": "object"
   },

@@ -1,0 +1,668 @@
+package service
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+var (
+	ErrShopInsufficientBalance = errors.New("insufficient wallet balance")
+	ErrShopOrderNotPending     = errors.New("order is not awaiting this action")
+	ErrShopNotOwner            = errors.New("client is not bound to this Telegram user")
+	ErrShopInvalidRenewal      = errors.New("client cannot be renewed by a ready plan")
+)
+
+// ShopConfig is stored in the existing settings table under shopCardNumber,
+// shopCardHolder and shopCurrency. The existing tgBotToken/tgBotChatId settings
+// remain the only Telegram bot credentials and administrator list.
+type ShopConfig struct {
+	CardNumber string `json:"cardNumber"`
+	CardHolder string `json:"cardHolder"`
+	Currency   string `json:"currency"`
+}
+
+type ShopQuote struct {
+	Plan            model.ShopPlan
+	DiscountPercent int
+	AmountToman     int64
+	ResellerId      int
+}
+
+type ShopOrderRequest struct {
+	BuyerTelegramID int64
+	BuyerUsername   string
+	BuyerFirstName  string
+	PlanId          int
+	Type            string
+	PaymentMethod   string
+	ClientId        int
+}
+
+type ShopFulfillmentResult struct {
+	Order       *model.ShopOrder
+	NeedRestart bool
+	Delivered   bool
+}
+
+// ShopService contains all shop state transitions. FulfillFunc is an optional
+// test seam; production uses the real client creation/renewal implementation.
+type ShopService struct {
+	FulfillFunc func(order *model.ShopOrder) (needRestart bool, err error)
+}
+
+func (s *ShopService) db() *gorm.DB { return database.GetDB() }
+
+func (s *ShopService) GetConfig() (ShopConfig, error) {
+	settings := &SettingService{}
+	cardNumber, err := settings.getString("shopCardNumber")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	cardHolder, err := settings.getString("shopCardHolder")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	currency, err := settings.getString("shopCurrency")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	currency = strings.TrimSpace(currency)
+	if currency == "" {
+		currency = "Toman"
+	}
+	return ShopConfig{CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency}, nil
+}
+
+func (s *ShopService) SaveConfig(config ShopConfig) error {
+	if len(config.CardNumber) > 128 || len(config.CardHolder) > 256 || len(config.Currency) > 32 {
+		return errors.New("shop card configuration is too long")
+	}
+	return s.db().Transaction(func(tx *gorm.DB) error {
+		for key, value := range map[string]string{
+			"shopCardNumber": strings.TrimSpace(config.CardNumber),
+			"shopCardHolder": strings.TrimSpace(config.CardHolder),
+			"shopCurrency":   strings.TrimSpace(config.Currency),
+		} {
+			if key == "shopCurrency" && value == "" {
+				value = "Toman"
+			}
+			var row model.Setting
+			err := tx.Where("key = ?", key).First(&row).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				if err := tx.Create(&model.Setting{Key: key, Value: value}).Error; err != nil {
+					return err
+				}
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if err := tx.Model(&model.Setting{}).Where("id = ?", row.Id).Update("value", value).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func ValidateShopPlan(plan *model.ShopPlan) error {
+	if plan == nil {
+		return errors.New("plan is required")
+	}
+	if strings.TrimSpace(plan.Name) == "" {
+		return errors.New("plan name is required")
+	}
+	if len(plan.Name) > 256 || len(plan.Description) > 4096 || len(plan.ClientGroup) > 256 {
+		return errors.New("plan text is too long")
+	}
+	if plan.TrafficBytes <= 0 {
+		return errors.New("trafficBytes must be positive")
+	}
+	if plan.DurationDays <= 0 || int64(plan.DurationDays) > math.MaxInt64/86400000 {
+		return errors.New("durationDays must be a positive, safe number of days")
+	}
+	if plan.PriceToman < 0 {
+		return errors.New("priceToman cannot be negative")
+	}
+	if plan.GroupId <= 0 {
+		return errors.New("groupId is required")
+	}
+	return nil
+}
+
+func (s *ShopService) ListPlans() ([]model.ShopPlan, error) {
+	rows := make([]model.ShopPlan, 0)
+	err := s.db().Order("id asc").Find(&rows).Error
+	return rows, err
+}
+
+func (s *ShopService) EnabledPlans() ([]model.ShopPlan, error) {
+	rows := make([]model.ShopPlan, 0)
+	err := s.db().Where("enable = ?", true).Order("price_toman asc, id asc").Find(&rows).Error
+	return rows, err
+}
+
+func (s *ShopService) HasEnabledPlans() bool {
+	var count int64
+	return s.db().Model(&model.ShopPlan{}).Where("enable = ?", true).Limit(1).Count(&count).Error == nil && count > 0
+}
+
+func (s *ShopService) SavePlan(plan *model.ShopPlan) (*model.ShopPlan, error) {
+	if err := ValidateShopPlan(plan); err != nil {
+		return nil, err
+	}
+	plan.Name = strings.TrimSpace(plan.Name)
+	plan.ClientGroup = strings.TrimSpace(plan.ClientGroup)
+	inbounds := &InboundService{}
+	if _, err := inbounds.GetInboundGroup(plan.GroupId); err != nil {
+		return nil, fmt.Errorf("invalid inbound group: %w", err)
+	}
+	if plan.Enable {
+		inboundIDs, err := inbounds.GroupInboundIDs(plan.GroupId)
+		if err != nil {
+			return nil, err
+		}
+		if len(inboundIDs) == 0 {
+			return nil, errors.New("an enabled plan's inbound group must contain at least one inbound")
+		}
+	}
+	if plan.Id > 0 {
+		var existing model.ShopPlan
+		if err := s.db().First(&existing, plan.Id).Error; err != nil {
+			return nil, err
+		}
+		plan.CreatedAt = existing.CreatedAt
+		if err := s.db().Save(plan).Error; err != nil {
+			return nil, err
+		}
+	} else if err := s.db().Create(plan).Error; err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+func (s *ShopService) DeletePlan(id int) error {
+	if id <= 0 {
+		return errors.New("valid plan id is required")
+	}
+	result := s.db().Delete(&model.ShopPlan{}, id)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (s *ShopService) EnsureUser(telegramID int64, username, firstName string) (*model.ShopUser, error) {
+	if telegramID <= 0 {
+		return nil, errors.New("a positive Telegram user ID is required")
+	}
+	now := time.Now().UnixMilli()
+	row := model.ShopUser{TelegramID: telegramID, Username: username, FirstName: firstName}
+	if err := s.db().Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "telegram_id"}},
+		DoUpdates: clause.Assignments(map[string]any{
+			"username": username, "first_name": firstName, "updated_at": now,
+		}),
+	}).Create(&row).Error; err != nil {
+		return nil, err
+	}
+	var stored model.ShopUser
+	if err := s.db().Where("telegram_id = ?", telegramID).First(&stored).Error; err != nil {
+		return nil, err
+	}
+	return &stored, nil
+}
+
+func (s *ShopService) ListUsers() ([]model.ShopUser, error) {
+	rows := make([]model.ShopUser, 0)
+	err := s.db().Order("id asc").Find(&rows).Error
+	return rows, err
+}
+
+func (s *ShopService) GetUser(telegramID int64) (*model.ShopUser, error) {
+	var row model.ShopUser
+	if err := s.db().Where("telegram_id = ?", telegramID).First(&row).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+// AdjustWallet applies a signed, non-zero delta without ever allowing a
+// negative resulting balance. The compare-and-swap also protects SQLite, where
+// SELECT FOR UPDATE is not available.
+func (s *ShopService) AdjustWallet(telegramID int64, delta int64) (*model.ShopUser, error) {
+	if telegramID <= 0 {
+		return nil, errors.New("a positive Telegram user ID is required")
+	}
+	if delta == 0 || delta == math.MinInt64 {
+		return nil, errors.New("amountToman must be a safe, non-zero signed delta")
+	}
+	var result *model.ShopUser
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		var row model.ShopUser
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("telegram_id = ?", telegramID).First(&row).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if delta < 0 {
+				return ErrShopInsufficientBalance
+			}
+			row = model.ShopUser{TelegramID: telegramID}
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		if (delta > 0 && row.BalanceToman > math.MaxInt64-delta) || (delta < 0 && row.BalanceToman < -delta) {
+			if delta < 0 {
+				return ErrShopInsufficientBalance
+			}
+			return errors.New("wallet balance overflow")
+		}
+		oldBalance := row.BalanceToman
+		newBalance := oldBalance + delta
+		if newBalance < 0 {
+			return ErrShopInsufficientBalance
+		}
+		res := tx.Model(&model.ShopUser{}).
+			Where("id = ? AND balance_toman = ?", row.Id, oldBalance).
+			Updates(map[string]any{"balance_toman": newBalance, "updated_at": time.Now().UnixMilli()})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return errors.New("wallet changed concurrently; retry the adjustment")
+		}
+		row.BalanceToman = newBalance
+		result = &row
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// ShopPrice performs integer-only discount arithmetic without base*percent
+// overflowing. The final payable amount is rounded down to a whole Toman.
+func ShopPrice(basePrice int64, discountPercent int) (int64, error) {
+	if basePrice < 0 {
+		return 0, errors.New("base price cannot be negative")
+	}
+	if discountPercent < 0 || discountPercent > 100 {
+		return 0, errors.New("discount percent must be between 0 and 100")
+	}
+	remainingPercent := int64(100 - discountPercent)
+	return (basePrice/100)*remainingPercent + ((basePrice%100)*remainingPercent)/100, nil
+}
+
+func (s *ShopService) Quote(buyerTelegramID int64, planID int) (*ShopQuote, error) {
+	if buyerTelegramID <= 0 {
+		return nil, errors.New("a positive buyer Telegram ID is required")
+	}
+	var plan model.ShopPlan
+	if err := s.db().Where("id = ? AND enable = ?", planID, true).First(&plan).Error; err != nil {
+		return nil, err
+	}
+	if err := ValidateShopPlan(&plan); err != nil {
+		return nil, err
+	}
+	// Deliberately keyed only by the buyer's own Telegram ID. Client/inbound
+	// scope is not consulted and can never confer a reseller discount.
+	resellers := make([]model.Reseller, 0, 1)
+	if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).
+		Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
+		return nil, err
+	}
+	quote := &ShopQuote{Plan: plan, AmountToman: plan.PriceToman}
+	// Ambiguous duplicate legacy rows fail closed at the base price.
+	if len(resellers) == 1 {
+		amount, err := ShopPrice(plan.PriceToman, resellers[0].DiscountPercent)
+		if err != nil {
+			return nil, err
+		}
+		quote.AmountToman = amount
+		quote.DiscountPercent = resellers[0].DiscountPercent
+		quote.ResellerId = resellers[0].Id
+	}
+	return quote, nil
+}
+
+func (s *ShopService) ListOrders() ([]model.ShopOrder, error) {
+	rows := make([]model.ShopOrder, 0)
+	err := s.db().Order("created_at desc, id desc").Find(&rows).Error
+	return rows, err
+}
+
+func (s *ShopService) GetOrder(id int) (*model.ShopOrder, error) {
+	var row model.ShopOrder
+	if err := s.db().First(&row, id).Error; err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, error) {
+	if request.BuyerTelegramID <= 0 {
+		return nil, errors.New("a positive buyer Telegram ID is required")
+	}
+	if request.Type != model.ShopOrderTypePurchase && request.Type != model.ShopOrderTypeRenew {
+		return nil, errors.New("order type must be purchase or renew")
+	}
+	if request.PaymentMethod != model.ShopPaymentWallet && request.PaymentMethod != model.ShopPaymentCard {
+		return nil, errors.New("payment method must be wallet or card")
+	}
+	quote, err := s.Quote(request.BuyerTelegramID, request.PlanId)
+	if err != nil {
+		return nil, err
+	}
+	var renewalClient *model.ClientRecord
+	if request.Type == model.ShopOrderTypeRenew {
+		clients := &ClientService{}
+		renewalClient, err = clients.GetRecordByID(request.ClientId)
+		if err != nil {
+			return nil, err
+		}
+		if renewalClient.TgID != request.BuyerTelegramID {
+			return nil, ErrShopNotOwner
+		}
+		// Reject unsupported expiry/quota before taking wallet funds.
+		if _, err := s.renewalCalculation(renewalClient, time.Now().UnixMilli(), quote.Plan.TrafficBytes, quote.Plan.DurationDays); err != nil {
+			return nil, err
+		}
+	}
+	plan := quote.Plan
+	now := time.Now().UnixMilli()
+	order := &model.ShopOrder{
+		BuyerTelegramID: request.BuyerTelegramID,
+		BuyerUsername:   request.BuyerUsername,
+		BuyerFirstName:  request.BuyerFirstName,
+		PlanId:          plan.Id, PlanName: plan.Name, PlanDescription: plan.Description,
+		TrafficBytes: plan.TrafficBytes, DurationDays: plan.DurationDays,
+		GroupId: plan.GroupId, ClientGroup: plan.ClientGroup,
+		BasePriceToman: plan.PriceToman, DiscountPercent: quote.DiscountPercent,
+		AmountToman: quote.AmountToman, ResellerId: quote.ResellerId,
+		Type: request.Type, PaymentMethod: request.PaymentMethod,
+		Status: model.ShopStatusAwaitingReceipt,
+	}
+	if renewalClient != nil {
+		order.ClientId = renewalClient.Id
+		order.ClientEmail = renewalClient.Email
+	}
+	if request.PaymentMethod == model.ShopPaymentWallet {
+		order.Status = model.ShopStatusProcessing
+		order.PaidAt = now
+	}
+	err = s.db().Transaction(func(tx *gorm.DB) error {
+		user := model.ShopUser{TelegramID: request.BuyerTelegramID, Username: request.BuyerUsername, FirstName: request.BuyerFirstName}
+		if err := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "telegram_id"}},
+			DoUpdates: clause.Assignments(map[string]any{
+				"username": request.BuyerUsername, "first_name": request.BuyerFirstName, "updated_at": now,
+			}),
+		}).Create(&user).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("telegram_id = ?", request.BuyerTelegramID).First(&user).Error; err != nil {
+			return err
+		}
+		order.ShopUserId = user.Id
+		if request.PaymentMethod == model.ShopPaymentWallet && order.AmountToman > 0 {
+			res := tx.Model(&model.ShopUser{}).
+				Where("id = ? AND balance_toman >= ?", user.Id, order.AmountToman).
+				Updates(map[string]any{
+					"balance_toman": gorm.Expr("balance_toman - ?", order.AmountToman),
+					"updated_at":    now,
+				})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 1 {
+				return ErrShopInsufficientBalance
+			}
+		}
+		return tx.Create(order).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return order, nil
+}
+
+// AttachReceipt moves only the buyer's own awaiting order into review. File IDs
+// and message IDs are metadata only; price and fulfillment come from the order.
+func (s *ShopService) AttachReceipt(orderID int, buyerTelegramID int64, fileID string, chatID int64, messageID int) (*model.ShopOrder, bool, error) {
+	if strings.TrimSpace(fileID) == "" || messageID <= 0 {
+		return nil, false, errors.New("a receipt photo or document is required")
+	}
+	var order model.ShopOrder
+	changed := false
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND buyer_telegram_id = ?", orderID, buyerTelegramID).First(&order).Error; err != nil {
+			return err
+		}
+		if order.PaymentMethod != model.ShopPaymentCard {
+			return errors.New("only card orders accept receipts")
+		}
+		if order.Status == model.ShopStatusPendingReview {
+			return nil
+		}
+		if order.Status != model.ShopStatusAwaitingReceipt {
+			return ErrShopOrderNotPending
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ?", order.Id, model.ShopStatusAwaitingReceipt).
+			Updates(map[string]any{
+				"status": model.ShopStatusPendingReview, "receipt_file_id": fileID,
+				"receipt_chat_id": chatID, "receipt_message_id": messageID,
+				"updated_at": time.Now().UnixMilli(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrShopOrderNotPending
+		}
+		changed = true
+		order.Status = model.ShopStatusPendingReview
+		order.ReceiptFileID = fileID
+		order.ReceiptChatID = chatID
+		order.ReceiptMessageID = messageID
+		return nil
+	})
+	return &order, changed, err
+}
+
+// FulfillOrder claims a paid wallet order exactly once before calling external
+// client code. A second worker sees the already-claimed state and cannot deliver
+// or refund the same order again.
+func (s *ShopService) FulfillOrder(orderID int) (*ShopFulfillmentResult, error) {
+	var order model.ShopOrder
+	claimed := false
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, orderID).Error; err != nil {
+			return err
+		}
+		if order.PaymentMethod != model.ShopPaymentWallet {
+			return errors.New("wallet fulfillment claimed for a non-wallet order")
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ?", orderID, model.ShopStatusProcessing).
+			Updates(map[string]any{"status": model.ShopStatusFulfilling, "updated_at": time.Now().UnixMilli()})
+		if res.Error != nil {
+			return res.Error
+		}
+		claimed = res.RowsAffected == 1
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		current, err := s.GetOrder(orderID)
+		return &ShopFulfillmentResult{Order: current, Delivered: false}, err
+	}
+	order.Status = model.ShopStatusFulfilling
+	return s.runClaimedFulfillment(&order)
+}
+
+// ApproveReceipt atomically claims a pending card receipt. It is safe for two
+// admins (or two taps) to race: only the claim winner reaches fulfillment.
+func (s *ShopService) ApproveReceipt(orderID int) (*ShopFulfillmentResult, error) {
+	var order model.ShopOrder
+	claimed := false
+	now := time.Now().UnixMilli()
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, orderID).Error; err != nil {
+			return err
+		}
+		if order.PaymentMethod != model.ShopPaymentCard || order.ReceiptFileID == "" {
+			return ErrShopOrderNotPending
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ?", orderID, model.ShopStatusPendingReview).
+			Updates(map[string]any{
+				"status": model.ShopStatusFulfilling, "paid_at": now,
+				"approved_at": now, "updated_at": now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		claimed = res.RowsAffected == 1
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		current, err := s.GetOrder(orderID)
+		return &ShopFulfillmentResult{Order: current, Delivered: false}, err
+	}
+	order.Status = model.ShopStatusFulfilling
+	order.PaidAt, order.ApprovedAt = now, now
+	return s.runClaimedFulfillment(&order)
+}
+
+func (s *ShopService) RejectReceipt(orderID int) (*model.ShopOrder, bool, error) {
+	var order model.ShopOrder
+	changed := false
+	now := time.Now().UnixMilli()
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, orderID).Error; err != nil {
+			return err
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status IN ?", orderID, []string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview}).
+			Updates(map[string]any{"status": model.ShopStatusRejected, "rejected_at": now, "updated_at": now})
+		if res.Error != nil {
+			return res.Error
+		}
+		changed = res.RowsAffected == 1
+		if changed {
+			order.Status = model.ShopStatusRejected
+			order.RejectedAt = now
+		}
+		return nil
+	})
+	return &order, changed, err
+}
+
+func invokeShopFulfillment(fulfill func(*model.ShopOrder) (bool, error), order *model.ShopOrder) (needRestart bool, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("fulfillment panic: %v", recovered)
+		}
+	}()
+	return fulfill(order)
+}
+
+func (s *ShopService) runClaimedFulfillment(order *model.ShopOrder) (*ShopFulfillmentResult, error) {
+	fulfill := s.FulfillFunc
+	if fulfill == nil {
+		fulfill = s.fulfillClientOrder
+	}
+	needRestart, fulfillErr := invokeShopFulfillment(fulfill, order)
+	if fulfillErr != nil {
+		result, err := s.failClaimedFulfillment(order, needRestart, fulfillErr)
+		if err != nil {
+			return result, errors.Join(fulfillErr, err)
+		}
+		return result, fulfillErr
+	}
+	now := time.Now().UnixMilli()
+	res := s.db().Model(&model.ShopOrder{}).
+		Where("id = ? AND status = ?", order.Id, model.ShopStatusFulfilling).
+		Updates(map[string]any{
+			"status": model.ShopStatusCompleted, "completed_at": now,
+			"client_id": order.ClientId, "client_email": order.ClientEmail,
+			"error": "", "updated_at": now,
+		})
+	if res.Error != nil {
+		return &ShopFulfillmentResult{Order: order, NeedRestart: needRestart}, res.Error
+	}
+	if res.RowsAffected != 1 {
+		return &ShopFulfillmentResult{Order: order, NeedRestart: needRestart}, ErrShopOrderNotPending
+	}
+	order.Status = model.ShopStatusCompleted
+	order.CompletedAt = now
+	return &ShopFulfillmentResult{Order: order, NeedRestart: needRestart, Delivered: true}, nil
+}
+
+func (s *ShopService) failClaimedFulfillment(order *model.ShopOrder, needRestart bool, fulfillmentErr error) (*ShopFulfillmentResult, error) {
+	now := time.Now().UnixMilli()
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		updates := map[string]any{
+			"status": model.ShopStatusFailed, "error": fulfillmentErr.Error(),
+			"client_id": order.ClientId, "client_email": order.ClientEmail,
+			"updated_at": now,
+		}
+		if order.PaymentMethod == model.ShopPaymentWallet {
+			updates["refunded_at"] = now
+			updates["refund_amount_toman"] = order.AmountToman
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ? AND refunded_at = 0", order.Id, model.ShopStatusFulfilling).
+			Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrShopOrderNotPending
+		}
+		if order.PaymentMethod == model.ShopPaymentWallet && order.AmountToman > 0 {
+			credit := tx.Model(&model.ShopUser{}).
+				Where("id = ? AND balance_toman >= 0 AND balance_toman <= ?", order.ShopUserId, math.MaxInt64-order.AmountToman).
+				Updates(map[string]any{
+					"balance_toman": gorm.Expr("balance_toman + ?", order.AmountToman),
+					"updated_at":    now,
+				})
+			if credit.Error != nil {
+				return credit.Error
+			}
+			if credit.RowsAffected != 1 {
+				return errors.New("failed to refund wallet")
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		order.Status = model.ShopStatusFailed
+		order.Error = fulfillmentErr.Error()
+		if order.PaymentMethod == model.ShopPaymentWallet {
+			order.RefundedAt = now
+			order.RefundAmount = order.AmountToman
+		}
+	}
+	return &ShopFulfillmentResult{Order: order, NeedRestart: needRestart, Delivered: false}, err
+}

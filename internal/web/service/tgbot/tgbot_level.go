@@ -1,6 +1,7 @@
 package tgbot
 
 import (
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
 )
@@ -25,10 +26,20 @@ func (t *Tgbot) levelOf(tgUserID int64) userLevel {
 		return levelStranger
 	}
 	records, err := t.clientService.GetRecordsByTgID(tgUserID)
-	if err != nil || len(records) == 0 {
-		return levelStranger
+	if err == nil && len(records) > 0 {
+		return levelClient
 	}
-	return levelClient
+	// A shop buyer may not own a service yet. Enabled ready plans (or an
+	// existing wallet) admit that user to the shop without weakening any of the
+	// per-client ownership checks.
+	shops := &service.ShopService{}
+	if shops.HasEnabledPlans() {
+		return levelClient
+	}
+	if _, err := shops.GetUser(tgUserID); err == nil {
+		return levelClient
+	}
+	return levelStranger
 }
 
 // Commands are allowlisted rather than denied one by one: a command added later

@@ -1,0 +1,119 @@
+package controller
+
+import (
+	"errors"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+)
+
+// ShopController exposes administrator-only shop configuration and commerce
+// state. Telegram purchasing itself stays in the existing tgbot service.
+type ShopController struct {
+	shop service.ShopService
+}
+
+func NewShopController(g *gin.RouterGroup) *ShopController {
+	a := &ShopController{}
+	g.GET("/config", a.getConfig)
+	g.POST("/config", a.saveConfig)
+	g.GET("/plans", a.listPlans)
+	g.POST("/plans", a.savePlan)
+	g.POST("/plans/delete/:id", a.deletePlan)
+	g.GET("/orders", a.listOrders)
+	g.GET("/users", a.listUsers)
+	g.POST("/users/balance", a.adjustBalance)
+	return a
+}
+
+func (a *ShopController) getConfig(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	config, err := a.shop.GetConfig()
+	jsonObj(c, config, err)
+}
+
+func (a *ShopController) saveConfig(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	var config service.ShopConfig
+	if err := c.ShouldBindJSON(&config); err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	if err := a.shop.SaveConfig(config); err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	saved, err := a.shop.GetConfig()
+	jsonObj(c, saved, err)
+}
+
+func (a *ShopController) listPlans(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	plans, err := a.shop.ListPlans()
+	jsonObj(c, plans, err)
+}
+
+func (a *ShopController) savePlan(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	var plan model.ShopPlan
+	if err := c.ShouldBindJSON(&plan); err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	saved, err := a.shop.SavePlan(&plan)
+	jsonObj(c, saved, err)
+}
+
+func (a *ShopController) deletePlan(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonObj(c, nil, errors.New("valid plan id is required"))
+		return
+	}
+	jsonObj(c, gin.H{"deleted": id}, a.shop.DeletePlan(id))
+}
+
+func (a *ShopController) listOrders(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	orders, err := a.shop.ListOrders()
+	jsonObj(c, orders, err)
+}
+
+func (a *ShopController) listUsers(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	users, err := a.shop.ListUsers()
+	jsonObj(c, users, err)
+}
+
+func (a *ShopController) adjustBalance(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	var body struct {
+		TelegramID  int64 `json:"telegramId"`
+		AmountToman int64 `json:"amountToman"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	user, err := a.shop.AdjustWallet(body.TelegramID, body.AmountToman)
+	jsonObj(c, user, err)
+}

@@ -1252,9 +1252,11 @@ export type RealityWatchStatus = z.infer<typeof RealityWatchStatusSchema>;
 
 export const ResellerSchema = z.object({
   createdAt: z.number().int(),
+  discountPercent: z.number().int(),
   enable: z.boolean(),
   id: z.number().int(),
   note: z.string(),
+  telegramId: z.number().int(),
   updatedAt: z.number().int(),
   username: z.string(),
 });
@@ -1263,10 +1265,12 @@ export type Reseller = z.infer<typeof ResellerSchema>;
 export const ResellerRecordSchema = z.object({
   clientGroups: z.array(z.string()),
   createdAt: z.number().int(),
+  discountPercent: z.number().int(),
   enable: z.boolean(),
   groupIds: z.array(z.number().int()),
   id: z.number().int(),
   note: z.string(),
+  telegramId: z.number().int(),
   updatedAt: z.number().int(),
   username: z.string(),
 });
@@ -1320,26 +1324,6 @@ export const SettingSchema = z.object({
   value: z.string(),
 });
 export type Setting = z.infer<typeof SettingSchema>;
-
-export const SponsorSchema = z.object({
-  enable: z.boolean().nullable().optional(),
-  from: z.string().nullable().optional(),
-  id: z.string(),
-  link: z.string(),
-  logo: z.string().optional(),
-  name: z.string(),
-  slots: z.array(z.string()),
-  text: z.record(z.string(), z.string()),
-  title: z.record(z.string(), z.string()),
-  until: z.string(),
-});
-export type Sponsor = z.infer<typeof SponsorSchema>;
-
-export const SponsorListSchema = z.object({
-  contact: z.string().optional(),
-  sponsors: z.array(z.lazy(() => SponsorSchema)),
-});
-export type SponsorList = z.infer<typeof SponsorListSchema>;
 
 export const StatusSchema = z.object({
   amneziawg: z.unknown(),

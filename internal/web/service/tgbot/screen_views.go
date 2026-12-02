@@ -11,6 +11,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/common"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mhsanaei/3x-ui/v3/internal/xray"
 
 	"github.com/mymmrac/telego"
@@ -35,6 +36,14 @@ func (t *Tgbot) screenHome(chatID, userID int64, delivery ...screenDelivery) {
 // /start once gave clients the ADMIN menu (panel ops, every client's email).
 func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDelivery) {
 	traffics, err := t.inboundService.GetClientTrafficTgBot(userID)
+	if len(traffics) == 0 {
+		shops := &service.ShopService{}
+		_, walletErr := shops.GetUser(userID)
+		if shops.HasEnabledPlans() || walletErr == nil {
+			t.screenShopHome(chatID, userID, delivery...)
+			return
+		}
+	}
 	if err != nil || len(traffics) == 0 {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(userID, 10)))
 		return
@@ -46,7 +55,7 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 	}
 	// One subscription needs no choice (links and QR are right here); several are
 	// one row each. Either way this is the client's top level, so no back button.
-	var rows [][]telego.InlineKeyboardButton
+	rows := shopMenuRows()
 	if len(traffics) == 1 {
 		rows = append(rows,
 			tu.InlineKeyboardRow(

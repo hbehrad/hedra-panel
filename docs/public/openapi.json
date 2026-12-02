@@ -5281,6 +5281,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "discountPercent": {
+            "type": "integer"
+          },
           "enable": {
             "type": "boolean"
           },
@@ -5289,6 +5292,10 @@
           },
           "note": {
             "type": "string"
+          },
+          "telegramId": {
+            "format": "int64",
+            "type": "integer"
           },
           "updatedAt": {
             "format": "int64",
@@ -5300,9 +5307,11 @@
         },
         "required": [
           "createdAt",
+          "discountPercent",
           "enable",
           "id",
           "note",
+          "telegramId",
           "updatedAt",
           "username"
         ],
@@ -5321,6 +5330,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "discountPercent": {
+            "type": "integer"
+          },
           "enable": {
             "type": "boolean"
           },
@@ -5336,6 +5348,10 @@
           "note": {
             "type": "string"
           },
+          "telegramId": {
+            "format": "int64",
+            "type": "integer"
+          },
           "updatedAt": {
             "format": "int64",
             "type": "integer"
@@ -5347,10 +5363,12 @@
         "required": [
           "clientGroups",
           "createdAt",
+          "discountPercent",
           "enable",
           "groupIds",
           "id",
           "note",
+          "telegramId",
           "updatedAt",
           "username"
         ],
@@ -5521,90 +5539,6 @@
           "id",
           "key",
           "value"
-        ],
-        "type": "object"
-      },
-      "Sponsor": {
-        "description": "Sponsor is one paid placement published in the repo's sponsors.json.",
-        "properties": {
-          "enable": {
-            "example": true,
-            "nullable": true,
-            "type": "boolean"
-          },
-          "from": {
-            "example": "2026-10-01T00:00:00Z",
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "id": {
-            "example": "acme-2026-10",
-            "type": "string"
-          },
-          "link": {
-            "example": "https://acme.example/?utm_source=3x-ui",
-            "type": "string"
-          },
-          "logo": {
-            "example": "/sponsors/logo/acme.png",
-            "type": "string"
-          },
-          "name": {
-            "example": "Acme VPS",
-            "type": "string"
-          },
-          "slots": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "text": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "title": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "until": {
-            "example": "2026-11-01T00:00:00Z",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "link",
-          "name",
-          "slots",
-          "text",
-          "title",
-          "until"
-        ],
-        "type": "object"
-      },
-      "SponsorList": {
-        "description": "SponsorList is the active sponsor set plus the contact link for new sponsors.",
-        "properties": {
-          "contact": {
-            "example": "https://t.me/example",
-            "type": "string"
-          },
-          "sponsors": {
-            "items": {
-              "$ref": "#/components/schemas/Sponsor"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "sponsors"
         ],
         "type": "object"
       },
@@ -6015,6 +5949,10 @@
       "description": "Two authentication modes are supported. UI sessions use a cookie set by the login endpoint. Programmatic clients (bots, scripts, remote panels) authenticate with a Bearer token taken from Settings → Security → API Token. Both work for every endpoint under /panel/api/*."
     },
     {
+      "name": "Telegram Shop",
+      "description": "Admin-only management for the integrated Go Telegram shop. Customers purchase and renew through the existing Telegram bot; these endpoints manage plans, card settings, orders and wallet balances."
+    },
+    {
       "name": "Inbounds",
       "description": "Manage inbound configurations and their clients. All endpoints live under /panel/api/inbounds and require a logged-in session or Bearer token. Link-generating endpoints honour forwarded headers only when the request comes from a configured trusted proxy."
     },
@@ -6228,60 +6166,6 @@
         }
       }
     },
-    "/sponsors": {
-      "get": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Public. Active paid sponsor placements read from the project sponsors.json (cached for 1h); entries outside their from/until window are dropped. Logos are proxied by the panel at /sponsors/logo/{name}. Used by the login page and panel sponsor slots.",
-        "operationId": "get_sponsors",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    },
-                    "msg": {
-                      "type": "string"
-                    },
-                    "obj": {
-                      "$ref": "#/components/schemas/SponsorList"
-                    }
-                  }
-                },
-                "example": {
-                  "success": true,
-                  "obj": {
-                    "contact": "https://t.me/example",
-                    "sponsors": [
-                      {
-                        "enable": true,
-                        "from": "2026-10-01T00:00:00Z",
-                        "id": "acme-2026-10",
-                        "link": "https://acme.example/?utm_source=3x-ui",
-                        "logo": "/sponsors/logo/acme.png",
-                        "name": "Acme VPS",
-                        "slots": [
-                          ""
-                        ],
-                        "text": {},
-                        "title": {},
-                        "until": "2026-11-01T00:00:00Z"
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/getTwoFactorEnable": {
       "post": {
         "tags": [
@@ -6309,6 +6193,382 @@
                 "example": {
                   "success": true,
                   "obj": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/config": {
+      "get": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "Read the card-to-card details shown to Telegram buyers. Panel-admin only.",
+        "operationId": "get_panel_api_shop_config",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "cardNumber": "6037991234566789",
+                    "cardHolder": "Example",
+                    "currency": "Toman"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "Save card-to-card settings. The existing Telegram bot token and admin chats are reused.",
+        "operationId": "post_panel_api_shop_config",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "cardNumber": "6037991234566789",
+                "cardHolder": "Example",
+                "currency": "Toman"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "cardNumber": "6037991234566789",
+                    "cardHolder": "Example",
+                    "currency": "Toman"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/plans": {
+      "get": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "List ready-to-sell Telegram plans, including disabled plans.",
+        "operationId": "get_panel_api_shop_plans",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "name": "30 GB / 30 days",
+                      "trafficBytes": 32212254720,
+                      "durationDays": 30,
+                      "priceToman": 150000,
+                      "groupId": 1,
+                      "clientGroup": "retail",
+                      "enable": true
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out.",
+        "operationId": "post_panel_api_shop_plans",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "name": "30 GB / 30 days",
+                "description": "Retail plan",
+                "trafficBytes": 32212254720,
+                "durationDays": 30,
+                "priceToman": 150000,
+                "groupId": 1,
+                "clientGroup": "retail",
+                "enable": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "id": 1,
+                    "name": "30 GB / 30 days",
+                    "enable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/plans/delete/{id}": {
+      "post": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "Delete a plan. Existing orders retain their plan and price snapshots.",
+        "operationId": "post_panel_api_shop_plans_delete_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Shop plan ID.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "deleted": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/orders": {
+      "get": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "List purchase and renewal orders newest first, with payment, discount, receipt and fulfillment state.",
+        "operationId": "get_panel_api_shop_orders",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "buyerTelegramId": 123456,
+                      "buyerUsername": "customer",
+                      "planName": "30 GB / 30 days",
+                      "type": "purchase",
+                      "paymentMethod": "wallet",
+                      "amountToman": 150000,
+                      "discountPercent": 0,
+                      "status": "completed"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/users": {
+      "get": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "List Telegram customers and their current wallet balances.",
+        "operationId": "get_panel_api_shop_users",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": [
+                    {
+                      "id": 1,
+                      "telegramId": 123456,
+                      "username": "customer",
+                      "firstName": "Ali",
+                      "balanceToman": 50000
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/shop/users/balance": {
+      "post": {
+        "tags": [
+          "Telegram Shop"
+        ],
+        "summary": "Atomically adjust a Telegram wallet by a signed nonzero Toman delta. Positive credits and negative debits; overdrafts are rejected.",
+        "operationId": "post_panel_api_shop_users_balance",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "telegramId": 123456,
+                "amountToman": 50000
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "telegramId": 123456,
+                    "balanceToman": 100000
+                  }
                 }
               }
             }
@@ -8070,12 +8330,14 @@
                       ""
                     ],
                     "createdAt": 0,
+                    "discountPercent": 0,
                     "enable": false,
                     "groupIds": [
                       0
                     ],
                     "id": 0,
                     "note": "",
+                    "telegramId": 0,
                     "updatedAt": 0,
                     "username": ""
                   }

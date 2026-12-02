@@ -10,6 +10,7 @@ import {
   GlobalOutlined,
   ImportOutlined,
   SettingOutlined,
+  ShoppingOutlined,
   SwapOutlined,
   TeamOutlined,
   ToolOutlined,
@@ -20,6 +21,7 @@ const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
 const GroupsPage = lazy(() => import('@/pages/groups/GroupsPage'));
 const ResellersPage = lazy(() => import('@/pages/admin/ResellersPage'));
+const ShopPage = lazy(() => import('@/pages/shop/ShopPage'));
 const ActivityLogPage = lazy(() => import('@/pages/admin/ActivityLogPage'));
 const GroupReportPage = lazy(() => import('@/pages/admin/GroupReportPage'));
 const NodesPage = lazy(() => import('@/pages/nodes/NodesPage'));
@@ -49,6 +51,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
     component: GroupReportPage,
   },
   { path: '/resellers', titleKey: 'menu.resellers', icon: TeamOutlined, component: ResellersPage },
+  { path: '/shop', titleKey: 'menu.shop', icon: ShoppingOutlined, component: ShopPage },
   { path: '/activity', titleKey: 'menu.activity', icon: AuditOutlined, component: ActivityLogPage },
   { path: '/nodes', titleKey: 'menu.nodes', icon: ClusterOutlined, component: NodesPage },
   { path: '/hosts', titleKey: 'menu.hosts', icon: GlobalOutlined, component: HostsPage },

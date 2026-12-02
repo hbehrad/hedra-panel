@@ -70,6 +70,9 @@ func migrationModels() []any {
 		&model.TuicTrafficReceipt{},
 		&model.ClientTrafficWindow{},
 		&model.ClientChangeLog{},
+		&model.ShopPlan{},
+		&model.ShopUser{},
+		&model.ShopOrder{},
 	}
 }
 
