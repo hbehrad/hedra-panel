@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,10 +25,12 @@ var (
 // shopCardHolder and shopCurrency. The existing tgBotToken/tgBotChatId settings
 // remain the only Telegram bot credentials and administrator list.
 type ShopConfig struct {
-	ShopName   string `json:"shopName"`
-	CardNumber string `json:"cardNumber"`
-	CardHolder string `json:"cardHolder"`
-	Currency   string `json:"currency"`
+	ShopName        string `json:"shopName"`
+	CardNumber      string `json:"cardNumber"`
+	CardHolder      string `json:"cardHolder"`
+	Currency        string `json:"currency"`
+	PerGBPriceToman int64  `json:"perGBPriceToman"`
+	MinCustomGB     int    `json:"minCustomGB"`
 }
 
 type ShopQuote struct {
@@ -87,19 +90,42 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if currency == "" {
 		currency = "Toman"
 	}
-	return ShopConfig{ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency}, nil
+	perGBText, err := settings.getString("shopPerGBPriceToman")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	perGBPrice, err := strconv.ParseInt(strings.TrimSpace(perGBText), 10, 64)
+	if err != nil || perGBPrice <= 0 {
+		perGBPrice = 5000
+	}
+	minCustomGB, err := strconv.Atoi(strings.TrimSpace(func() string {
+		value, _ := settings.getString("shopMinCustomGB")
+		return value
+	}()))
+	if err != nil || minCustomGB <= 0 {
+		minCustomGB = 1
+	}
+	return ShopConfig{ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency, PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB}, nil
 }
 
 func (s *ShopService) SaveConfig(config ShopConfig) error {
-	if len(config.ShopName) > 128 || len(config.CardNumber) > 128 || len(config.CardHolder) > 256 || len(config.Currency) > 32 {
-		return errors.New("shop card configuration is too long")
+	if config.PerGBPriceToman == 0 {
+		config.PerGBPriceToman = 5000
+	}
+	if config.MinCustomGB == 0 {
+		config.MinCustomGB = 1
+	}
+	if len(config.ShopName) > 128 || len(config.CardNumber) > 128 || len(config.CardHolder) > 256 || len(config.Currency) > 32 || config.PerGBPriceToman < 0 || config.MinCustomGB < 0 {
+		return errors.New("invalid shop configuration or per-GB price")
 	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		for key, value := range map[string]string{
-			"shopName":       strings.TrimSpace(config.ShopName),
-			"shopCardNumber": strings.TrimSpace(config.CardNumber),
-			"shopCardHolder": strings.TrimSpace(config.CardHolder),
-			"shopCurrency":   strings.TrimSpace(config.Currency),
+			"shopName":            strings.TrimSpace(config.ShopName),
+			"shopCardNumber":      strings.TrimSpace(config.CardNumber),
+			"shopCardHolder":      strings.TrimSpace(config.CardHolder),
+			"shopCurrency":        strings.TrimSpace(config.Currency),
+			"shopPerGBPriceToman": strconv.FormatInt(config.PerGBPriceToman, 10),
+			"shopMinCustomGB":     strconv.Itoa(config.MinCustomGB),
 		} {
 			if key == "shopCurrency" && value == "" {
 				value = "Toman"

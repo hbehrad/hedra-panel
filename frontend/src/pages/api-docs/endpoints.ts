@@ -249,8 +249,18 @@ export const sections: readonly Section[] = [
         summary:
           'Receive Telegram updates directly instead of long polling. Requires the configured secret path and X-Telegram-Bot-Api-Secret-Token header.',
         params: [
-          { name: 'secret', in: 'path', type: 'string', desc: 'Random webhook secret configured for this panel.' },
-          { name: 'X-Telegram-Bot-Api-Secret-Token', in: 'header', type: 'string', desc: 'The same webhook secret.' },
+          {
+            name: 'secret',
+            in: 'path',
+            type: 'string',
+            desc: 'Random webhook secret configured for this panel.',
+          },
+          {
+            name: 'X-Telegram-Bot-Api-Secret-Token',
+            in: 'header',
+            type: 'string',
+            desc: 'The same webhook secret.',
+          },
         ],
         body: '{\n  "update_id": 123456789,\n  "callback_query": { "id": "callback-id", "data": "shop_buy" }\n}',
         response: '{\n  "success": true\n}',
@@ -269,16 +279,16 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/config',
         summary: 'Read the card-to-card details shown to Telegram buyers. Panel-admin only.',
         response:
-          '{\n  "success": true,\n  "obj": { "shopName": "HEDRA Shop", "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
+          '{\n  "success": true,\n  "obj": { "shopName": "HEDRA Shop", "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman", "perGBPriceToman": 5000, "minCustomGB": 1 }\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/config',
         summary:
           'Save card-to-card settings. The existing Telegram bot token and admin chats are reused.',
-        body: '{\n  "shopName": "HEDRA Shop",\n  "cardNumber": "6037991234566789",\n  "cardHolder": "Example",\n  "currency": "Toman"\n}',
+        body: '{\n  "shopName": "HEDRA Shop",\n  "cardNumber": "6037991234566789",\n  "cardHolder": "Example",\n  "currency": "Toman",\n  "perGBPriceToman": 5000,\n  "minCustomGB": 1\n}',
         response:
-          '{\n  "success": true,\n  "obj": { "shopName": "HEDRA Shop", "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman" }\n}',
+          '{\n  "success": true,\n  "obj": { "shopName": "HEDRA Shop", "cardNumber": "6037991234566789", "cardHolder": "Example", "currency": "Toman", "perGBPriceToman": 5000, "minCustomGB": 1 }\n}',
       },
       {
         method: 'GET',

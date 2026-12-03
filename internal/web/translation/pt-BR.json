@@ -2870,7 +2870,9 @@
         "saveSuccess": "Payment settings saved successfully.",
         "saveError": "Unable to save payment settings.",
         "descriptionText": "Bank card details shown to Telegram buyers for manual card-to-card payments.",
-        "shopName": "Shop name"
+        "shopName": "Shop name",
+        "perGBPriceToman": "Price per GB (Toman)",
+        "minCustomGB": "Minimum custom volume (GB)"
       },
       "validation": {
         "required": "{{field}} is required.",

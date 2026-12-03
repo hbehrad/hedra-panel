@@ -6308,7 +6308,9 @@
                     "shopName": "HEDRA Shop",
                     "cardNumber": "6037991234566789",
                     "cardHolder": "Example",
-                    "currency": "Toman"
+                    "currency": "Toman",
+                    "perGBPriceToman": 5000,
+                    "minCustomGB": 1
                   }
                 }
               }
@@ -6333,7 +6335,9 @@
                 "shopName": "HEDRA Shop",
                 "cardNumber": "6037991234566789",
                 "cardHolder": "Example",
-                "currency": "Toman"
+                "currency": "Toman",
+                "perGBPriceToman": 5000,
+                "minCustomGB": 1
               }
             }
           }
@@ -6361,7 +6365,9 @@
                     "shopName": "HEDRA Shop",
                     "cardNumber": "6037991234566789",
                     "cardHolder": "Example",
-                    "currency": "Toman"
+                    "currency": "Toman",
+                    "perGBPriceToman": 5000,
+                    "minCustomGB": 1
                   }
                 }
               }

@@ -24,6 +24,7 @@ const (
 	shopCallbackServices = "shop_services"
 	shopReceiptState     = "shop_receipt:"
 	shopTopupAmountState = "shop_topup_amount"
+	shopCustomGBState    = "shop_custom_gb:"
 )
 
 func shopMenuRows() [][]telego.InlineKeyboardButton {
@@ -31,6 +32,7 @@ func shopMenuRows() [][]telego.InlineKeyboardButton {
 		tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("🛍 خرید سرویس").WithCallbackData(shopCallbackBuy),
 			tu.InlineKeyboardButton("🔁 تمدید").WithCallbackData(shopCallbackRenew),
+			tu.InlineKeyboardButton("📦 افزایش حجم").WithCallbackData("shop_custom_volume"),
 		),
 		tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("💳 کیف پول").WithCallbackData(shopCallbackWallet),
@@ -245,6 +247,18 @@ func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery
 		t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()), delivery...)
 		return
 	}
+	if order.Type == model.ShopOrderTypeRenew && order.DurationDays == 0 {
+		body := fmt.Sprintf("✅ <b>حجم سرویس افزایش یافت</b>\nحجم اضافه‌شده: %s\nاعتبار سرویس: ۳۰ روز از زمان خرید", common.FormatTraffic(order.TrafficBytes))
+		rows := [][]telego.InlineKeyboardButton{t.backRow()}
+		if order.ClientEmail != "" {
+			rows = append([][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton("🔗 لینک‌های سرویس").WithCallbackData(t.encodeQuery("client_sub_links "+order.ClientEmail)),
+				tu.InlineKeyboardButton("QR").WithCallbackData(t.encodeQuery("client_qr_links "+order.ClientEmail)),
+			)}, rows...)
+		}
+		t.renderScreen(chatID, t.newScreen("shop", body, rows...), delivery...)
+		return
+	}
 	body := fmt.Sprintf("✅ <b>سفارش #%d با موفقیت تحویل شد</b>\nپلن: %s\nحجم: %s\nمدت: %d روز",
 		order.Id, html.EscapeString(order.PlanName), common.FormatTraffic(order.TrafficBytes), order.DurationDays)
 	rows := make([][]telego.InlineKeyboardButton, 0, 2)
@@ -313,6 +327,24 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.screenShopPlans(chatID, query.From.ID, false)
 	case shopCallbackRenew:
 		t.screenShopPlans(chatID, query.From.ID, true)
+	case "shop_custom_volume":
+		t.screenShopCustomClients(chatID, query.From.ID)
+	case "shop_cvi":
+		clientID, ok := numeric(1)
+		if ok {
+			userStateMgr.set(actor, shopCustomGBState+strconv.Itoa(clientID))
+			t.renderScreen(chatID, t.newScreen("shop", "حجم مورد نیاز را به GB وارد کنید؛ مثلاً 50", t.backRow()))
+		}
+	case "shop_crw", "shop_crc":
+		clientID, okClient := numeric(1)
+		gigabytes, okGB := numeric(2)
+		if okClient && okGB {
+			paymentMethod := model.ShopPaymentWallet
+			if parts[0] == "shop_crc" {
+				paymentMethod = model.ShopPaymentCard
+			}
+			t.startShopCustomPayment(chatID, query.From, clientID, gigabytes, paymentMethod)
+		}
 	case shopCallbackWallet:
 		t.screenShopWallet(chatID, query.From.ID, query.From.Username, query.From.FirstName)
 	case "shop_topup":
@@ -366,6 +398,90 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.sendCallbackAnswerTgBot(query.ID, "عملیات نامعتبر است.")
 	}
 	return true
+}
+
+func (t *Tgbot) screenShopCustomClients(chatID, userID int64) {
+	clients, err := (&service.ShopService{}).ShopOwnedClients(userID)
+	if err != nil || len(clients) == 0 {
+		t.renderScreen(chatID, t.newScreen("shop", "سرویس متصل به این حساب تلگرام برای افزایش حجم پیدا نشد.", t.backRow()))
+		return
+	}
+	rows := make([][]telego.InlineKeyboardButton, 0, len(clients)+1)
+	for _, client := range clients {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton(client.Email).WithCallbackData(fmt.Sprintf("shop_cvi:%d", client.Id)),
+		))
+	}
+	rows = append(rows, t.backRow())
+	t.renderScreen(chatID, t.newScreen("shop", "سرویس مورد نظر برای افزایش حجم را انتخاب کنید:", rows...))
+}
+
+func (t *Tgbot) handleShopCustomGB(message *telego.Message, actor chatUser, state string) {
+	clientID, err := strconv.Atoi(strings.TrimPrefix(state, shopCustomGBState))
+	if err != nil || clientID <= 0 || message.From == nil {
+		userStateMgr.clear(actor)
+		return
+	}
+	gigabytes, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(message.Text), ",", ""))
+	if err != nil || gigabytes <= 0 {
+		t.sendNotice(message.Chat.ID, "حجم را فقط به صورت عدد صحیح بر حسب GB وارد کنید؛ مثلاً 50.")
+		return
+	}
+	basePrice, amount, discount, err := (&service.ShopService{}).CustomVolumeQuote(message.From.ID, int64(clientID), gigabytes)
+	if err != nil {
+		t.sendNotice(message.Chat.ID, html.EscapeString(err.Error()))
+		return
+	}
+	userStateMgr.clear(actor)
+	body := fmt.Sprintf("📦 <b>پیش‌فاکتور افزایش حجم</b>\nحجم درخواستی: <b>%d GB</b>\nقیمت هر GB: %d تومان\nقیمت پایه: %d تومان", gigabytes, basePrice/int64(gigabytes), basePrice)
+	if discount > 0 {
+		body += fmt.Sprintf("\nتخفیف نماینده: %d%%", discount)
+	}
+	body += fmt.Sprintf("\nمبلغ نهایی: <b>%d تومان</b>", amount)
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("💳 پرداخت از کیف پول").WithCallbackData(fmt.Sprintf("shop_crw:%d:%d", clientID, gigabytes)),
+			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_crc:%d:%d", clientID, gigabytes)),
+		),
+		t.backRow(),
+	}
+	t.renderScreen(message.Chat.ID, t.newScreen("shop", body, rows...))
+}
+
+func (t *Tgbot) startShopCustomPayment(chatID int64, buyer telego.User, clientID, gigabytes int, paymentMethod string) {
+	shops := &service.ShopService{}
+	order, err := shops.CreateCustomVolumeOrder(buyer.ID, buyer.Username, buyer.FirstName, clientID, gigabytes, paymentMethod)
+	if err != nil {
+		t.sendNotice(chatID, "ایجاد سفارش افزایش حجم ناموفق بود: "+html.EscapeString(err.Error()))
+		return
+	}
+	if paymentMethod == model.ShopPaymentWallet {
+		result, err := shops.FulfillOrder(order.Id)
+		if result != nil && result.NeedRestart {
+			t.xrayService.SetToNeedRestart()
+		}
+		if err != nil {
+			t.sendNotice(chatID, "تحویل سفارش ناموفق بود: "+html.EscapeString(err.Error()))
+			return
+		}
+		if result == nil || !result.Delivered {
+			t.sendNotice(chatID, "این سفارش قبلاً پردازش شده است.")
+			return
+		}
+		t.screenShopSuccess(chatID, result.Order, screenSendNew)
+		return
+	}
+
+	config, err := shops.GetConfig()
+	if err != nil || strings.TrimSpace(config.CardNumber) == "" {
+		t.sendNotice(chatID, "پرداخت کارت به کارت هنوز توسط مدیر تنظیم نشده است.")
+		return
+	}
+	actor := chatUser{chatID: chatID, userID: buyer.ID}
+	userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
+	body := fmt.Sprintf("🧾 <b>سفارش افزایش حجم #%d</b>\nمبلغ قابل پرداخت: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.",
+		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 }
 
 func (t *Tgbot) handleShopTrial(chatID int64, buyer telego.User, planID int) {

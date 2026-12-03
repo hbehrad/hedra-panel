@@ -39,7 +39,7 @@ func CalculateShopRenewal(nowMs, oldExpiry, oldTotal, up, down, addBytes int64, 
 	if oldTotal <= 0 {
 		return nil, fmt.Errorf("%w: unlimited or invalid traffic quota; ask an administrator to set a limited quota first", ErrShopInvalidRenewal)
 	}
-	if addBytes <= 0 || durationDays <= 0 || int64(durationDays) > math.MaxInt64/86400000 {
+	if addBytes <= 0 || durationDays < 0 || int64(durationDays) > math.MaxInt64/86400000 {
 		return nil, fmt.Errorf("%w: invalid plan traffic or duration", ErrShopInvalidRenewal)
 	}
 	base := nowMs
@@ -54,6 +54,29 @@ func CalculateShopRenewal(nowMs, oldExpiry, oldTotal, up, down, addBytes int64, 
 	if err != nil {
 		// Overflowed usage is necessarily over any positive, representable quota.
 		used = math.MaxInt64
+	}
+	// A zero-day order is a custom volume purchase. Every purchase starts a
+	// fresh 30-day validity window, including expired/depleted services. Active
+	// limited clients keep usage; expired/depleted clients start a fresh quota.
+	if durationDays == 0 {
+		newExpiry, err := addShopInt64(nowMs, 30*86400000)
+		if err != nil {
+			return nil, err
+		}
+		fresh := oldExpiry <= nowMs || used >= oldTotal
+		newTotal := addBytes
+		if !fresh {
+			newTotal, err = addShopInt64(oldTotal, addBytes)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return &ShopRenewalCalculation{
+			NewExpiryTime: newExpiry,
+			NewTotalBytes: newTotal,
+			FreshWindow:   fresh,
+			Reenable:      !enabled && fresh,
+		}, nil
 	}
 	fresh := oldExpiry <= nowMs || used >= oldTotal
 	newTotal := addBytes

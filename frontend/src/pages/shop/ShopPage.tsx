@@ -132,6 +132,8 @@ interface ShopConfig {
   cardNumber: string;
   cardHolder: string;
   currency: string;
+  perGBPriceToman: number;
+  minCustomGB: number;
 }
 
 interface BalanceFormValues {
@@ -155,6 +157,8 @@ const DEFAULT_CONFIG: ShopConfig = {
   cardNumber: '',
   cardHolder: '',
   currency: '',
+  perGBPriceToman: 5000,
+  minCustomGB: 1,
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -379,6 +383,8 @@ export default function ShopPage() {
         cardNumber: configQuery.data.cardNumber ?? '',
         cardHolder: configQuery.data.cardHolder ?? '',
         currency: configQuery.data.currency ?? '',
+        perGBPriceToman: configQuery.data.perGBPriceToman ?? 5000,
+        minCustomGB: configQuery.data.minCustomGB ?? 1,
       });
     }
   }, [configForm, configQuery.data]);
@@ -1033,6 +1039,8 @@ export default function ShopPage() {
                               cardNumber: values.cardNumber.trim(),
                               cardHolder: values.cardHolder.trim(),
                               currency: values.currency.trim(),
+                              perGBPriceToman: Math.trunc(values.perGBPriceToman),
+                              minCustomGB: Math.trunc(values.minCustomGB),
                             })
                           }
                         >
@@ -1048,6 +1056,40 @@ export default function ShopPage() {
                             ]}
                           >
                             <Input maxLength={128} placeholder="HEDRA Shop" />
+                          </Form.Item>
+                          <Form.Item
+                            name="minCustomGB"
+                            label={t('pages.shop.settings.minCustomGB')}
+                            rules={[
+                              {
+                                required: true,
+                                message: requiredMessage(t('pages.shop.settings.minCustomGB')),
+                              },
+                            ]}
+                          >
+                            <InputNumber
+                              style={{ width: '100%' }}
+                              min={1}
+                              precision={0}
+                              addonAfter={t('pages.shop.gb')}
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="perGBPriceToman"
+                            label={t('pages.shop.settings.perGBPriceToman')}
+                            rules={[
+                              {
+                                required: true,
+                                message: requiredMessage(t('pages.shop.settings.perGBPriceToman')),
+                              },
+                            ]}
+                          >
+                            <InputNumber
+                              style={{ width: '100%' }}
+                              min={1}
+                              precision={0}
+                              addonAfter={t('pages.shop.toman')}
+                            />
                           </Form.Item>
                           <Form.Item
                             name="cardNumber"

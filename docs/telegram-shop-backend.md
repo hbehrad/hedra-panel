@@ -11,6 +11,8 @@ Card-to-card configuration is stored in the existing `settings` table:
 - `shopCardNumber` (default empty; card payments are unavailable until set)
 - `shopCardHolder` (default empty)
 - `shopCurrency` (default `Toman`; prices and wallets still use integer Toman)
+- `shopPerGBPriceToman` (default `5000`; custom volume-only renewals use GB × this price)
+- `shopMinCustomGB` (default `1`; minimum custom volume in GB)
 
 Administrators manage these through `GET`/`POST /panel/api/shop/config`.
 Telegram token/admin settings are not duplicated in the shop API.
@@ -57,3 +59,14 @@ positive Toman amount, receives the configured card details, and submits a
 receipt. This creates a `topup` order with no plan or client. Admin approval
 credits that amount exactly once; repeated approval cannot credit again.
 Rejection does not change the wallet balance.
+
+## Custom volume renewals
+
+Old Telegram-linked clients can choose **Add volume**, enter a positive GB
+amount, and see the exact quote before paying. The amount is `GB ×
+shopPerGBPriceToman`, with the direct reseller discount applied when eligible.
+Every custom volume purchase starts a fresh **30-day validity window**, even
+for expired or depleted services. Active limited clients keep usage and gain
+volume; expired/depleted clients receive a fresh quota window and are
+re-enabled only when their disable was lifecycle-related. Unlimited expiry or
+quota must be changed by an administrator first.
