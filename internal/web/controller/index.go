@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"crypto/subtle"
+	"io"
 	"net/http"
 	"text/template"
 	"time"
@@ -50,6 +52,33 @@ func (a *IndexController) initRouter(g *gin.RouterGroup) {
 	g.GET("/reseller/me", a.resellerMe)
 	g.POST("/logout", middleware.CSRFMiddleware(getRemoteIp), a.logout)
 	g.POST("/getTwoFactorEnable", middleware.CSRFMiddleware(getRemoteIp), a.getTwoFactorEnable)
+	g.POST("/telegram/webhook/:secret", middleware.MaxBodyBytes(2<<20), a.telegramWebhook)
+}
+
+// telegramWebhook accepts authenticated Telegram updates without any session
+// or CSRF cookie. The random secret path and Telegram's secret header are both
+// required before the update reaches the normal bot router.
+func (a *IndexController) telegramWebhook(c *gin.Context) {
+	secret, err := a.settingService.GetTgWebhookSecret()
+	if err != nil || secret == "" || subtle.ConstantTimeCompare([]byte(secret), []byte(c.Param("secret"))) != 1 {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	if c.GetHeader("X-Telegram-Bot-Api-Secret-Token") != secret {
+		c.Status(http.StatusUnauthorized)
+		return
+	}
+	data, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	if err := a.tgbot.HandleWebhook(c.Request.Context(), data); err != nil {
+		logger.Warning("Telegram webhook handling failed:", err)
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	c.Status(http.StatusOK)
 }
 
 // index handles the root route, redirecting logged-in users to the panel or showing the login page.

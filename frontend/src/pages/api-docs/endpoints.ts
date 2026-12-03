@@ -243,6 +243,18 @@ export const sections: readonly Section[] = [
           'Returns whether 2FA is enabled on the panel — used by the login page to decide whether to show the OTP field.',
         response: '{\n  "success": true,\n  "obj": false\n}',
       },
+      {
+        method: 'POST',
+        path: '/telegram/webhook/:secret',
+        summary:
+          'Receive Telegram updates directly instead of long polling. Requires the configured secret path and X-Telegram-Bot-Api-Secret-Token header.',
+        params: [
+          { name: 'secret', in: 'path', type: 'string', desc: 'Random webhook secret configured for this panel.' },
+          { name: 'X-Telegram-Bot-Api-Secret-Token', in: 'header', type: 'string', desc: 'The same webhook secret.' },
+        ],
+        body: '{\n  "update_id": 123456789,\n  "callback_query": { "id": "callback-id", "data": "shop_buy" }\n}',
+        response: '{\n  "success": true\n}',
+      },
     ],
   },
 

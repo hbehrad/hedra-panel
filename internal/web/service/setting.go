@@ -102,6 +102,8 @@ var defaultValueMap = map[string]string{
 	"tgBotToken":                  "",
 	"tgBotProxy":                  "",
 	"tgBotRequiredChannels":       "",
+	"tgWebhookUrl":                "",
+	"tgWebhookSecret":             "",
 	"tgBotAPIServer":              "",
 	"tgBotChatId":                 "",
 	"shopName":                    "HEDRA Shop",
@@ -585,6 +587,14 @@ func (s *SettingService) SetTgBotProxy(token string) error {
 
 func (s *SettingService) GetTgBotRequiredChannels() (string, error) {
 	return s.getString("tgBotRequiredChannels")
+}
+
+func (s *SettingService) GetTgWebhookURL() (string, error) {
+	return s.getString("tgWebhookUrl")
+}
+
+func (s *SettingService) GetTgWebhookSecret() (string, error) {
+	return s.getString("tgWebhookSecret")
 }
 
 // GetPanelOutbound returns the Xray outbound tag the panel's own outbound

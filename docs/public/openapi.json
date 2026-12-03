@@ -6208,6 +6208,76 @@
         }
       }
     },
+    "/telegram/webhook/{secret}": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Receive Telegram updates directly instead of long polling. Requires the configured secret path and X-Telegram-Bot-Api-Secret-Token header.",
+        "operationId": "post_telegram_webhook_secret",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "description": "Random webhook secret configured for this panel.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Telegram-Bot-Api-Secret-Token",
+            "in": "header",
+            "required": true,
+            "description": "The same webhook secret.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "update_id": 123456789,
+                "callback_query": {
+                  "id": "callback-id",
+                  "data": "shop_buy"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/shop/config": {
       "get": {
         "tags": [

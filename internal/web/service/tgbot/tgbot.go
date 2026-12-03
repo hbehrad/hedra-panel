@@ -394,8 +394,14 @@ func (t *Tgbot) Start(i18nFS embed.FS) error {
 	alreadyRunning := isRunning || botCancel != nil
 	tgBotMutex.Unlock()
 	if !alreadyRunning {
-		logger.Info("Telegram bot receiver started")
-		go t.OnReceive()
+		webhookURL, _ := t.settingService.GetTgWebhookURL()
+		if webhookURL != "" {
+			secret, _ := t.settingService.GetTgWebhookSecret()
+			go t.OnReceiveWebhook(webhookURL, secret)
+		} else {
+			logger.Info("Telegram bot receiver started")
+			go t.OnReceive()
+		}
 	}
 
 	return nil
@@ -614,6 +620,7 @@ func StopBot() {
 	botCancel = nil
 	handler := botHandler
 	botHandler = nil
+	telegramWebhookHandler = nil
 	isRunning = false
 	tgBotMutex.Unlock()
 
