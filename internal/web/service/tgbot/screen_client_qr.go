@@ -14,7 +14,7 @@ import (
 	tu "github.com/mymmrac/telego/telegoutil"
 )
 
-// The QR screen lays every code (subscription, JSON, up to five app links) on
+// The QR screen lays the subscription and up to five app links on
 // ONE picture instead of one document each — up to seven files before.
 
 // subscriptionQRCode is one code on the sheet, in the order it is drawn.
@@ -33,9 +33,6 @@ func (t *Tgbot) subscriptionQRCodes(email, subURL string) []subscriptionQRCode {
 		return nil
 	}
 	codes := []subscriptionQRCode{{content: subURL, kind: "sub"}}
-	if _, subJSON, err := t.buildSubscriptionURLs(email); err == nil && subJSON != "" {
-		codes = append(codes, subscriptionQRCode{content: subJSON, kind: "json"})
-	}
 	if links, err := t.clientSubLinks(email, subURL); err == nil {
 		for i, link := range links {
 			if i >= qrSheetMaxLinks {
@@ -73,8 +70,6 @@ func (t *Tgbot) qrCodeLegend(codes []subscriptionQRCode) string {
 	for i, code := range codes {
 		number := strconv.Itoa(i + 1)
 		switch code.kind {
-		case "json":
-			body.WriteString(t.I18nBot("tgbot.messages.qrLegendJSON", "Code=="+number))
 		case "link":
 			body.WriteString(t.I18nBot("tgbot.messages.qrLegendLink",
 				"Code=="+number, "App=="+strconv.Itoa(code.app)))

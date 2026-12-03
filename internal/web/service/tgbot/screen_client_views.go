@@ -158,7 +158,7 @@ func (t *Tgbot) ownClientTraffic(chatID int64, email string) *xray.ClientTraffic
 
 // screenClientLinks draws the subscription and the links of a client.
 func (t *Tgbot) screenClientLinks(chatID int64, email string) {
-	subURL, subJSON, err := t.buildSubscriptionURLs(email)
+	subURL, _, err := t.buildSubscriptionURLs(email)
 	if err != nil {
 		t.sendNotice(chatID, t.I18nBot("tgbot.answers.errorOperation"))
 		return
@@ -169,9 +169,6 @@ func (t *Tgbot) screenClientLinks(chatID int64, email string) {
 		body = t.clientInfoMsg(own, true, true, true, true, true, false) + "\n"
 	}
 	body += t.I18nBot("tgbot.messages.subURL", "URL=="+subURL)
-	if subJSON != "" {
-		body += t.I18nBot("tgbot.messages.jsonURL", "URL=="+subJSON)
-	}
 	body += t.I18nBot("tgbot.messages.refreshedOn", "Time=="+time.Now().Format("2006-01-02 15:04:05"))
 	rows := [][]telego.InlineKeyboardButton{
 		tu.InlineKeyboardRow(t.btn("tgbot.buttons.individualLinks", t.encodeQuery("client_individual_links "+email))),
