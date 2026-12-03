@@ -252,7 +252,10 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 	if !strings.HasPrefix(data, "shop_") {
 		return false
 	}
-	chatID := query.Message.GetChat().ID
+	chatID := query.From.ID
+	if query.Message != nil {
+		chatID = query.Message.GetChat().ID
+	}
 	parts := strings.Split(data, ":")
 	numeric := func(index int) (int, bool) {
 		if index >= len(parts) {

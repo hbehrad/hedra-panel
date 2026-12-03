@@ -116,7 +116,11 @@ func messageActor(message telego.Message) chatUser {
 // callbackActor reads the admin who tapped the button, not the chat the keyboard
 // sits in: every admin in a group sees the same keyboard.
 func callbackActor(callbackQuery *telego.CallbackQuery) chatUser {
-	return chatUser{chatID: callbackQuery.Message.GetChat().ID, userID: callbackQuery.From.ID}
+	chatID := callbackQuery.From.ID
+	if callbackQuery.Message != nil {
+		chatID = callbackQuery.Message.GetChat().ID
+	}
+	return chatUser{chatID: chatID, userID: callbackQuery.From.ID}
 }
 
 // clientDrafts keys a draft by the admin filling it in: the steps arrive on the

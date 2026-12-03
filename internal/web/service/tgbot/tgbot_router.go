@@ -153,7 +153,7 @@ func (t *Tgbot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Upda
 			}
 		})
 		return nil
-	}, th.AnyCallbackQueryWithMessage())
+	}, th.AnyCallbackQuery())
 
 	h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
 		defer recoverBotPanic()
@@ -374,7 +374,10 @@ func isCommandForBot(text string, username string) bool {
 
 // answerCallback processes callback queries from inline keyboards.
 func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool) {
-	chatId := callbackQuery.Message.GetChat().ID
+	chatId := callbackQuery.From.ID
+	if callbackQuery.Message != nil {
+		chatId = callbackQuery.Message.GetChat().ID
+	}
 	actor := callbackActor(callbackQuery)
 
 	if t.handleShopCallback(callbackQuery) {

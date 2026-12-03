@@ -51,6 +51,43 @@ func TestShopBuyCallbackRendersEnabledPlans(t *testing.T) {
 	}
 }
 
+func TestShopBuyCallbackWithInlineMessageIDUsesPrivateChat(t *testing.T) {
+	tb, calls := newScreenTgbot(t, false)
+	initReportDB(t)
+	setTestAdmins(t, 31337)
+	plan := model.ShopPlan{
+		Name: "Ready 30GB", TrafficBytes: 1024, DurationDays: 30,
+		PriceToman: 1000, GroupId: 1, Enable: true,
+	}
+	if err := database.GetDB().Create(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	query := &telego.CallbackQuery{
+		ID: "inline-buy-callback", Data: shopCallbackBuy, InlineMessageID: "inline-message",
+		From: telego.User{ID: 119712966, FirstName: "Buyer"},
+	}
+	if _, ok := tb.gateCallback(query); !ok {
+		t.Fatal("an enabled plan must admit an inline callback")
+	}
+	tb.answerCallback(query, false)
+	got := calls()
+	if countMethod(got, "answerCallbackQuery") == 0 {
+		t.Fatalf("inline callback was not acknowledged: %+v", got)
+	}
+	foundPlan := false
+	for _, call := range got {
+		if strings.Contains(fmt.Sprint(call.Payload), "Ready 30GB") {
+			foundPlan = true
+			if fmt.Sprint(call.Payload["chat_id"]) != "119712966" {
+				t.Fatalf("inline response used the wrong chat: %+v", call.Payload)
+			}
+		}
+	}
+	if !foundPlan {
+		t.Fatalf("inline callback did not render plans: %+v", got)
+	}
+}
+
 func TestShopReceiptUsesExistingBotAndForwardsOnce(t *testing.T) {
 	tb, calls := newScreenTgbot(t, false)
 	initReportDB(t)
