@@ -49,3 +49,11 @@ External client/node writes are intentionally delegated to the existing client
 services. As with other panel client fan-out operations, those external writes
 are not one distributed database transaction; the order error and wallet refund
 are recorded if any step reports failure.
+
+## Wallet top-ups
+
+The wallet screen includes an **Add balance** action. The customer enters a
+positive Toman amount, receives the configured card details, and submits a
+receipt. This creates a `topup` order with no plan or client. Admin approval
+credits that amount exactly once; repeated approval cannot credit again.
+Rejection does not change the wallet balance.

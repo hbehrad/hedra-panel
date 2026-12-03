@@ -38,6 +38,7 @@ const (
 	ShopOrderTypePurchase = "purchase"
 	ShopOrderTypeRenew    = "renew"
 	ShopOrderTypeTrial    = "trial"
+	ShopOrderTypeTopup    = "topup"
 
 	ShopPaymentWallet = "wallet"
 	ShopPaymentCard   = "card"

@@ -679,6 +679,7 @@ export default function ShopPage() {
         if (kind === 'purchase') return <Tag color="blue">{t('pages.shop.orders.purchase')}</Tag>;
         if (kind === 'renew') return <Tag color="cyan">{t('pages.shop.orders.renew')}</Tag>;
         if (kind === 'trial') return <Tag color="green">{t('pages.shop.orders.trial')}</Tag>;
+        if (kind === 'topup') return <Tag color="gold">{t('pages.shop.orders.topup')}</Tag>;
         return displayText(value);
       },
     },

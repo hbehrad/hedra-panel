@@ -160,6 +160,10 @@ func (t *Tgbot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Upda
 		userStateMgr.maybePrune(time.Hour)
 		actor := messageActor(message)
 		if userState, exists := userStateMgr.get(actor); exists {
+			if userState == shopTopupAmountState {
+				t.handleShopTopupAmount(&message, actor)
+				return nil
+			}
 			if strings.HasPrefix(userState, shopReceiptState) {
 				t.handleShopReceipt(&message, actor, userState)
 				return nil

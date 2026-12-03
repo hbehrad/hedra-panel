@@ -23,6 +23,7 @@ const (
 	shopCallbackWallet   = "shop_wallet"
 	shopCallbackServices = "shop_services"
 	shopReceiptState     = "shop_receipt:"
+	shopTopupAmountState = "shop_topup_amount"
 )
 
 func shopMenuRows() [][]telego.InlineKeyboardButton {
@@ -170,8 +171,12 @@ func (t *Tgbot) screenShopWallet(chatID, userID int64, username, firstName strin
 		t.sendNotice(chatID, "خطا در دریافت کیف پول.")
 		return
 	}
-	body := fmt.Sprintf("💳 <b>کیف پول</b>\nموجودی فعلی: <b>%d تومان</b>\n\nشارژ کیف پول پس از تأیید واریز توسط مدیر انجام می‌شود.", user.BalanceToman)
-	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
+	body := fmt.Sprintf("💳 <b>کیف پول</b>\nموجودی فعلی: <b>%d تومان</b>\n\nبرای شارژ با کارت‌به‌کارت، روی «افزایش کیف پول» بزنید و مبلغ را وارد کنید.", user.BalanceToman)
+	rows := [][]telego.InlineKeyboardButton{
+		tu.InlineKeyboardRow(tu.InlineKeyboardButton("➕ افزایش کیف پول").WithCallbackData("shop_topup")),
+		t.backRow(),
+	}
+	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
 func (t *Tgbot) startShopCardOrder(chatID int64, actor chatUser, request service.ShopOrderRequest) {
@@ -229,6 +234,15 @@ func (t *Tgbot) payShopWallet(chatID int64, request service.ShopOrderRequest) {
 
 func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery ...screenDelivery) {
 	if order == nil {
+		return
+	}
+	if order.Type == model.ShopOrderTypeTopup {
+		balance := int64(0)
+		if user, err := (&service.ShopService{}).GetUser(order.BuyerTelegramID); err == nil {
+			balance = user.BalanceToman
+		}
+		body := fmt.Sprintf("✅ <b>کیف پول شما شارژ شد</b>\nمبلغ شارژ: %d تومان\nموجودی جدید: <b>%d تومان</b>", order.AmountToman, balance)
+		t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()), delivery...)
 		return
 	}
 	body := fmt.Sprintf("✅ <b>سفارش #%d با موفقیت تحویل شد</b>\nپلن: %s\nحجم: %s\nمدت: %d روز",
@@ -301,6 +315,9 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.screenShopPlans(chatID, query.From.ID, true)
 	case shopCallbackWallet:
 		t.screenShopWallet(chatID, query.From.ID, query.From.Username, query.From.FirstName)
+	case "shop_topup":
+		userStateMgr.set(actor, shopTopupAmountState)
+		t.renderScreen(chatID, t.newScreen("shop", "مبلغ شارژ کیف پول را به تومان وارد کنید (فقط عدد صحیح):", t.backRow()))
 	case shopCallbackServices:
 		t.screenClientHome(chatID, query.From.ID)
 	case "shop_trial":
@@ -376,6 +393,34 @@ func (t *Tgbot) handleShopTrial(chatID int64, buyer telego.User, planID int) {
 		return
 	}
 	t.screenShopSuccess(chatID, result.Order, screenSendNew)
+}
+
+func (t *Tgbot) handleShopTopupAmount(message *telego.Message, actor chatUser) {
+	if message.From == nil {
+		userStateMgr.clear(actor)
+		return
+	}
+	amount, err := strconv.ParseInt(strings.ReplaceAll(strings.TrimSpace(message.Text), ",", ""), 10, 64)
+	if err != nil || amount <= 0 {
+		t.sendNotice(message.Chat.ID, "مبلغ نامعتبر است؛ فقط یک عدد صحیح مثبت به تومان وارد کنید.")
+		return
+	}
+	shops := &service.ShopService{}
+	config, err := shops.GetConfig()
+	if err != nil || strings.TrimSpace(config.CardNumber) == "" {
+		t.sendNotice(message.Chat.ID, "پرداخت کارت به کارت هنوز توسط مدیر تنظیم نشده است.")
+		return
+	}
+	order, err := shops.CreateTopupOrder(message.From.ID, message.From.Username, message.From.FirstName, amount)
+	if err != nil {
+		t.sendNotice(message.Chat.ID, "ایجاد سفارش شارژ ناموفق بود: "+html.EscapeString(err.Error()))
+		return
+	}
+	userStateMgr.clear(actor)
+	userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
+	body := fmt.Sprintf("🧾 <b>سفارش شارژ کیف پول #%d</b>\nمبلغ: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید. پس از تأیید مدیر، کیف پول شما شارژ می‌شود.",
+		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+	t.renderScreen(message.Chat.ID, t.newScreen("shop", body, t.backRow()))
 }
 
 func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser, state string) {

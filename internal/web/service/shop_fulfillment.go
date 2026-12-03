@@ -98,6 +98,8 @@ func (s *ShopService) fulfillClientOrder(order *model.ShopOrder) (bool, error) {
 		return s.fulfillShopPurchase(order)
 	case model.ShopOrderTypeRenew:
 		return s.fulfillShopRenewal(order)
+	case model.ShopOrderTypeTopup:
+		return s.fulfillShopWalletTopup(order)
 	default:
 		return false, errors.New("unknown shop order type")
 	}

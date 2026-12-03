@@ -2843,7 +2843,8 @@
         "error": "Error",
         "empty": "No shop orders found.",
         "orderId": "Order ID",
-        "trial": "Free trial"
+        "trial": "Free trial",
+        "topup": "Wallet top-up"
       },
       "users": {
         "telegramId": "Telegram ID",
