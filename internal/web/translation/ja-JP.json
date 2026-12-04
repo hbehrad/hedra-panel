@@ -2810,7 +2810,10 @@
         "empty": "No shop plans yet.",
         "descriptionLabel": "Description",
         "isTrial": "Free trial",
-        "isTrialHint": "Each Telegram user can claim this plan only once in their lifetime. Traffic, duration and inbound group come from this plan; its price becomes zero."
+        "isTrialHint": "Each Telegram user can claim this plan only once in their lifetime. Traffic, duration and inbound group come from this plan; its price becomes zero.",
+        "limitIp": "IP limit",
+        "limitHwid": "Device limit (HWID)",
+        "unlimited": "Unlimited"
       },
       "orders": {
         "buyer": "Buyer",

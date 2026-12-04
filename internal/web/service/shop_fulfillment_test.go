@@ -38,7 +38,7 @@ func TestShopPurchaseCreatesBoundClientOnEveryGroupInbound(t *testing.T) {
 	shops := &ShopService{}
 	plan, err := shops.SavePlan(&model.ShopPlan{
 		Name: "Ready", TrafficBytes: 12345, DurationDays: 30,
-		PriceToman: 1000, GroupId: group.Id, ClientGroup: "buyers", Enable: true,
+		PriceToman: 1000, GroupId: group.Id, ClientGroup: "buyers", LimitIP: 2, LimitHwid: 3, Enable: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestShopPurchaseCreatesBoundClientOnEveryGroupInbound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if record.TgID != 55 || record.TotalGB != 12345 || record.ExpiryTime <= time.Now().UnixMilli() || record.Group != "buyers" {
+	if record.TgID != 55 || record.TotalGB != 12345 || record.ExpiryTime <= time.Now().UnixMilli() || record.Group != "buyers" || record.LimitIP != 2 || record.LimitHwid != 3 {
 		t.Fatalf("created client = %+v", record)
 	}
 	ids, err := (&ClientService{}).GetInboundIdsForRecord(record.Id)

@@ -6411,6 +6411,8 @@
                       "priceToman": 150000,
                       "groupId": 1,
                       "clientGroup": "retail",
+                      "limitIp": 2,
+                      "limitHwid": 1,
                       "enable": true
                     }
                   ]
@@ -6441,6 +6443,8 @@
                 "priceToman": 150000,
                 "groupId": 1,
                 "clientGroup": "retail",
+                "limitIp": 2,
+                "limitHwid": 1,
                 "enable": true
               }
             }

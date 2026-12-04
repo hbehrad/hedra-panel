@@ -153,10 +153,11 @@ func (s *ShopService) fulfillShopPurchase(order *model.ShopOrder) (bool, error) 
 		Email: email, Enable: true, TotalGB: order.TrafficBytes,
 		ExpiryTime: expiry, TgID: order.BuyerTelegramID,
 		Group: order.ClientGroup, Comment: fmt.Sprintf("Telegram shop order #%d (%s)", order.Id, order.PlanName),
+		LimitIP: order.LimitIP,
 	}
 	clients := &ClientService{}
 	needRestart, err := clients.Create(inbounds, &ClientCreatePayload{
-		Client: client, InboundIds: inboundIDs, GroupId: order.GroupId,
+		Client: client, InboundIds: inboundIDs, GroupId: order.GroupId, LimitHwid: order.LimitHwid,
 	})
 	if err != nil {
 		return needRestart, err

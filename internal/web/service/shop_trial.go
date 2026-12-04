@@ -38,6 +38,8 @@ func (s *ShopService) CreateTrialOrder(buyerTelegramID int64, username, firstNam
 		DurationDays:    plan.DurationDays,
 		GroupId:         plan.GroupId,
 		ClientGroup:     plan.ClientGroup,
+		LimitIP:         plan.LimitIP,
+		LimitHwid:       plan.LimitHwid,
 		BasePriceToman:  0,
 		AmountToman:     0,
 		Type:            model.ShopOrderTypeTrial,

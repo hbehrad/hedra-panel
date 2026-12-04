@@ -295,14 +295,14 @@ export const sections: readonly Section[] = [
         path: '/panel/api/shop/plans',
         summary: 'List ready-to-sell Telegram plans, including disabled plans.',
         response:
-          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "name": "30 GB / 30 days", "trafficBytes": 32212254720, "durationDays": 30, "priceToman": 150000, "groupId": 1, "clientGroup": "retail", "enable": true }\n  ]\n}',
+          '{\n  "success": true,\n  "obj": [\n    { "id": 1, "name": "30 GB / 30 days", "trafficBytes": 32212254720, "durationDays": 30, "priceToman": 150000, "groupId": 1, "clientGroup": "retail", "limitIp": 2, "limitHwid": 1, "enable": true }\n  ]\n}',
       },
       {
         method: 'POST',
         path: '/panel/api/shop/plans',
         summary:
           'Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out.',
-        body: '{\n  "name": "30 GB / 30 days",\n  "description": "Retail plan",\n  "trafficBytes": 32212254720,\n  "durationDays": 30,\n  "priceToman": 150000,\n  "groupId": 1,\n  "clientGroup": "retail",\n  "enable": true\n}',
+        body: '{\n  "name": "30 GB / 30 days",\n  "description": "Retail plan",\n  "trafficBytes": 32212254720,\n  "durationDays": 30,\n  "priceToman": 150000,\n  "groupId": 1,\n  "clientGroup": "retail",\n  "limitIp": 2,\n  "limitHwid": 1,\n  "enable": true\n}',
         response:
           '{\n  "success": true,\n  "obj": { "id": 1, "name": "30 GB / 30 days", "enable": true }\n}',
       },

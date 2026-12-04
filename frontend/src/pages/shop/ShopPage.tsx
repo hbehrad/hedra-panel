@@ -67,6 +67,8 @@ interface ShopPlan {
   priceToman: number;
   groupId: number;
   clientGroup: string;
+  limitIp: number;
+  limitHwid: number;
   enable: boolean;
   isTrial: boolean;
   createdAt: Timestamp;
@@ -82,6 +84,8 @@ interface PlanPayload {
   priceToman: number;
   groupId: number;
   clientGroup: string;
+  limitIp: number;
+  limitHwid: number;
   enable: boolean;
   isTrial: boolean;
 }
@@ -94,6 +98,8 @@ interface PlanFormValues {
   priceToman: number;
   groupId?: number;
   clientGroup: string;
+  limitIp: number;
+  limitHwid: number;
   enable: boolean;
   isTrial: boolean;
 }
@@ -148,6 +154,8 @@ const DEFAULT_PLAN: PlanFormValues = {
   priceToman: 0,
   groupId: undefined,
   clientGroup: '',
+  limitIp: 0,
+  limitHwid: 0,
   enable: true,
   isTrial: false,
 };
@@ -364,6 +372,8 @@ export default function ShopPage() {
               priceToman: finiteNumber(editingPlan.priceToman) ?? 0,
               groupId: editingPlan.groupId,
               clientGroup: editingPlan.clientGroup ?? '',
+              limitIp: editingPlan.limitIp ?? 0,
+              limitHwid: editingPlan.limitHwid ?? 0,
               enable: Boolean(editingPlan.enable),
               isTrial: Boolean(editingPlan.isTrial),
             }
@@ -473,6 +483,8 @@ export default function ShopPage() {
       priceToman: values.isTrial ? 0 : Math.trunc(values.priceToman),
       groupId: values.groupId,
       clientGroup: values.clientGroup.trim(),
+      limitIp: Math.trunc(values.limitIp),
+      limitHwid: Math.trunc(values.limitHwid),
       enable: values.enable,
       isTrial: values.isTrial,
     };
@@ -488,6 +500,8 @@ export default function ShopPage() {
       priceToman: finiteNumber(plan.priceToman) ?? 0,
       groupId: plan.groupId,
       clientGroup: plan.clientGroup ?? '',
+      limitIp: plan.limitIp ?? 0,
+      limitHwid: plan.limitHwid ?? 0,
       enable,
       isTrial: Boolean(plan.isTrial),
     });
@@ -571,6 +585,20 @@ export default function ShopPage() {
         ) : (
           <Tag>{t('pages.shop.orders.purchase')}</Tag>
         ),
+    },
+    {
+      title: t('pages.shop.plans.limitIp'),
+      dataIndex: 'limitIp',
+      key: 'limitIp',
+      width: 100,
+      render: (value: number) => (value > 0 ? value : t('pages.shop.plans.unlimited')),
+    },
+    {
+      title: t('pages.shop.plans.limitHwid'),
+      dataIndex: 'limitHwid',
+      key: 'limitHwid',
+      width: 110,
+      render: (value: number) => (value > 0 ? value : t('pages.shop.plans.unlimited')),
     },
     {
       title: t('pages.shop.enabled'),
@@ -1308,6 +1336,18 @@ export default function ShopPage() {
           >
             <Input allowClear maxLength={100} />
           </Form.Item>
+          <Row gutter={16}>
+            <Col xs={24} sm={12}>
+              <Form.Item name="limitIp" label={t('pages.shop.plans.limitIp')}>
+                <InputNumber style={{ width: '100%' }} min={0} max={10000} precision={0} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="limitHwid" label={t('pages.shop.plans.limitHwid')}>
+                <InputNumber style={{ width: '100%' }} min={0} max={10000} precision={0} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Form.Item
             name="isTrial"
             label={t('pages.shop.plans.isTrial')}

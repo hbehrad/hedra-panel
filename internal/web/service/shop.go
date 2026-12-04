@@ -174,6 +174,9 @@ func ValidateShopPlan(plan *model.ShopPlan) error {
 	if plan.GroupId <= 0 {
 		return errors.New("groupId is required")
 	}
+	if plan.LimitIP < 0 || plan.LimitIP > 10000 || plan.LimitHwid < 0 || plan.LimitHwid > 10000 {
+		return errors.New("limitIp and limitHwid must be between 0 and 10000")
+	}
 	return nil
 }
 
@@ -438,6 +441,7 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 		PlanId:          plan.Id, PlanName: plan.Name, PlanDescription: plan.Description,
 		TrafficBytes: plan.TrafficBytes, DurationDays: plan.DurationDays,
 		GroupId: plan.GroupId, ClientGroup: plan.ClientGroup,
+		LimitIP: plan.LimitIP, LimitHwid: plan.LimitHwid,
 		BasePriceToman: plan.PriceToman, DiscountPercent: quote.DiscountPercent,
 		AmountToman: quote.AmountToman, ResellerId: quote.ResellerId,
 		Type: request.Type, PaymentMethod: request.PaymentMethod,

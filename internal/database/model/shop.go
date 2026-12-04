@@ -12,6 +12,8 @@ type ShopPlan struct {
 	PriceToman   int64  `json:"priceToman" gorm:"not null"`
 	GroupId      int    `json:"groupId" gorm:"column:group_id;index;not null"`
 	ClientGroup  string `json:"clientGroup" gorm:"column:client_group;default:''"`
+	LimitIP      int    `json:"limitIp" gorm:"column:limit_ip;default:0"`
+	LimitHwid    int    `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
 	Enable       bool   `json:"enable" gorm:"default:true;index"`
 	IsTrial      bool   `json:"isTrial" gorm:"column:is_trial;default:false;index"`
 	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
@@ -68,6 +70,8 @@ type ShopOrder struct {
 	DurationDays     int    `json:"durationDays" gorm:"column:duration_days"`
 	GroupId          int    `json:"groupId" gorm:"column:group_id"`
 	ClientGroup      string `json:"clientGroup" gorm:"column:client_group"`
+	LimitIP          int    `json:"limitIp" gorm:"column:limit_ip;default:0"`
+	LimitHwid        int    `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
 	BasePriceToman   int64  `json:"basePriceToman" gorm:"column:base_price_toman"`
 	DiscountPercent  int    `json:"discountPercent" gorm:"column:discount_percent;default:0"`
 	AmountToman      int64  `json:"amountToman" gorm:"column:amount_toman"`
