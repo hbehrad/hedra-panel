@@ -41,17 +41,21 @@ func shopMenuRows() [][]telego.InlineKeyboardButton {
 	}
 }
 
+func (t *Tgbot) shopDisplayName() string {
+	config, err := (&service.ShopService{}).GetConfig()
+	if err != nil || config.ShopName == "" {
+		return "HEDRA Shop"
+	}
+	return config.ShopName
+}
+
 func (t *Tgbot) screenShopHome(chatID, userID int64, delivery ...screenDelivery) {
 	shops := &service.ShopService{}
 	user, err := shops.GetUser(userID)
 	if err != nil {
 		user, err = shops.EnsureUser(userID, "", "")
 	}
-	shopName := "HEDRA Shop"
-	if config, configErr := shops.GetConfig(); configErr == nil && config.ShopName != "" {
-		shopName = config.ShopName
-	}
-	body := "<b>" + html.EscapeString(shopName) + "</b>\nاز گزینه‌های زیر استفاده کنید."
+	body := "از گزینه‌های زیر استفاده کنید."
 	if err == nil {
 		body += fmt.Sprintf("\nموجودی کیف پول: <b>%d تومان</b>", user.BalanceToman)
 	}

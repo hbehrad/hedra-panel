@@ -3,6 +3,7 @@ package tgbot
 import (
 	"context"
 	"errors"
+	"html"
 	"strings"
 	"sync"
 	"time"
@@ -125,7 +126,9 @@ func (t *Tgbot) newScreen(kind, body string, rows ...[]telego.InlineKeyboardButt
 	// Terminal callbacks beyond "home" are registered by the caller.
 	rows = t.ensureWayOut(rows)
 	header := ""
-	if crumb := t.breadcrumb(kind); crumb != "" {
+	if kind == "shop" {
+		header = "<b>" + html.EscapeString(t.shopDisplayName()) + "</b>\r\n"
+	} else if crumb := t.breadcrumb(kind); crumb != "" {
 		header = "<b>" + crumb + "</b>\r\n"
 	}
 	// Bodies arrive with either line ending; paging splits on CRLF, so a body
