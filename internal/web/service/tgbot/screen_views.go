@@ -49,8 +49,20 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 		return
 	}
 	var body strings.Builder
+	subURI, _ := t.settingService.GetSubURI()
 	for _, traffic := range traffics {
 		body.WriteString(t.clientInfoMsg(traffic, true, true, true, true, true, true))
+		subURL := ""
+		if subURI != "" && traffic.SubId != "" {
+			subURL = strings.TrimRight(subURI, "/") + "/" + traffic.SubId
+		} else if len(traffics) == 1 {
+			// Only the single-client fallback may load the inbound row; a list must
+			// never cause one inbound query per client.
+			subURL, _, _ = t.buildSubscriptionURLs(traffic.Email)
+		}
+		if subURL != "" {
+			body.WriteString("اشتراک: <code>" + html.EscapeString(subURL) + "</code>\r\n")
+		}
 		body.WriteString("\r\n")
 	}
 	// One subscription needs no choice (links and QR are right here); several are

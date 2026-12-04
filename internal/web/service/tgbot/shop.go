@@ -234,6 +234,17 @@ func (t *Tgbot) payShopWallet(chatID int64, request service.ShopOrderRequest) {
 	t.screenShopSuccess(chatID, result.Order, screenSendNew)
 }
 
+func (t *Tgbot) shopSubscriptionText(email string) string {
+	if email == "" {
+		return ""
+	}
+	subURL, _, err := t.buildSubscriptionURLs(email)
+	if err != nil || subURL == "" {
+		return ""
+	}
+	return "\nاشتراک: <code>" + html.EscapeString(subURL) + "</code>"
+}
+
 func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery ...screenDelivery) {
 	if order == nil {
 		return
@@ -249,6 +260,7 @@ func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery
 	}
 	if order.Type == model.ShopOrderTypeRenew && order.DurationDays == 0 {
 		body := fmt.Sprintf("✅ <b>حجم سرویس افزایش یافت</b>\nحجم اضافه‌شده: %s\nاعتبار سرویس: ۳۰ روز از زمان خرید", common.FormatTraffic(order.TrafficBytes))
+		body += t.shopSubscriptionText(order.ClientEmail)
 		rows := [][]telego.InlineKeyboardButton{t.backRow()}
 		if order.ClientEmail != "" {
 			rows = append([][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(
@@ -261,6 +273,7 @@ func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery
 	}
 	body := fmt.Sprintf("✅ <b>سفارش #%d با موفقیت تحویل شد</b>\nپلن: %s\nحجم: %s\nمدت: %d روز",
 		order.Id, html.EscapeString(order.PlanName), common.FormatTraffic(order.TrafficBytes), order.DurationDays)
+	body += t.shopSubscriptionText(order.ClientEmail)
 	rows := make([][]telego.InlineKeyboardButton, 0, 2)
 	if order.ClientEmail != "" {
 		body += "\nسرویس: <code>" + html.EscapeString(order.ClientEmail) + "</code>"
