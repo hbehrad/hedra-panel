@@ -2813,7 +2813,10 @@
         "isTrialHint": "Each Telegram user can claim this plan only once in their lifetime. Traffic, duration and inbound group come from this plan; its price becomes zero.",
         "limitIp": "IP limit",
         "limitHwid": "Device limit (HWID)",
-        "unlimited": "Unlimited"
+        "unlimited": "Unlimited",
+        "premiumEmoji": "Premium emoji",
+        "premiumEmojiHint": "Choose a standard emoji or enter a numeric Telegram Premium custom_emoji_id.",
+        "sortOrder": "Display order"
       },
       "orders": {
         "buyer": "Buyer",

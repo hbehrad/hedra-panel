@@ -14,6 +14,8 @@ type ShopPlan struct {
 	ClientGroup  string `json:"clientGroup" gorm:"column:client_group;default:''"`
 	LimitIP      int    `json:"limitIp" gorm:"column:limit_ip;default:0"`
 	LimitHwid    int    `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
+	SortOrder    int    `json:"sortOrder" gorm:"column:sort_order;default:0;index"`
+	PremiumEmoji string `json:"premiumEmoji" gorm:"column:premium_emoji;default:''"`
 	Enable       bool   `json:"enable" gorm:"default:true;index"`
 	IsTrial      bool   `json:"isTrial" gorm:"column:is_trial;default:false;index"`
 	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
@@ -72,6 +74,8 @@ type ShopOrder struct {
 	ClientGroup      string `json:"clientGroup" gorm:"column:client_group"`
 	LimitIP          int    `json:"limitIp" gorm:"column:limit_ip;default:0"`
 	LimitHwid        int    `json:"limitHwid" gorm:"column:limit_hwid;default:0"`
+	SortOrder        int    `json:"sortOrder" gorm:"column:sort_order;default:0"`
+	PremiumEmoji     string `json:"premiumEmoji" gorm:"column:premium_emoji;default:''"`
 	BasePriceToman   int64  `json:"basePriceToman" gorm:"column:base_price_toman"`
 	DiscountPercent  int    `json:"discountPercent" gorm:"column:discount_percent;default:0"`
 	AmountToman      int64  `json:"amountToman" gorm:"column:amount_toman"`

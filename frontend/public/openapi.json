@@ -6413,6 +6413,8 @@
                       "clientGroup": "retail",
                       "limitIp": 2,
                       "limitHwid": 1,
+                      "sortOrder": 10,
+                      "premiumEmoji": "🔥",
                       "enable": true
                     }
                   ]
@@ -6445,6 +6447,8 @@
                 "clientGroup": "retail",
                 "limitIp": 2,
                 "limitHwid": 1,
+                "sortOrder": 10,
+                "premiumEmoji": "🔥",
                 "enable": true
               }
             }

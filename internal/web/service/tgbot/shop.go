@@ -64,12 +64,25 @@ func (t *Tgbot) screenShopHome(chatID, userID int64, delivery ...screenDelivery)
 		trialRows := make([][]telego.InlineKeyboardButton, 0, len(trials))
 		for _, plan := range trials {
 			trialRows = append(trialRows, tu.InlineKeyboardRow(
-				tu.InlineKeyboardButton("🎁 تست رایگان: "+plan.Name).WithCallbackData(fmt.Sprintf("shop_trial:%d", plan.Id)),
+				shopPlanButton(plan, fmt.Sprintf("shop_trial:%d", plan.Id), "🎁 تست رایگان: "+plan.Name),
 			))
 		}
 		rows = append(trialRows, rows...)
 	}
 	t.renderScreen(chatID, t.rootScreen("shop", body, rows...), delivery...)
+}
+
+func shopPlanButton(plan model.ShopPlan, callbackData, label string) telego.InlineKeyboardButton {
+	btn := tu.InlineKeyboardButton(label).WithCallbackData(callbackData)
+	if plan.PremiumEmoji == "" {
+		return btn
+	}
+	if _, err := strconv.ParseInt(plan.PremiumEmoji, 10, 64); err == nil {
+		btn.IconCustomEmojiID = plan.PremiumEmoji
+	} else {
+		btn.Text = plan.PremiumEmoji + " " + label
+	}
+	return btn
 }
 
 func (t *Tgbot) screenShopPlans(chatID, userID int64, renewal bool) {
@@ -90,7 +103,7 @@ func (t *Tgbot) screenShopPlans(chatID, userID int64, renewal bool) {
 			callback = "shop_rpl:" + strconv.Itoa(plan.Id)
 		}
 		label := fmt.Sprintf("%s — %d تومان", plan.Name, plan.PriceToman)
-		rows = append(rows, tu.InlineKeyboardRow(tu.InlineKeyboardButton(label).WithCallbackData(callback)))
+		rows = append(rows, tu.InlineKeyboardRow(shopPlanButton(plan, callback, label)))
 	}
 	rows = append(rows, t.backRow())
 	title := "پلن مورد نظر برای خرید را انتخاب کنید:"

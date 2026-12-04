@@ -40,6 +40,8 @@ func (s *ShopService) CreateTrialOrder(buyerTelegramID int64, username, firstNam
 		ClientGroup:     plan.ClientGroup,
 		LimitIP:         plan.LimitIP,
 		LimitHwid:       plan.LimitHwid,
+		SortOrder:       plan.SortOrder,
+		PremiumEmoji:    plan.PremiumEmoji,
 		BasePriceToman:  0,
 		AmountToman:     0,
 		Type:            model.ShopOrderTypeTrial,

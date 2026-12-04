@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
+  AutoComplete,
   Button,
   Card,
   Col,
@@ -69,6 +70,8 @@ interface ShopPlan {
   clientGroup: string;
   limitIp: number;
   limitHwid: number;
+  sortOrder: number;
+  premiumEmoji: string;
   enable: boolean;
   isTrial: boolean;
   createdAt: Timestamp;
@@ -86,6 +89,8 @@ interface PlanPayload {
   clientGroup: string;
   limitIp: number;
   limitHwid: number;
+  sortOrder: number;
+  premiumEmoji: string;
   enable: boolean;
   isTrial: boolean;
 }
@@ -100,6 +105,8 @@ interface PlanFormValues {
   clientGroup: string;
   limitIp: number;
   limitHwid: number;
+  sortOrder: number;
+  premiumEmoji: string;
   enable: boolean;
   isTrial: boolean;
 }
@@ -156,6 +163,8 @@ const DEFAULT_PLAN: PlanFormValues = {
   clientGroup: '',
   limitIp: 0,
   limitHwid: 0,
+  sortOrder: 0,
+  premiumEmoji: '',
   enable: true,
   isTrial: false,
 };
@@ -168,6 +177,25 @@ const DEFAULT_CONFIG: ShopConfig = {
   perGBPriceToman: 5000,
   minCustomGB: 1,
 };
+
+const PREMIUM_EMOJI_OPTIONS = [
+  { value: '🔥', label: '🔥 Fire' },
+  { value: '⭐', label: '⭐ Star' },
+  { value: '💎', label: '💎 Diamond' },
+  { value: '🚀', label: '🚀 Rocket' },
+  { value: '👑', label: '👑 Crown' },
+  { value: '⚡', label: '⚡ Lightning' },
+  { value: '💰', label: '💰 Money bag' },
+  { value: '🎁', label: '🎁 Gift' },
+  { value: '🛡️', label: '🛡️ Shield' },
+  { value: '❤️', label: '❤️ Heart' },
+  { value: '🌟', label: '🌟 Glowing star' },
+  { value: '✨', label: '✨ Sparkles' },
+  { value: '🏆', label: '🏆 Trophy' },
+  { value: '💳', label: '💳 Card' },
+  { value: '📦', label: '📦 Package' },
+  { value: '🛒', label: '🛒 Shopping cart' },
+];
 
 const STATUS_COLORS: Record<string, string> = {
   pending: 'processing',
@@ -374,6 +402,8 @@ export default function ShopPage() {
               clientGroup: editingPlan.clientGroup ?? '',
               limitIp: editingPlan.limitIp ?? 0,
               limitHwid: editingPlan.limitHwid ?? 0,
+              sortOrder: editingPlan.sortOrder ?? 0,
+              premiumEmoji: editingPlan.premiumEmoji ?? '',
               enable: Boolean(editingPlan.enable),
               isTrial: Boolean(editingPlan.isTrial),
             }
@@ -485,6 +515,8 @@ export default function ShopPage() {
       clientGroup: values.clientGroup.trim(),
       limitIp: Math.trunc(values.limitIp),
       limitHwid: Math.trunc(values.limitHwid),
+      sortOrder: Math.trunc(values.sortOrder),
+      premiumEmoji: values.premiumEmoji.trim(),
       enable: values.enable,
       isTrial: values.isTrial,
     };
@@ -502,6 +534,8 @@ export default function ShopPage() {
       clientGroup: plan.clientGroup ?? '',
       limitIp: plan.limitIp ?? 0,
       limitHwid: plan.limitHwid ?? 0,
+      sortOrder: plan.sortOrder ?? 0,
+      premiumEmoji: plan.premiumEmoji ?? '',
       enable,
       isTrial: Boolean(plan.isTrial),
     });
@@ -585,6 +619,21 @@ export default function ShopPage() {
         ) : (
           <Tag>{t('pages.shop.orders.purchase')}</Tag>
         ),
+    },
+    {
+      title: t('pages.shop.plans.premiumEmoji'),
+      dataIndex: 'premiumEmoji',
+      key: 'premiumEmoji',
+      width: 100,
+      render: displayText,
+    },
+    {
+      title: t('pages.shop.plans.sortOrder'),
+      dataIndex: 'sortOrder',
+      key: 'sortOrder',
+      width: 95,
+      sorter: (a, b) => a.sortOrder - b.sortOrder,
+      defaultSortOrder: 'ascend',
     },
     {
       title: t('pages.shop.plans.limitIp'),
@@ -1335,6 +1384,21 @@ export default function ShopPage() {
             extra={t('pages.shop.plans.clientGroupHint')}
           >
             <Input allowClear maxLength={100} />
+          </Form.Item>
+          <Form.Item
+            name="premiumEmoji"
+            label={t('pages.shop.plans.premiumEmoji')}
+            extra={t('pages.shop.plans.premiumEmojiHint')}
+          >
+            <AutoComplete
+              options={PREMIUM_EMOJI_OPTIONS}
+              allowClear
+              placeholder="🔥 or custom_emoji_id"
+              style={{ width: '100%' }}
+            />
+          </Form.Item>
+          <Form.Item name="sortOrder" label={t('pages.shop.plans.sortOrder')}>
+            <InputNumber style={{ width: '100%' }} min={0} precision={0} />
           </Form.Item>
           <Row gutter={16}>
             <Col xs={24} sm={12}>

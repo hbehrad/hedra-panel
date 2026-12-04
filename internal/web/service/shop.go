@@ -177,18 +177,21 @@ func ValidateShopPlan(plan *model.ShopPlan) error {
 	if plan.LimitIP < 0 || plan.LimitIP > 10000 || plan.LimitHwid < 0 || plan.LimitHwid > 10000 {
 		return errors.New("limitIp and limitHwid must be between 0 and 10000")
 	}
+	if plan.SortOrder < 0 || len(plan.PremiumEmoji) > 64 {
+		return errors.New("invalid sort order or premium emoji")
+	}
 	return nil
 }
 
 func (s *ShopService) ListPlans() ([]model.ShopPlan, error) {
 	rows := make([]model.ShopPlan, 0)
-	err := s.db().Order("id asc").Find(&rows).Error
+	err := s.db().Order("sort_order asc, id asc").Find(&rows).Error
 	return rows, err
 }
 
 func (s *ShopService) EnabledPlans() ([]model.ShopPlan, error) {
 	rows := make([]model.ShopPlan, 0)
-	err := s.db().Where("enable = ? AND is_trial = ?", true, false).Order("price_toman asc, id asc").Find(&rows).Error
+	err := s.db().Where("enable = ? AND is_trial = ?", true, false).Order("sort_order asc, id asc").Find(&rows).Error
 	return rows, err
 }
 
@@ -442,6 +445,7 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 		TrafficBytes: plan.TrafficBytes, DurationDays: plan.DurationDays,
 		GroupId: plan.GroupId, ClientGroup: plan.ClientGroup,
 		LimitIP: plan.LimitIP, LimitHwid: plan.LimitHwid,
+		SortOrder: plan.SortOrder, PremiumEmoji: plan.PremiumEmoji,
 		BasePriceToman: plan.PriceToman, DiscountPercent: quote.DiscountPercent,
 		AmountToman: quote.AmountToman, ResellerId: quote.ResellerId,
 		Type: request.Type, PaymentMethod: request.PaymentMethod,
