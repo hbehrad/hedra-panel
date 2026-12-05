@@ -626,8 +626,36 @@ func (t *Tgbot) forwardShopReceipt(order *model.ShopOrder, source *telego.Messag
 	}
 }
 
+// clearShopReviewMarkup removes the approve/reject buttons after a decision.
+// Telegram may deliver a callback without a message object (inline_message_id),
+// so this must never dereference query.Message unconditionally.
+func (t *Tgbot) clearShopReviewMarkup(query *telego.CallbackQuery) {
+	if query == nil {
+		return
+	}
+	if query.Message != nil {
+		t.editMessageCallbackTgBot(query.Message.GetChat().ID, query.Message.GetMessageID(), &telego.InlineKeyboardMarkup{})
+		return
+	}
+	if query.InlineMessageID == "" {
+		return
+	}
+	bot := liveBot()
+	if bot == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err := bot.EditMessageReplyMarkup(ctx, &telego.EditMessageReplyMarkupParams{
+		InlineMessageID: query.InlineMessageID,
+		ReplyMarkup:     &telego.InlineKeyboardMarkup{},
+	})
+	if err != nil && !isTelegramNotModifiedError(err) {
+		logger.Warning(err)
+	}
+}
+
 func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID int, approve bool) {
-	chatID := query.Message.GetChat().ID
 	shops := &service.ShopService{}
 	if !approve {
 		order, changed, err := shops.RejectReceipt(orderID)
@@ -635,7 +663,7 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 			t.sendCallbackAnswerTgBot(query.ID, err.Error())
 			return
 		}
-		t.editMessageCallbackTgBot(chatID, query.Message.GetMessageID(), &telego.InlineKeyboardMarkup{})
+		t.clearShopReviewMarkup(query)
 		if changed {
 			t.sendCallbackAnswerTgBot(query.ID, "رسید رد شد.")
 			t.sendNotice(order.BuyerTelegramID, fmt.Sprintf("❌ رسید سفارش #%d رد شد. در صورت نیاز با مدیر تماس بگیرید.", order.Id))
@@ -656,7 +684,7 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 		}
 		return
 	}
-	t.editMessageCallbackTgBot(chatID, query.Message.GetMessageID(), &telego.InlineKeyboardMarkup{})
+	t.clearShopReviewMarkup(query)
 	if result == nil || result.Order == nil {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
 		return
