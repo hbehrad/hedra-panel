@@ -956,6 +956,12 @@ func (s *ServerService) sampleCPUUtilization() (float64, error) {
 const (
 	maxXrayArchiveBytes = 200 << 20
 	maxXrayBinaryBytes  = 200 << 20
+	// xrayDownloadTimeout bounds one release download. The archive is tens of
+	// megabytes and GitHub can be slow from some regions; the old 60-second
+	// whole-request timeout aborted legitimate rollbacks while the body was
+	// still arriving. The install handler lifts the panel's write deadline so
+	// this longer wait can still return its result to the browser.
+	xrayDownloadTimeout = 15 * time.Minute
 	// maxXrayDigestBytes caps the .dgst checksum sidecar read; it is a few
 	// hundred bytes in practice.
 	maxXrayDigestBytes = 64 << 10
@@ -1076,8 +1082,13 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 
 	fileName := fmt.Sprintf("Xray-%s-%s.zip", osName, arch)
 	url := fmt.Sprintf("%s/%s/%s", xrayDownloadURL, version, fileName)
-	client := s.settingService.NewProxiedHTTPClient(60 * time.Second)
-	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	// A client-wide timeout also covers reading the body, so a slow but healthy
+	// download looked identical to an unreachable host. Bound the whole
+	// operation with a context instead and let the bytes arrive.
+	ctx, cancel := context.WithTimeout(context.Background(), xrayDownloadTimeout)
+	defer cancel()
+	client := s.settingService.NewProxiedHTTPClient(0)
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if reqErr != nil {
 		return "", reqErr
 	}
@@ -1117,7 +1128,7 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 	// Verify the archive against the SHA2-256 published in the release's .dgst
 	// sidecar before installing it. TLS protects the transport, not the artifact;
 	// a corrupted or tampered asset must not be installed and run as xray.
-	want, err := s.fetchXrayDigestSHA256(client, url+".dgst")
+	want, err := s.fetchXrayDigestSHA256(ctx, client, url+".dgst")
 	if err != nil {
 		return "", err
 	}
@@ -1142,8 +1153,8 @@ func (s *ServerService) downloadXRay(version string) (string, error) {
 
 // fetchXrayDigestSHA256 downloads the .dgst sidecar XTLS publishes next to each
 // release asset and returns the SHA2-256 hex digest it lists.
-func (s *ServerService) fetchXrayDigestSHA256(client *http.Client, dgstURL string) (string, error) {
-	req, reqErr := http.NewRequestWithContext(context.Background(), http.MethodGet, dgstURL, nil)
+func (s *ServerService) fetchXrayDigestSHA256(ctx context.Context, client *http.Client, dgstURL string) (string, error) {
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, dgstURL, nil)
 	if reqErr != nil {
 		return "", fmt.Errorf("download xray checksum: %w", reqErr)
 	}

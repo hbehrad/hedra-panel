@@ -227,7 +227,20 @@ func (a *ServerController) getPanelUpdateInfo(c *gin.Context) {
 // installXray installs or updates Xray to the specified version.
 func (a *ServerController) installXray(c *gin.Context) {
 	version := c.Param("version")
+	// Downloading a release can take minutes on a slow uplink. The panel closes
+	// every response after WriteTimeout (30s), which made the browser report a
+	// bare "fetch failed" while the install carried on in the background. Lift
+	// this one connection's deadline so the real result still reaches the user.
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{}); err != nil {
+		logger.Warning("could not extend the write deadline for the xray install:", err)
+	}
+	started := time.Now()
 	err := a.serverService.UpdateXray(version)
+	if err != nil {
+		logger.Warningf("xray install %s failed after %s: %v", version, time.Since(started), err)
+	} else {
+		logger.Infof("xray install %s finished in %s", version, time.Since(started))
+	}
 	jsonMsg(c, I18nWeb(c, "pages.index.xraySwitchVersionPopover"), err)
 }
 
