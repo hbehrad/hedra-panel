@@ -233,7 +233,11 @@ export default function LoginPage() {
                       />
                     </FormField>
 
-                    {twoFactorEnable && (
+                    {/* The global 2FA setting protects the panel admin only:
+                        reseller accounts have no TOTP secret, and the reseller
+                        login endpoint never asks for a code. Showing the field
+                        in reseller mode made it required and blocked them. */}
+                    {twoFactorEnable && !resellerMode && (
                       <FormField
                         name="twoFactorCode"
                         label={t('twoFactorCode')}
