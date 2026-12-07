@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -22,9 +23,12 @@ const (
 	shopCallbackRenew    = "shop_renew"
 	shopCallbackWallet   = "shop_wallet"
 	shopCallbackServices = "shop_services"
+	shopCallbackAddOld   = "shop_add_old"
 	shopReceiptState     = "shop_receipt:"
 	shopTopupAmountState = "shop_topup_amount"
 	shopCustomGBState    = "shop_custom_gb:"
+	// shopAddOldState waits for the subscription link a user wants back.
+	shopAddOldState = "shop_add_old"
 )
 
 func shopMenuRows() [][]telego.InlineKeyboardButton {
@@ -37,6 +41,9 @@ func shopMenuRows() [][]telego.InlineKeyboardButton {
 		tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("💳 کیف پول").WithCallbackData(shopCallbackWallet),
 			tu.InlineKeyboardButton("📋 سرویس‌های من").WithCallbackData(shopCallbackServices),
+		),
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("➕ افزودن سرویس قدیمی").WithCallbackData(shopCallbackAddOld),
 		),
 	}
 }
@@ -382,6 +389,11 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.renderScreen(chatID, t.newScreen("shop", "مبلغ شارژ کیف پول را به تومان وارد کنید (فقط عدد صحیح):", t.backRow()))
 	case shopCallbackServices:
 		t.screenClientHome(chatID, query.From.ID)
+	case shopCallbackAddOld:
+		userStateMgr.set(actor, shopAddOldState)
+		t.renderScreen(chatID, t.newScreen("shop",
+			"🔗 لینک اشتراک سرویس قدیمی خود را بفرستید.\n\nلینک کامل اشتراک (مثلاً <code>https://…/sub/xxxx</code>) را ارسال کنید تا این سرویس به سرویس‌های شما اضافه شود.",
+			t.backRow()))
 	case "shop_trial":
 		planID, ok := numeric(1)
 		if !ok {
@@ -567,6 +579,73 @@ func (t *Tgbot) handleShopTopupAmount(message *telego.Message, actor chatUser) {
 	body := fmt.Sprintf("🧾 <b>سفارش شارژ کیف پول #%d</b>\nمبلغ: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید. پس از تأیید مدیر، کیف پول شما شارژ می‌شود.",
 		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
 	t.renderScreen(message.Chat.ID, t.newScreen("shop", body, t.backRow()))
+}
+
+// subscriptionTokenFromInput turns a pasted subscription link into the subId the
+// panel stores. Users copy the whole URL, sometimes with a trailing slash or a
+// query string; only the last path segment is the token.
+func subscriptionTokenFromInput(input string) string {
+	text := strings.TrimSpace(input)
+	text = strings.Trim(text, "<>\"' \t\r\n")
+	if text == "" {
+		return ""
+	}
+	if i := strings.IndexAny(text, "?#"); i >= 0 {
+		text = text[:i]
+	}
+	text = strings.TrimRight(text, "/")
+	if strings.Contains(text, "://") {
+		if parsed, err := url.Parse(text); err == nil {
+			text = strings.TrimRight(parsed.Path, "/")
+		}
+	}
+	if i := strings.LastIndex(text, "/"); i >= 0 {
+		text = text[i+1:]
+	}
+	text = strings.TrimSpace(text)
+	// A sentence is not a token: a real SubID never carries whitespace, so this
+	// keeps a pasted message from being mistaken for one and burning an attempt.
+	if strings.ContainsAny(text, " \t\r\n") {
+		return ""
+	}
+	return text
+}
+
+// handleShopAddOld binds an existing subscription to the sender: holding the
+// link is the proof of ownership, so the same claim an invite uses applies.
+func (t *Tgbot) handleShopAddOld(message *telego.Message, actor chatUser) {
+	if message.From == nil {
+		userStateMgr.clear(actor)
+		return
+	}
+	token := subscriptionTokenFromInput(message.Text)
+	if token == "" {
+		// Keep the state: an empty or unrelated message is a retry, not a cancel.
+		t.sendNotice(message.Chat.ID, "❗ لینک معتبر نیست. لطفاً لینک کامل اشتراک خود را بفرستید؛ مثلاً <code>https://…/sub/xxxx</code>")
+		return
+	}
+	userStateMgr.clear(actor)
+	if !t.allowInviteAttempt(message.From) {
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.inviteRateLimited"))
+		return
+	}
+	outcome, records, bindErr := t.resolveAndBindInvite(token, message.From.ID)
+	switch outcome {
+	case inviteBindable:
+		if bindErr != nil {
+			logger.Warning("tgbot: adding an old service failed:", bindErr)
+			t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.answers.errorOperation"))
+			return
+		}
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.inviteBound", "Email=="+recordEmails(records)))
+		t.screenClientHome(message.Chat.ID, message.From.ID)
+	case inviteAlreadyOwned:
+		t.sendNotice(message.Chat.ID, "ℹ️ این سرویس از قبل به حساب تلگرام شما متصل است: <code>"+html.EscapeString(recordEmails(records))+"</code>")
+	default:
+		// Unknown and already-claimed tokens share one reply, so a prober cannot
+		// tell a valid SubID from an invalid one.
+		t.sendNotice(message.Chat.ID, t.I18nBot("tgbot.messages.inviteInvalid"))
+	}
 }
 
 func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser, state string) {

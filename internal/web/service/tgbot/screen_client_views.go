@@ -359,7 +359,7 @@ func (t *Tgbot) openOwnClientScreen(chatID, tgUserID int64, action string) {
 		return
 	}
 	if len(traffics) == 0 {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(tgUserID, 10)))
+		t.sendAskToAddUserNotice(chatID, tgUserID)
 		return
 	}
 	if len(traffics) == 1 {

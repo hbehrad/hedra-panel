@@ -3083,7 +3083,7 @@
       "broadcast": "📢 Broadcast",
       "attachInbound": "Attach inbound ({{ .Count }})",
       "attachDone": "✅ Done",
-      "getOneConfig": "🎯 Get one",
+      "getOneConfig": "🎯 Get single config",
       "setupGuide": "📖 Setup guide",
       "guideIos": "🍎 iPhone / iPad",
       "guideAndroid": "🤖 Android",

@@ -45,7 +45,7 @@ func (t *Tgbot) screenClientHome(chatID, userID int64, delivery ...screenDeliver
 		}
 	}
 	if err != nil || len(traffics) == 0 {
-		t.sendNotice(chatID, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(userID, 10)))
+		t.sendAskToAddUserNotice(chatID, userID)
 		return
 	}
 	var body strings.Builder
@@ -322,6 +322,28 @@ func (t *Tgbot) screenBanLogs(chatID int64) {
 // carries the hide button, and it never becomes the chat's tracked screen.
 func (t *Tgbot) sendNotice(chatID int64, text string) {
 	t.sendNoticeReturningID(chatID, text)
+}
+
+// sendAskToAddUserNotice tells an unbound account its ChatID and offers the one
+// self-service path that needs no admin: paste an existing subscription link.
+// A stranger's /start lands here, so the buttons must be there too.
+func (t *Tgbot) sendAskToAddUserNotice(chatID, userID int64) {
+	if liveBot() == nil {
+		return
+	}
+	text := t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(userID, 10))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, err := liveBot().SendMessage(ctx, &telego.SendMessageParams{
+		ChatID: tu.ID(chatID), MessageThreadID: adminTopic(chatID), Text: text, ParseMode: "HTML",
+		ReplyMarkup: tu.InlineKeyboard(
+			tu.InlineKeyboardRow(tu.InlineKeyboardButton("➕ افزودن سرویس قدیمی").WithCallbackData(shopCallbackAddOld)),
+			tu.InlineKeyboardRow(t.btn("tgbot.buttons.hide", cbHide)),
+		),
+	})
+	if err != nil {
+		logger.Warning("Failed to send a notice:", err)
+	}
 }
 
 // sendNoticeReturningID posts one dismissable message and hands back its id, so

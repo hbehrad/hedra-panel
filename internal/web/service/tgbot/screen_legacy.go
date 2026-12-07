@@ -23,17 +23,32 @@ func (t *Tgbot) clearScreen(message telego.Message) {
 // hideMessage deletes the very message whose button was tapped. The id comes
 // from the callback, so nothing has to be remembered to make it work.
 func (t *Tgbot) hideMessage(query *telego.CallbackQuery) {
+	if query == nil {
+		return
+	}
+	// An inline message lives in the chat that shared the result: a bot cannot
+	// delete it, but dropping the keyboard still takes the hide button away.
 	if query.Message == nil {
+		if query.InlineMessageID != "" {
+			t.clearInlineKeyboard(query.InlineMessageID)
+		}
+		t.answerSilent(query.ID)
 		return
 	}
 	chat := query.Message.GetChat()
-	t.deleteOwnMessage(chat.ID, query.Message.GetMessageID())
+	msgID := query.Message.GetMessageID()
+	if !t.deleteOwnMessage(chat.ID, msgID) {
+		// Telegram refuses some deletes (an old message, or one the bot no longer
+		// owns); clearing the keyboard still hides the control instead of leaving
+		// a dead button behind.
+		t.clearMessageKeyboard(chat.ID, msgID)
+	}
 	// A hidden notice must not stay the chat's screen either, and the next event
 	// of its kind has to start a fresh card rather than edit a deleted one.
-	if sc, ok := t.screens().get(chat.ID); ok && sc.msgID == query.Message.GetMessageID() {
+	if sc, ok := t.screens().get(chat.ID); ok && sc.msgID == msgID {
 		t.screens().clear(chat.ID)
 	}
-	t.dropNoticeFor(chat.ID, query.Message.GetMessageID())
+	t.dropNoticeFor(chat.ID, msgID)
 	t.answerSilent(query.ID)
 }
 

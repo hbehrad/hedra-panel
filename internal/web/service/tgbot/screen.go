@@ -443,6 +443,38 @@ func (t *Tgbot) deleteOwnMessage(chatID int64, msgID int) bool {
 	return true
 }
 
+// clearMessageKeyboard drops one message's inline buttons without touching its
+// text: the fallback for a message Telegram refuses to delete.
+func (t *Tgbot) clearMessageKeyboard(chatID int64, msgID int) {
+	b := liveBot()
+	if msgID == 0 || b == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if _, err := b.EditMessageReplyMarkup(ctx, &telego.EditMessageReplyMarkupParams{
+		ChatID: tu.ID(chatID), MessageID: msgID, ReplyMarkup: &telego.InlineKeyboardMarkup{},
+	}); err != nil && !isTelegramNotModifiedError(err) {
+		logger.Debug("Cannot clear a bot message keyboard:", err)
+	}
+}
+
+// clearInlineKeyboard drops the buttons of an inline (shared) message, which a
+// bot cannot delete at all.
+func (t *Tgbot) clearInlineKeyboard(inlineMessageID string) {
+	b := liveBot()
+	if inlineMessageID == "" || b == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if _, err := b.EditMessageReplyMarkup(ctx, &telego.EditMessageReplyMarkupParams{
+		InlineMessageID: inlineMessageID, ReplyMarkup: &telego.InlineKeyboardMarkup{},
+	}); err != nil && !isTelegramNotModifiedError(err) {
+		logger.Debug("Cannot clear an inline message keyboard:", err)
+	}
+}
+
 // hideButton is the keyboard of a non-screen message: one tap clears it.
 func (t *Tgbot) hideButton() *telego.InlineKeyboardMarkup {
 	return hideButtonMarkup()

@@ -83,8 +83,19 @@ func (t *Tgbot) gateCommand(message *telego.Message) (isAdmin bool, ok bool) {
 // gateCallback answers a stranger's tap without acting on it: a stranger holds
 // no keyboard of ours, so any callback data from one is forged or stale.
 func (t *Tgbot) gateCallback(query *telego.CallbackQuery) (isAdmin bool, ok bool) {
+	if query == nil {
+		return false, false
+	}
 	level := t.levelOf(query.From.ID)
 	if level == levelStranger {
+		// "hide" only puts away the message it sits on, and the add-old button
+		// only asks for a subscription link the sender must already hold. Neither
+		// reveals anything, and the notice a stranger gets after /start carries
+		// both, so those two taps are safe to accept.
+		switch query.Data {
+		case cbHide, shopCallbackAddOld:
+			return false, true
+		}
 		t.sendCallbackAnswerTgBot(query.ID, "")
 		return false, false
 	}

@@ -48,7 +48,7 @@ export class AllSetting {
   tgBotBackup = false;
   tgCpu = 80;
   tgMemory = 80;
-  tgLang = 'en-US';
+  tgLang = 'fa-IR';
   twoFactorEnable = false;
   twoFactorToken = '';
   xrayTemplateConfig = '';

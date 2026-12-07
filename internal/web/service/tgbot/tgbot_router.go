@@ -160,6 +160,11 @@ func (t *Tgbot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Upda
 		userStateMgr.maybePrune(time.Hour)
 		actor := messageActor(message)
 		if userState, exists := userStateMgr.get(actor); exists {
+			if userState == shopAddOldState {
+				t.deleteIncoming(&message)
+				t.handleShopAddOld(&message, actor)
+				return nil
+			}
 			if strings.HasPrefix(userState, shopCustomGBState) {
 				t.handleShopCustomGB(&message, actor, userState)
 				return nil
@@ -288,7 +293,7 @@ func (t *Tgbot) answerCommand(message *telego.Message, chatId int64, isAdmin boo
 		}
 		// A stranger learns only its ChatID, which is what an admin needs to bind it.
 		if !isAdmin && (sentForChat(message) || t.levelOf(message.From.ID) == levelStranger) {
-			t.sendNotice(chatId, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(message.From.ID, 10)))
+			t.sendAskToAddUserNotice(chatId, message.From.ID)
 			return
 		}
 		t.clearBroadcastPrompt(messageActor(*message))

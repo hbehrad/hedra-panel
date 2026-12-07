@@ -376,7 +376,7 @@ func (t *Tgbot) getClientUsage(chatId int64, tgUserID int64, delivery screenDeli
 	}
 
 	if len(traffics) == 0 {
-		t.SendMsgToTgbot(chatId, t.I18nBot("tgbot.answers.askToAddUserId", "TgUserID=="+strconv.FormatInt(tgUserID, 10)))
+		t.sendAskToAddUserNotice(chatId, tgUserID)
 		return
 	}
 
