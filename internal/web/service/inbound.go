@@ -1762,6 +1762,13 @@ func (s *InboundService) deleteInboundRow(tx *gorm.DB, id int) error {
 	if err := s.clientService.DetachInbound(tx, id); err != nil {
 		return err
 	}
+	// Drop the group membership with the inbound. SQLite hands a freed id out
+	// again (the sequence is reset once the last inbound is gone), so a
+	// leftover row would silently put the next inbound into an old group and
+	// drag that group's clients onto it.
+	if err := tx.Where("inbound_id = ?", id).Delete(&model.InboundGroupInbound{}).Error; err != nil {
+		return err
+	}
 	if err := tx.Delete(model.Inbound{}, id).Error; err != nil {
 		return err
 	}

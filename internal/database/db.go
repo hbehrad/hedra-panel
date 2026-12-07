@@ -202,6 +202,9 @@ func initModels() error {
 	if err := pruneOrphanedClientInbounds(); err != nil {
 		return err
 	}
+	if err := pruneOrphanedInboundGroupInbounds(); err != nil {
+		return err
+	}
 	if err := pruneOrphanedHosts(); err != nil {
 		return err
 	}
@@ -1137,6 +1140,23 @@ func pruneOrphanedClientInbounds() error {
 	}
 	if res.RowsAffected > 0 {
 		log.Printf("Pruned %d orphaned client_inbounds row(s)", res.RowsAffected)
+	}
+	return nil
+}
+
+// pruneOrphanedInboundGroupInbounds removes group memberships that point at an
+// inbound which no longer exists. Every inbound delete now drops its own
+// membership, but panels upgraded from an older build can still carry rows left
+// behind by a previous delete; a reused inbound id would put the replacement
+// inbound into that old group.
+func pruneOrphanedInboundGroupInbounds() error {
+	res := db.Exec("DELETE FROM inbound_group_inbounds WHERE inbound_id NOT IN (SELECT id FROM inbounds)")
+	if res.Error != nil {
+		log.Printf("Error pruning orphaned inbound_group_inbounds rows: %v", res.Error)
+		return res.Error
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("Pruned %d orphaned inbound_group_inbounds row(s)", res.RowsAffected)
 	}
 	return nil
 }
