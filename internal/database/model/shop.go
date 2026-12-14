@@ -46,7 +46,10 @@ const (
 
 	ShopPaymentWallet = "wallet"
 	ShopPaymentCard   = "card"
+	ShopPaymentStars  = "stars"
+	ShopPaymentCrypto = "crypto"
 
+	ShopStatusAwaitingPayment = "awaiting_payment"
 	ShopStatusAwaitingReceipt = "awaiting_receipt"
 	ShopStatusPendingReview   = "pending_review"
 	ShopStatusProcessing      = "processing"
@@ -88,6 +91,16 @@ type ShopOrder struct {
 	ReceiptFileID    string `json:"receiptFileId" gorm:"column:receipt_file_id"`
 	ReceiptChatID    int64  `json:"receiptChatId" gorm:"column:receipt_chat_id"`
 	ReceiptMessageID int    `json:"receiptMessageId" gorm:"column:receipt_message_id"`
+	// External-payment snapshots. Amount and rate stay as decimal strings so a
+	// live quote never loses precision to a float or a later market movement.
+	PaymentCurrency  string `json:"paymentCurrency" gorm:"column:payment_currency;default:''"`
+	PaymentAmount    string `json:"paymentAmount" gorm:"column:payment_amount;default:''"`
+	PaymentRateRls   string `json:"paymentRateRls" gorm:"column:payment_rate_rls;default:''"`
+	PaymentInvoiceID string `json:"paymentInvoiceId" gorm:"column:payment_invoice_id;index"`
+	PaymentChargeID  string `json:"paymentChargeId" gorm:"column:payment_charge_id;index"`
+	PaymentURL       string `json:"paymentUrl" gorm:"column:payment_url;default:''"`
+	PaidAsset        string `json:"paidAsset" gorm:"column:paid_asset;default:''"`
+	PaidAmount       string `json:"paidAmount" gorm:"column:paid_amount;default:''"`
 	Error            string `json:"error" gorm:"default:''"`
 	PaidAt           int64  `json:"paidAt" gorm:"column:paid_at;default:0"`
 	ApprovedAt       int64  `json:"approvedAt" gorm:"column:approved_at;default:0"`
@@ -100,6 +113,19 @@ type ShopOrder struct {
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }
+
+// ShopPaymentClaim is the exactly-once ledger for a provider-confirmed payment.
+// The unique order row stops duplicate delivery and the provider charge row
+// stops one external charge from ever being attached to two orders.
+type ShopPaymentClaim struct {
+	Id               int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	OrderId          int    `json:"orderId" gorm:"column:order_id;uniqueIndex;not null"`
+	Provider         string `json:"provider" gorm:"index;not null"`
+	ProviderChargeID string `json:"providerChargeId" gorm:"column:provider_charge_id;uniqueIndex;not null"`
+	CreatedAt        int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+}
+
+func (ShopPaymentClaim) TableName() string { return "shop_payment_claims" }
 
 // ShopTrialClaim is a permanent, unique lifetime marker. Orders may be deleted
 // or plans edited, but a Telegram ID can never receive a second free trial.

@@ -112,6 +112,8 @@ var defaultValueMap = map[string]string{
 	"shopCurrency":                "Toman",
 	"shopPerGBPriceToman":         "5000",
 	"shopMinCustomGB":             "1",
+	"shopStarUSD":                 "0.013",
+	"shopCryptoPayToken":          "",
 	"tgRunTime":                   "@daily",
 	"tgBotBackup":                 "false",
 	"tgCpu":                       "80",

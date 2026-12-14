@@ -147,6 +147,8 @@ interface ShopConfig {
   currency: string;
   perGBPriceToman: number;
   minCustomGB: number;
+  starUSD: number;
+  cryptoPayToken: string;
 }
 
 interface BalanceFormValues {
@@ -176,6 +178,8 @@ const DEFAULT_CONFIG: ShopConfig = {
   currency: '',
   perGBPriceToman: 5000,
   minCustomGB: 1,
+  starUSD: 0.013,
+  cryptoPayToken: '',
 };
 
 const PREMIUM_EMOJI_OPTIONS = [
@@ -425,6 +429,8 @@ export default function ShopPage() {
         currency: configQuery.data.currency ?? '',
         perGBPriceToman: configQuery.data.perGBPriceToman ?? 5000,
         minCustomGB: configQuery.data.minCustomGB ?? 1,
+        starUSD: configQuery.data.starUSD ?? 0.013,
+        cryptoPayToken: configQuery.data.cryptoPayToken ?? '',
       });
     }
   }, [configForm, configQuery.data]);
@@ -792,6 +798,8 @@ export default function ShopPage() {
         const method = typeof value === 'string' ? value.trim().toLowerCase() : '';
         if (method === 'wallet') return <Tag color="gold">{t('pages.shop.orders.wallet')}</Tag>;
         if (method === 'card') return <Tag color="geekblue">{t('pages.shop.orders.card')}</Tag>;
+        if (method === 'stars') return <Tag color="purple">{t('pages.shop.orders.stars')}</Tag>;
+        if (method === 'crypto') return <Tag color="cyan">{t('pages.shop.orders.crypto')}</Tag>;
         return displayText(value);
       },
     },
@@ -1118,6 +1126,8 @@ export default function ShopPage() {
                               currency: values.currency.trim(),
                               perGBPriceToman: Math.trunc(values.perGBPriceToman),
                               minCustomGB: Math.trunc(values.minCustomGB),
+                              starUSD: values.starUSD,
+                              cryptoPayToken: values.cryptoPayToken.trim(),
                             })
                           }
                         >
@@ -1213,6 +1223,40 @@ export default function ShopPage() {
                             <Input
                               maxLength={16}
                               placeholder={t('pages.shop.settings.currencyPlaceholder')}
+                            />
+                          </Form.Item>
+                          <Typography.Title level={5} style={{ marginTop: 8 }}>
+                            {t('pages.shop.settings.externalPayments')}
+                          </Typography.Title>
+                          <Form.Item
+                            name="starUSD"
+                            label={t('pages.shop.settings.starUSD')}
+                            extra={t('pages.shop.settings.starUSDHelp')}
+                            rules={[
+                              {
+                                required: true,
+                                message: requiredMessage(t('pages.shop.settings.starUSD')),
+                              },
+                            ]}
+                          >
+                            <InputNumber
+                              style={{ width: '100%' }}
+                              min={0.0001}
+                              max={1000}
+                              step={0.001}
+                              precision={6}
+                              addonAfter="USD"
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="cryptoPayToken"
+                            label={t('pages.shop.settings.cryptoPayToken')}
+                            extra={t('pages.shop.settings.cryptoPayTokenHelp')}
+                          >
+                            <Input.Password
+                              maxLength={512}
+                              autoComplete="off"
+                              placeholder="123456:AA..."
                             />
                           </Form.Item>
                           <Button

@@ -443,6 +443,42 @@ func (t *Tgbot) deleteOwnMessage(chatID int64, msgID int) bool {
 	return true
 }
 
+// hiddenMessageText marks a message Telegram would not delete. Editing a bot's
+// own message has no 48-hour window, so the body can still be taken away.
+const hiddenMessageText = "🙈"
+
+// hideMessageContent replaces a message's text or caption when Telegram refuses
+// to delete it: the deletion window is 48 hours for every bot, while editing a
+// bot's own message has no such limit. The keyboard is cleared in the same call,
+// so the tapped control never survives a refused delete. It reports whether the
+// message was changed.
+func (t *Tgbot) hideMessageContent(chatID int64, msgID int) bool {
+	b := liveBot()
+	if msgID == 0 || b == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	empty := &telego.InlineKeyboardMarkup{}
+	_, err := b.EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID: tu.ID(chatID), MessageID: msgID, Text: hiddenMessageText, ReplyMarkup: empty,
+	})
+	if err == nil || isTelegramNotModifiedError(err) {
+		return true
+	}
+	logger.Debug("Cannot hide a bot message text:", err)
+	// Media messages keep their content in the caption; dropping it still takes
+	// the notification's text away, even though the attachment itself remains.
+	_, err = b.EditMessageCaption(ctx, &telego.EditMessageCaptionParams{
+		ChatID: tu.ID(chatID), MessageID: msgID, Caption: hiddenMessageText, ReplyMarkup: empty,
+	})
+	if err == nil || isTelegramNotModifiedError(err) {
+		return true
+	}
+	logger.Debug("Cannot hide a bot message caption:", err)
+	return false
+}
+
 // clearMessageKeyboard drops one message's inline buttons without touching its
 // text: the fallback for a message Telegram refuses to delete.
 func (t *Tgbot) clearMessageKeyboard(chatID int64, msgID int) {

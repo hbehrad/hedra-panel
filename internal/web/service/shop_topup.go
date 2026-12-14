@@ -15,11 +15,20 @@ const maxShopTopupToman = int64(1_000_000_000)
 // CreateTopupOrder starts a card-to-card wallet recharge. No plan or client is
 // involved: approving its receipt credits the wallet exactly once.
 func (s *ShopService) CreateTopupOrder(buyerTelegramID int64, username, firstName string, amountToman int64) (*model.ShopOrder, error) {
+	return s.CreateTopupOrderWithMethod(buyerTelegramID, username, firstName, amountToman, model.ShopPaymentCard)
+}
+
+// CreateTopupOrderWithMethod starts a wallet recharge using any enabled rail.
+// External rails stay unpaid until their provider confirms the charge.
+func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username, firstName string, amountToman int64, paymentMethod string) (*model.ShopOrder, error) {
 	if buyerTelegramID <= 0 {
 		return nil, errors.New("a positive buyer Telegram ID is required")
 	}
 	if amountToman <= 0 || amountToman > maxShopTopupToman {
 		return nil, errors.New("top-up amount must be between 1 and 1000000000 Toman")
+	}
+	if !validShopPaymentMethod(paymentMethod) || paymentMethod == model.ShopPaymentWallet {
+		return nil, errors.New("top-up payment method must be card, stars or crypto")
 	}
 	now := time.Now().UnixMilli()
 	order := &model.ShopOrder{
@@ -29,8 +38,11 @@ func (s *ShopService) CreateTopupOrder(buyerTelegramID int64, username, firstNam
 		PlanName:        "Wallet top-up",
 		AmountToman:     amountToman,
 		Type:            model.ShopOrderTypeTopup,
-		PaymentMethod:   model.ShopPaymentCard,
+		PaymentMethod:   paymentMethod,
 		Status:          model.ShopStatusAwaitingReceipt,
+	}
+	if externalShopPayment(paymentMethod) {
+		order.Status = model.ShopStatusAwaitingPayment
 	}
 	err := s.db().Transaction(func(tx *gorm.DB) error {
 		user := model.ShopUser{TelegramID: buyerTelegramID, Username: username, FirstName: firstName}

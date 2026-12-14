@@ -58,8 +58,8 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 	if buyerTelegramID <= 0 || clientID <= 0 || gigabytes <= 0 || gigabytes > 1024 {
 		return nil, errors.New("volume must be between 1 and 1024 GB")
 	}
-	if paymentMethod != model.ShopPaymentWallet && paymentMethod != model.ShopPaymentCard {
-		return nil, errors.New("payment method must be wallet or card")
+	if !validShopPaymentMethod(paymentMethod) {
+		return nil, errors.New("payment method must be wallet, card, stars or crypto")
 	}
 	clients := &ClientService{}
 	record, err := clients.GetRecordByID(clientID)
@@ -100,6 +100,8 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 	status := model.ShopStatusAwaitingReceipt
 	if paymentMethod == model.ShopPaymentWallet {
 		status = model.ShopStatusProcessing
+	} else if externalShopPayment(paymentMethod) {
+		status = model.ShopStatusAwaitingPayment
 	}
 	order := &model.ShopOrder{
 		BuyerTelegramID: buyerTelegramID,

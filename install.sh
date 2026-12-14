@@ -88,6 +88,75 @@ read_install_input() {
     fi
 }
 
+# Installs PostgreSQL on this host and creates a dedicated panel role/database.
+# Progress belongs on stderr: stdout is the DSN captured by configure_database.
+install_postgres_local() {
+    local os_id="" pg_user="xui" pg_db="xui" pg_pass owner
+    if [[ -r /etc/os-release ]]; then
+        os_id=$(sed -n 's/^ID=//p' /etc/os-release | tr -d '"' | head -1)
+    fi
+    case "${os_id}" in
+        ubuntu | debian | armbian)
+            # install_deps has just refreshed apt's indexes; do not download them
+            # a second time while the operator is waiting at database setup.
+            apt-get install -y -qq postgresql >&2 || return 1
+            ;;
+        *)
+            warn "Automatic PostgreSQL installation is supported on Debian/Ubuntu; choose an existing server instead"
+            return 1
+            ;;
+    esac
+
+    systemctl enable --now postgresql >&2 || return 1
+    if ! command -v runuser >/dev/null 2>&1; then
+        warn "runuser is required to finish PostgreSQL setup (install util-linux)"
+        return 1
+    fi
+
+    # A fresh package can need a few seconds to initialise its first cluster.
+    local i ready=false
+    for i in {1..15}; do
+        if runuser -u postgres -- psql -tAc 'SELECT 1' >/dev/null 2>&1; then
+            ready=true
+            break
+        fi
+        sleep 1
+    done
+    if [[ "${ready}" != true ]]; then
+        warn "PostgreSQL did not accept local connections; check: journalctl -u postgresql -n 30"
+        return 1
+    fi
+
+    # Never take over an unrelated database that happens to be named xui.
+    owner=$(runuser -u postgres -- psql -tAc \
+        "SELECT pg_catalog.pg_get_userbyid(datdba) FROM pg_database WHERE datname='${pg_db}'" 2>/dev/null \
+        | tr -d '[:space:]')
+    if [[ -n "${owner}" && "${owner}" != "${pg_user}" ]]; then
+        warn "Database '${pg_db}' already belongs to '${owner}'; choose an existing PostgreSQL server and enter another database DSN"
+        return 1
+    fi
+
+    pg_pass=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)
+    [[ "${#pg_pass}" -eq 32 ]] || return 1
+    if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${pg_user}'" 2>/dev/null | grep -q 1; then
+        runuser -u postgres -- psql -c "CREATE USER ${pg_user} WITH PASSWORD '${pg_pass}';" >&2 || return 1
+    fi
+    if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='${pg_db}'" 2>/dev/null | grep -q 1; then
+        runuser -u postgres -- psql -c "CREATE DATABASE ${pg_db} OWNER ${pg_user};" >&2 || return 1
+    fi
+    runuser -u postgres -- psql -c "ALTER USER ${pg_user} WITH PASSWORD '${pg_pass}';" >&2 || return 1
+
+    # Verify the exact TCP login the panel will use before saving its DSN.
+    if ! PGPASSWORD="${pg_pass}" psql -h 127.0.0.1 -p 5432 -U "${pg_user}" -d "${pg_db}" \
+        -tAc 'SELECT 1' >/dev/null 2>&1; then
+        warn "PostgreSQL is running but rejected the panel's TCP login; check pg_hba.conf"
+        return 1
+    fi
+
+    # The generated password is URL-safe alphanumeric, so no escaping is needed.
+    echo "postgres://${pg_user}:${pg_pass}@127.0.0.1:5432/${pg_db}?sslmode=disable"
+}
+
 configure_database() {
     # Existing data and its backend always win. In particular, HEDRA.db must be
     # recognized here or reinstalling would prompt and could switch backends.
@@ -97,12 +166,12 @@ configure_database() {
     fi
 
     local db_type="${XUI_DB_TYPE:-sqlite}"
-    local choice="" dsn="${XUI_DB_DSN:-}"
+    local choice="" dsn="${XUI_DB_DSN:-}" pg_mode=""
     if [[ -z "${XUI_DB_TYPE:-}" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; then
         echo ""
         echo "Select the panel database:"
         echo "  1) SQLite (default; no external database required)"
-        echo "  2) PostgreSQL (existing server; enter a connection DSN)"
+        echo "  2) PostgreSQL (install locally or use an existing server)"
         read_install_input "Choose [1]: " choice || choice="1"
         [[ "${choice}" == "2" ]] && db_type="postgres"
     fi
@@ -113,11 +182,28 @@ configure_database() {
             info "Using SQLite at ${DB_DIR}/HEDRA.db"
             ;;
         postgres | postgresql)
-            while [[ -z "${dsn}" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; do
-                read_install_input "PostgreSQL DSN (postgres://user:pass@host:5432/dbname?sslmode=disable): " dsn || break
-                dsn="${dsn//[[:space:]]/}"
-            done
-            [[ -n "${dsn}" ]] || err "PostgreSQL was selected but XUI_DB_DSN is empty"
+            if [[ -z "${dsn}" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; then
+                echo ""
+                echo "PostgreSQL setup:"
+                echo "  1) Install PostgreSQL locally and create a dedicated user/database (recommended)"
+                echo "  2) Use an existing PostgreSQL server (enter a connection DSN)"
+                read_install_input "Choose [1]: " pg_mode || pg_mode="1"
+                case "${pg_mode:-1}" in
+                    1)
+                        info "Installing PostgreSQL locally (this may take a moment)..."
+                        dsn=$(install_postgres_local) || err "Local PostgreSQL installation failed; check the error above, then retry or choose SQLite"
+                        ;;
+                    2) ;;
+                    *) err "Invalid PostgreSQL setup choice '${pg_mode}' (use 1 or 2)" ;;
+                esac
+            fi
+            # Ask once for an external DSN. An empty answer must fail clearly,
+            # not send a curl|bash installer into an endless prompt loop.
+            if [[ -z "${dsn}" && "${XUI_NONINTERACTIVE:-0}" != "1" ]]; then
+                read_install_input "PostgreSQL DSN (postgres://user:pass@host:5432/dbname?sslmode=disable): " dsn || true
+            fi
+            dsn="${dsn//[[:space:]]/}"
+            [[ -n "${dsn}" ]] || err "PostgreSQL was selected but XUI_DB_DSN is empty; rerun and choose local installation, enter a DSN, or use SQLite"
             [[ "${dsn}" =~ ^postgres(ql)?:// ]] || err "XUI_DB_DSN must start with postgres:// or postgresql://"
 
             # Preserve unrelated operator settings, replacing only the two keys

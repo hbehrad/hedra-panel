@@ -2850,7 +2850,9 @@
         "empty": "No shop orders found.",
         "orderId": "Order ID",
         "trial": "Free trial",
-        "topup": "Wallet top-up"
+        "topup": "Wallet top-up",
+        "stars": "Telegram Stars",
+        "crypto": "Crypto"
       },
       "users": {
         "telegramId": "Telegram ID",
@@ -2878,7 +2880,12 @@
         "descriptionText": "Bank card details shown to Telegram buyers for manual card-to-card payments.",
         "shopName": "Shop name",
         "perGBPriceToman": "Price per GB (Toman)",
-        "minCustomGB": "Minimum custom volume (GB)"
+        "minCustomGB": "Minimum custom volume (GB)",
+        "starUSD": "Star value (USD)",
+        "starUSDHelp": "Each Telegram Star is treated as this many US dollars; plan prices are converted to Stars with the live USDT/RLS rate.",
+        "cryptoPayToken": "Crypto Pay API token",
+        "cryptoPayTokenHelp": "Create an app in @CryptoBot → Crypto Pay and paste its API token. Leave empty to disable crypto payments.",
+        "externalPayments": "External payments"
       },
       "validation": {
         "required": "{{field}} is required.",

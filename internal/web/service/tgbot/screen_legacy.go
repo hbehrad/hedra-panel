@@ -38,10 +38,13 @@ func (t *Tgbot) hideMessage(query *telego.CallbackQuery) {
 	chat := query.Message.GetChat()
 	msgID := query.Message.GetMessageID()
 	if !t.deleteOwnMessage(chat.ID, msgID) {
-		// Telegram refuses some deletes (an old message, or one the bot no longer
-		// owns); clearing the keyboard still hides the control instead of leaving
-		// a dead button behind.
-		t.clearMessageKeyboard(chat.ID, msgID)
+		// Telegram refuses some deletes (past the 48-hour window, or a chat where
+		// the bot no longer has delete rights). Editing the bot's own message has
+		// no such window, so replace the body too; only a message the bot cannot
+		// edit at all falls back to dropping the keyboard.
+		if !t.hideMessageContent(chat.ID, msgID) {
+			t.clearMessageKeyboard(chat.ID, msgID)
+		}
 	}
 	// A hidden notice must not stay the chat's screen either, and the next event
 	// of its kind has to start a fresh card rather than edit a deleted one.

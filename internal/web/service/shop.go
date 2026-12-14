@@ -25,12 +25,14 @@ var (
 // shopCardHolder and shopCurrency. The existing tgBotToken/tgBotChatId settings
 // remain the only Telegram bot credentials and administrator list.
 type ShopConfig struct {
-	ShopName        string `json:"shopName"`
-	CardNumber      string `json:"cardNumber"`
-	CardHolder      string `json:"cardHolder"`
-	Currency        string `json:"currency"`
-	PerGBPriceToman int64  `json:"perGBPriceToman"`
-	MinCustomGB     int    `json:"minCustomGB"`
+	ShopName        string  `json:"shopName"`
+	CardNumber      string  `json:"cardNumber"`
+	CardHolder      string  `json:"cardHolder"`
+	Currency        string  `json:"currency"`
+	PerGBPriceToman int64   `json:"perGBPriceToman"`
+	MinCustomGB     int     `json:"minCustomGB"`
+	StarUSD         float64 `json:"starUSD"`
+	CryptoPayToken  string  `json:"cryptoPayToken"`
 }
 
 type ShopQuote struct {
@@ -105,7 +107,22 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if err != nil || minCustomGB <= 0 {
 		minCustomGB = 1
 	}
-	return ShopConfig{ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency, PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB}, nil
+	starUSD, err := strconv.ParseFloat(strings.TrimSpace(func() string {
+		value, _ := settings.getString("shopStarUSD")
+		return value
+	}()), 64)
+	if err != nil || starUSD <= 0 || math.IsNaN(starUSD) || math.IsInf(starUSD, 0) {
+		starUSD = 0.013
+	}
+	cryptoPayToken, err := settings.getString("shopCryptoPayToken")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	return ShopConfig{
+		ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency,
+		PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB,
+		StarUSD: starUSD, CryptoPayToken: strings.TrimSpace(cryptoPayToken),
+	}, nil
 }
 
 func (s *ShopService) SaveConfig(config ShopConfig) error {
@@ -115,8 +132,17 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 	if config.MinCustomGB == 0 {
 		config.MinCustomGB = 1
 	}
+	if config.StarUSD == 0 {
+		config.StarUSD = 0.013
+	}
 	if len(config.ShopName) > 128 || len(config.CardNumber) > 128 || len(config.CardHolder) > 256 || len(config.Currency) > 32 || config.PerGBPriceToman < 0 || config.MinCustomGB < 0 {
 		return errors.New("invalid shop configuration or per-GB price")
+	}
+	if config.StarUSD <= 0 || config.StarUSD > 1000 || math.IsNaN(config.StarUSD) || math.IsInf(config.StarUSD, 0) {
+		return errors.New("Star USD value must be greater than zero and at most 1000")
+	}
+	if len(config.CryptoPayToken) > 512 {
+		return errors.New("Crypto Pay token is too long")
 	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		for key, value := range map[string]string{
@@ -126,6 +152,8 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 			"shopCurrency":        strings.TrimSpace(config.Currency),
 			"shopPerGBPriceToman": strconv.FormatInt(config.PerGBPriceToman, 10),
 			"shopMinCustomGB":     strconv.Itoa(config.MinCustomGB),
+			"shopStarUSD":         strconv.FormatFloat(config.StarUSD, 'f', -1, 64),
+			"shopCryptoPayToken":  strings.TrimSpace(config.CryptoPayToken),
 		} {
 			if key == "shopCurrency" && value == "" {
 				value = "Toman"
@@ -406,6 +434,19 @@ func (s *ShopService) GetOrder(id int) (*model.ShopOrder, error) {
 	return &row, nil
 }
 
+func validShopPaymentMethod(method string) bool {
+	switch method {
+	case model.ShopPaymentWallet, model.ShopPaymentCard, model.ShopPaymentStars, model.ShopPaymentCrypto:
+		return true
+	default:
+		return false
+	}
+}
+
+func externalShopPayment(method string) bool {
+	return method == model.ShopPaymentStars || method == model.ShopPaymentCrypto
+}
+
 func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, error) {
 	if request.BuyerTelegramID <= 0 {
 		return nil, errors.New("a positive buyer Telegram ID is required")
@@ -413,8 +454,8 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 	if request.Type != model.ShopOrderTypePurchase && request.Type != model.ShopOrderTypeRenew {
 		return nil, errors.New("order type must be purchase or renew")
 	}
-	if request.PaymentMethod != model.ShopPaymentWallet && request.PaymentMethod != model.ShopPaymentCard {
-		return nil, errors.New("payment method must be wallet or card")
+	if !validShopPaymentMethod(request.PaymentMethod) {
+		return nil, errors.New("payment method must be wallet, card, stars or crypto")
 	}
 	quote, err := s.Quote(request.BuyerTelegramID, request.PlanId)
 	if err != nil {
@@ -458,6 +499,8 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 	if request.PaymentMethod == model.ShopPaymentWallet {
 		order.Status = model.ShopStatusProcessing
 		order.PaidAt = now
+	} else if externalShopPayment(request.PaymentMethod) {
+		order.Status = model.ShopStatusAwaitingPayment
 	}
 	err = s.db().Transaction(func(tx *gorm.DB) error {
 		user := model.ShopUser{TelegramID: request.BuyerTelegramID, Username: request.BuyerUsername, FirstName: request.BuyerFirstName}

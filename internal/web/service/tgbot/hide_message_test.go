@@ -29,9 +29,9 @@ func TestHideClearsAnInlineMessageKeyboard(t *testing.T) {
 	}
 }
 
-// Telegram refuses some deletes; the button must still disappear and the tap
-// must still be answered instead of leaving a dead control behind.
-func TestHideFallsBackToClearingTheKeyboard(t *testing.T) {
+// Past the 48-hour deletion window Telegram refuses the delete, but the bot's
+// own message can still be edited: its body must not stay visible.
+func TestHideReplacesTheBodyWhenDeleteFails(t *testing.T) {
 	srv, calls := recordingServer(t, false, map[string]any{
 		"deleteMessage": map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: message can't be deleted"},
 	})
@@ -44,11 +44,76 @@ func TestHideFallsBackToClearingTheKeyboard(t *testing.T) {
 		Message: &telego.Message{MessageID: 77, Chat: telego.Chat{ID: 5}},
 	})
 
+	got := calls()
+	if indexOf(got, "editMessageText") < 0 {
+		t.Fatalf("calls = %v, want the body replaced after a failed delete", methods(got))
+	}
+	for _, call := range got {
+		if call.Method != "editMessageText" {
+			continue
+		}
+		if call.text() != hiddenMessageText {
+			t.Errorf("hidden text = %q, want %q", call.text(), hiddenMessageText)
+		}
+		if markup, ok := call.Payload["reply_markup"].(map[string]any); ok {
+			if rows, ok := markup["inline_keyboard"].([]any); ok && len(rows) != 0 {
+				t.Errorf("reply_markup = %v, want an empty keyboard", call.Payload["reply_markup"])
+			}
+		}
+	}
+	if indexOf(got, "answerCallbackQuery") < 0 {
+		t.Error("a failed delete left the tap unanswered")
+	}
+}
+
+// Media messages cannot be edited as text; their caption is the hideable part.
+func TestHideReplacesTheCaptionWhenTextEditFails(t *testing.T) {
+	srv, calls := recordingServer(t, false, map[string]any{
+		"deleteMessage":   map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: message can't be deleted"},
+		"editMessageText": map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: there is no text in the message to edit"},
+	})
+	swapTestBot(t, srv.URL)
+	t.Cleanup(srv.Close)
+	tb := &Tgbot{}
+
+	tb.hideMessage(&telego.CallbackQuery{
+		ID:      "q-photo",
+		Message: &telego.Message{MessageID: 78, Chat: telego.Chat{ID: 5}},
+	})
+
+	got := calls()
+	if indexOf(got, "editMessageCaption") < 0 {
+		t.Fatalf("calls = %v, want the caption replaced after a failed text edit", methods(got))
+	}
+	if indexOf(got, "answerCallbackQuery") < 0 {
+		t.Error("a failed text edit left the tap unanswered")
+	}
+}
+
+// A message the bot cannot edit at all (e.g. a forwarded copy) can at least
+// lose its keyboard, and the tap still has to be answered.
+func TestHideClearsTheKeyboardWhenTheBodyCannotBeEdited(t *testing.T) {
+	denied := map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: message can't be edited"}
+	srv, calls := recordingServer(t, false, map[string]any{
+		"deleteMessage":          denied,
+		"editMessageText":        denied,
+		"editMessageCaption":     denied,
+		"editMessageReplyMarkup": map[string]any{"ok": true, "result": true},
+	})
+	swapTestBot(t, srv.URL)
+	t.Cleanup(srv.Close)
+	tb := &Tgbot{}
+
+	tb.hideMessage(&telego.CallbackQuery{
+		ID:      "q-forward",
+		Message: &telego.Message{MessageID: 79, Chat: telego.Chat{ID: 5}},
+	})
+
 	if indexOf(calls(), "editMessageReplyMarkup") < 0 {
-		t.Errorf("calls = %v, want a keyboard clear after a failed delete", methods(calls()))
+		t.Errorf("calls = %v, want a keyboard clear when the body cannot be edited", methods(calls()))
 	}
 	if indexOf(calls(), "answerCallbackQuery") < 0 {
-		t.Error("a failed delete left the tap unanswered")
+		t.Error("an uneditable hide left the tap unanswered")
 	}
 }
 
