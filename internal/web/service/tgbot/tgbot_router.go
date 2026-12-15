@@ -1029,7 +1029,11 @@ func (t *Tgbot) answerCallback(callbackQuery *telego.CallbackQuery, isAdmin bool
 
 	switch callbackQuery.Data {
 	case "home":
+		previous, hadPrevious := t.screens().get(chatId)
 		t.screenHome(chatId, callbackQuery.From.ID)
+		if hadPrevious && previous.kind == "shop" {
+			t.cleanupShopMessages(chatId)
+		}
 	case cbCatServer, cbCatClients, cbCatTraffic, cbCatMaintenance:
 		t.screenCategory(chatId, strings.TrimPrefix(callbackQuery.Data, "cat:"))
 	case "act":

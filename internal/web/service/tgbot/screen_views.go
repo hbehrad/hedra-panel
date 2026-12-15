@@ -347,8 +347,19 @@ func (t *Tgbot) sendAskToAddUserNotice(chatID, userID int64) {
 }
 
 // sendNoticeReturningID posts one dismissable message and hands back its id, so
-// the caller can replace it later instead of leaving copies behind.
+// the caller can replace it later instead of leaving copies behind. Notices
+// sent on top of a shop screen are temporary and cleaned up on Back.
 func (t *Tgbot) sendNoticeReturningID(chatID int64, text string) int {
+	return t.sendNoticeWithTracking(chatID, text, true)
+}
+
+// sendPersistentNotice posts a notice the buyer should keep (receipt rejection,
+// failed delivery); shop cleanup must never remove it.
+func (t *Tgbot) sendPersistentNotice(chatID int64, text string) {
+	t.sendNoticeWithTracking(chatID, text, false)
+}
+
+func (t *Tgbot) sendNoticeWithTracking(chatID int64, text string, trackShop bool) int {
 	if liveBot() == nil || text == "" {
 		return 0
 	}
@@ -360,6 +371,11 @@ func (t *Tgbot) sendNoticeReturningID(chatID int64, text string) int {
 	if err != nil {
 		logger.Warning("Failed to send a notice:", err)
 		return 0
+	}
+	if trackShop {
+		if sc, ok := t.screens().get(chatID); ok && sc.kind == "shop" {
+			t.screens().addTransient(chatID, sent.MessageID)
+		}
 	}
 	return sent.MessageID
 }

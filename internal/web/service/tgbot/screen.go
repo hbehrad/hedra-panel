@@ -55,13 +55,45 @@ type screen struct {
 }
 
 // screenStore keeps the live screen per chat. The msgID inside it belongs to
-// that chat, so a stale keyboard cannot address another chat's screen.
+// that chat, so a stale keyboard cannot address another chat's screen. It also
+// tracks temporary shop messages (Stars invoices, notices) so leaving the shop
+// can remove the clutter they would otherwise leave in the chat.
 type screenStore struct {
-	mu    sync.Mutex
-	chats map[int64]*screen
+	mu        sync.Mutex
+	chats     map[int64]*screen
+	transient map[int64][]int
 }
 
-var screens = &screenStore{chats: map[int64]*screen{}}
+const maxTransientMessages = 25
+
+var screens = &screenStore{chats: map[int64]*screen{}, transient: map[int64][]int{}}
+
+// addTransient remembers a bot message that belongs to the current shop step
+// and should disappear once the buyer navigates away.
+func (s *screenStore) addTransient(chatID int64, msgID int) {
+	if msgID == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.transient == nil {
+		s.transient = map[int64][]int{}
+	}
+	ids := append(s.transient[chatID], msgID)
+	if len(ids) > maxTransientMessages {
+		ids = ids[len(ids)-maxTransientMessages:]
+	}
+	s.transient[chatID] = ids
+}
+
+// takeTransient hands back and forgets every temporary message for a chat.
+func (s *screenStore) takeTransient(chatID int64) []int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids := s.transient[chatID]
+	delete(s.transient, chatID)
+	return ids
+}
 
 func (s *screenStore) get(chatID int64) (*screen, bool) {
 	s.mu.Lock()
@@ -85,6 +117,7 @@ func (s *screenStore) clear(chatID int64) {
 func (s *screenStore) reset() {
 	s.mu.Lock()
 	s.chats = map[int64]*screen{}
+	s.transient = map[int64][]int{}
 	s.mu.Unlock()
 }
 
@@ -425,6 +458,20 @@ func (t *Tgbot) deleteIncomingID(chatID int64, messageID int) {
 		return
 	}
 	t.deleteOwnMessage(chatID, messageID)
+}
+
+// cleanupShopMessages removes the temporary messages a shop step left behind
+// (a Stars invoice, "not confirmed" notices) once the buyer navigates away.
+// When Telegram refuses deletion past its 48-hour window, the content and its
+// buttons are still taken away so a stale invoice cannot be paid by mistake.
+func (t *Tgbot) cleanupShopMessages(chatID int64) {
+	for _, msgID := range t.screens().takeTransient(chatID) {
+		if t.deleteOwnMessage(chatID, msgID) {
+			continue
+		}
+		t.hideMessageContent(chatID, msgID)
+		t.clearMessageKeyboard(chatID, msgID)
+	}
 }
 
 // deleteOwnMessage reports whether a message was removed. Failures are expected

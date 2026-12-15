@@ -241,6 +241,7 @@ func (t *Tgbot) startShopCardOrder(chatID int64, actor chatUser, request service
 	userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
 	body := fmt.Sprintf("🧾 <b>سفارش #%d</b>\nمبلغ قابل پرداخت: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.",
 		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+	t.cleanupShopMessages(chatID)
 	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 }
 
@@ -293,6 +294,9 @@ func (t *Tgbot) screenShopSuccess(chatID int64, order *model.ShopOrder, delivery
 	if order == nil {
 		return
 	}
+	// Delivery closes the payment loop: the paid invoice or pending notices are
+	// no longer useful and only clutter the chat.
+	defer t.cleanupShopMessages(chatID)
 	if order.Type == model.ShopOrderTypeTopup {
 		balance := int64(0)
 		if user, err := (&service.ShopService{}).GetUser(order.BuyerTelegramID); err == nil {
@@ -380,6 +384,7 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 	switch parts[0] {
 	case shopCallbackHome:
 		t.screenShopHome(chatID, query.From.ID)
+		t.cleanupShopMessages(chatID)
 	case shopCallbackBuy:
 		t.screenShopPlans(chatID, query.From.ID, false)
 	case shopCallbackRenew:
@@ -830,7 +835,7 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 		t.clearShopReviewMarkup(query)
 		if changed {
 			t.sendCallbackAnswerTgBot(query.ID, "رسید رد شد.")
-			t.sendNotice(order.BuyerTelegramID, fmt.Sprintf("❌ رسید سفارش #%d رد شد. در صورت نیاز با مدیر تماس بگیرید.", order.Id))
+			t.sendPersistentNotice(order.BuyerTelegramID, fmt.Sprintf("❌ رسید سفارش #%d رد شد. در صورت نیاز با مدیر تماس بگیرید.", order.Id))
 		} else {
 			t.sendCallbackAnswerTgBot(query.ID, "این سفارش قبلاً بسته شده است: "+order.Status)
 		}
@@ -844,7 +849,7 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 	if err != nil {
 		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
 		if result != nil && result.Order != nil {
-			t.sendNotice(result.Order.BuyerTelegramID, fmt.Sprintf("تحویل سفارش #%d پس از تأیید رسید ناموفق بود: %s", orderID, html.EscapeString(err.Error())))
+			t.sendPersistentNotice(result.Order.BuyerTelegramID, fmt.Sprintf("تحویل سفارش #%d پس از تأیید رسید ناموفق بود: %s", orderID, html.EscapeString(err.Error())))
 		}
 		return
 	}

@@ -116,6 +116,7 @@ func (t *Tgbot) startShopTopupMethod(chatID int64, buyer telego.User, amount int
 		userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
 		body := fmt.Sprintf("🧾 <b>سفارش شارژ کیف پول #%d</b>\nمبلغ: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید. پس از تأیید مدیر، کیف پول شما شارژ می‌شود.",
 			order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+		t.cleanupShopMessages(chatID)
 		t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 	case model.ShopPaymentStars:
 		title := fmt.Sprintf("%s — شارژ کیف پول", config.ShopName)
@@ -155,18 +156,27 @@ func (t *Tgbot) sendStarsInvoice(chatID int64, order *model.ShopOrder, config se
 		_ = shops.CancelExternalOrder(order.Id, "bot is not connected")
 		return
 	}
-	if _, err := bot.SendInvoice(ctx, &telego.SendInvoiceParams{
+	// A new invoice replaces any abandoned one; leaving the old one visible would
+	// let the buyer pay the wrong order.
+	t.cleanupShopMessages(chatID)
+	invoiceMsg, err := bot.SendInvoice(ctx, &telego.SendInvoiceParams{
 		ChatID:      telego.ChatID{ID: chatID},
 		Title:       truncateRunes(title, 32),
 		Description: truncateRunes(description, 255),
 		Payload:     fmt.Sprintf("shop:%d", order.Id),
 		Currency:    "XTR",
 		Prices:      []telego.LabeledPrice{{Label: truncateRunes(priceLabel, 32), Amount: stars}},
-	}); err != nil {
+	})
+	if err != nil {
 		logger.Warning("tgbot: sending a Stars invoice failed:", err)
 		_ = shops.CancelExternalOrder(order.Id, "sendInvoice failed: "+err.Error())
 		t.sendNotice(chatID, "ارسال فاکتور Stars ناموفق بود. لطفاً دوباره تلاش کنید.")
 		return
+	}
+	// Telegram invoice messages cannot be edited into a screen, so remember the
+	// sent message and remove it when the buyer goes Back or picks another rail.
+	if invoiceMsg != nil {
+		t.screens().addTransient(chatID, invoiceMsg.MessageID)
 	}
 	body := fmt.Sprintf("⭐ <b>فاکتور Stars سفارش #%d</b>\nمبلغ: <b>%d Stars</b>\nمعادل: %d تومان\nنرخ لحظه‌ای تتر: <b>%s تومان</b>\n\nفاکتور در پیام بالا ارسال شد. پس از پرداخت، سرویس به‌صورت خودکار تحویل داده می‌شود.",
 		order.Id, stars, order.AmountToman, formatTomanRate(rate))
@@ -211,6 +221,7 @@ func (t *Tgbot) sendGramInvoice(chatID int64, order *model.ShopOrder, config ser
 		tu.InlineKeyboardRow(tu.InlineKeyboardButton("✅ پرداخت کردم").WithCallbackData(fmt.Sprintf("shop_gc:%d", order.Id))),
 		t.backRow(),
 	}
+	t.cleanupShopMessages(chatID)
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
