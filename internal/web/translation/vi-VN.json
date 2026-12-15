@@ -2852,7 +2852,7 @@
         "trial": "Free trial",
         "topup": "Wallet top-up",
         "stars": "Telegram Stars",
-        "crypto": "Crypto"
+        "gram": "GRAM"
       },
       "users": {
         "telegramId": "Telegram ID",
@@ -2883,8 +2883,10 @@
         "minCustomGB": "Minimum custom volume (GB)",
         "starUSD": "Star value (USD)",
         "starUSDHelp": "Each Telegram Star is treated as this many US dollars; plan prices are converted to Stars with the live USDT/RLS rate.",
-        "cryptoPayToken": "Crypto Pay API token",
-        "cryptoPayTokenHelp": "Create an app in @CryptoBot → Crypto Pay and paste its API token. Leave empty to disable crypto payments.",
+        "gramWallet": "GRAM wallet address",
+        "gramWalletHelp": "Your own TON wallet address that receives direct GRAM payments. Leave empty to disable GRAM payments.",
+        "gramApiKey": "toncenter API key (optional)",
+        "gramApiKeyHelp": "Optional. A free key from toncenter.com raises the chain-read limit when many buyers check their payment at once.",
         "externalPayments": "External payments"
       },
       "validation": {

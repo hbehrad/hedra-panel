@@ -47,7 +47,9 @@ const (
 	ShopPaymentWallet = "wallet"
 	ShopPaymentCard   = "card"
 	ShopPaymentStars  = "stars"
-	ShopPaymentCrypto = "crypto"
+	// ShopPaymentGram is a direct transfer to the shop's TON wallet, identified
+	// by a unique per-order memo. No payment processor sits in the middle.
+	ShopPaymentGram = "gram"
 
 	ShopStatusAwaitingPayment = "awaiting_payment"
 	ShopStatusAwaitingReceipt = "awaiting_receipt"
@@ -97,6 +99,7 @@ type ShopOrder struct {
 	PaymentAmount    string `json:"paymentAmount" gorm:"column:payment_amount;default:''"`
 	PaymentRateRls   string `json:"paymentRateRls" gorm:"column:payment_rate_rls;default:''"`
 	PaymentInvoiceID string `json:"paymentInvoiceId" gorm:"column:payment_invoice_id;index"`
+	PaymentMemo      string `json:"paymentMemo" gorm:"column:payment_memo;index"`
 	PaymentChargeID  string `json:"paymentChargeId" gorm:"column:payment_charge_id;index"`
 	PaymentURL       string `json:"paymentUrl" gorm:"column:payment_url;default:''"`
 	PaidAsset        string `json:"paidAsset" gorm:"column:paid_asset;default:''"`

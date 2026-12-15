@@ -1,14 +1,16 @@
 package service
 
 import (
-	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,47 +23,59 @@ import (
 
 const (
 	// ShopPaymentProviderTelegram is the exactly-once ledger name for a Telegram
-	// Stars charge; ShopPaymentProviderCryptoBot is the Crypto Pay invoice.
-	ShopPaymentProviderTelegram  = "telegram"
-	ShopPaymentProviderCryptoBot = "cryptobot"
+	// Stars charge; ShopPaymentProviderGram is a direct TON wallet transfer.
+	ShopPaymentProviderTelegram = "telegram"
+	ShopPaymentProviderGram     = "gram"
 
 	shopPaymentHTTPTimeout = 20 * time.Second
 	// Nobitex allows 20 requests per minute per IP. One minute of caching keeps a
 	// busy shop far below that while still giving every buyer a live rate.
 	nobitexRateTTL = 60 * time.Second
+
+	// A GRAM transfer is quoted to four decimals, the precision buyers see in
+	// Telegram Wallet. The 0.01 GRAM floor keeps a transfer above network dust.
+	gramQuoteDecimals = 4
+	gramMinUnits      = 100
+	gramMemoLength    = 10
+	gramMemoAlphabet  = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 )
 
 var (
 	// Overridable in tests only; production always talks to the real endpoints.
-	nobitexStatsURL  = "https://apiv2.nobitex.ir/market/stats?dstCurrency=rls"
-	cryptoPayAPIBase = "https://pay.crypt.bot/api"
+	nobitexStatsURL = "https://apiv2.nobitex.ir/market/stats?dstCurrency=rls"
+	gramAPIBase     = "https://toncenter.com/api/v3"
 
 	shopHTTPClient = &http.Client{Timeout: shopPaymentHTTPTimeout}
 
-	shopRateMu      sync.Mutex
-	shopRateValue   float64
-	shopRateFetched time.Time
+	shopRateMu    sync.Mutex
+	shopRateCache = map[string]shopRateCacheEntry{}
+
+	gramRawAddress = regexp.MustCompile(`^-?[0-9]+:[0-9a-fA-F]{64}$`)
+
+	errGramMemoInUse = errors.New("GRAM memo is already used by another order")
 )
 
-// ShopCryptoInvoice is the subset of a Crypto Pay invoice the shop needs.
-type ShopCryptoInvoice struct {
-	InvoiceID     int64
-	Hash          string
-	Status        string
-	BotInvoiceURL string
-	PaidAsset     string
-	PaidAmount    string
+type shopRateCacheEntry struct {
+	value   float64
+	fetched time.Time
 }
 
-// LiveUSDTRIALRate returns the latest Nobitex USDT/RLS price, cached briefly so a
-// burst of buyers cannot trip the public API's rate limit. A stale value is
-// never used: an outage fails the quote instead of silently mispricing it.
-func LiveUSDTRIALRate(ctx context.Context) (float64, error) {
+// GramTransaction is one incoming TON transaction carrying a text comment.
+type GramTransaction struct {
+	Hash      string
+	Comment   string
+	ValueNano int64
+	Timestamp int64
+}
+
+// liveNobitexRate returns the latest price of one Nobitex Rial market, cached
+// briefly so a burst of buyers cannot trip the public API's rate limit. A stale
+// value is never used: an outage fails the quote instead of mispricing it.
+func liveNobitexRate(ctx context.Context, market string, min, max float64) (float64, error) {
 	shopRateMu.Lock()
-	if shopRateValue > 0 && time.Since(shopRateFetched) < nobitexRateTTL {
-		rate := shopRateValue
+	if entry, ok := shopRateCache[market]; ok && entry.value > 0 && time.Since(entry.fetched) < nobitexRateTTL {
 		shopRateMu.Unlock()
-		return rate, nil
+		return entry.value, nil
 	}
 	shopRateMu.Unlock()
 
@@ -72,7 +86,7 @@ func LiveUSDTRIALRate(ctx context.Context) (float64, error) {
 	req.Header.Set("Accept", "application/json")
 	resp, err := shopHTTPClient.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("fetch live USDT/RLS rate: %w", err)
+		return 0, fmt.Errorf("fetch live %s rate: %w", market, err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -80,7 +94,7 @@ func LiveUSDTRIALRate(ctx context.Context) (float64, error) {
 		return 0, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("live USDT/RLS rate: unexpected status %d", resp.StatusCode)
+		return 0, fmt.Errorf("live %s rate: unexpected status %d", market, resp.StatusCode)
 	}
 	var payload struct {
 		Status string `json:"status"`
@@ -89,25 +103,36 @@ func LiveUSDTRIALRate(ctx context.Context) (float64, error) {
 		} `json:"stats"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		return 0, fmt.Errorf("live USDT/RLS rate: %w", err)
+		return 0, fmt.Errorf("live %s rate: %w", market, err)
 	}
-	entry, ok := payload.Stats["usdt-rls"]
+	entry, ok := payload.Stats[market]
 	if !ok {
-		return 0, errors.New("live USDT/RLS rate: usdt-rls market is missing")
+		return 0, fmt.Errorf("live %s rate: market is missing", market)
 	}
 	rate, err := strconv.ParseFloat(strings.TrimSpace(entry.Latest), 64)
 	if err != nil || math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 {
-		return 0, errors.New("live USDT/RLS rate: invalid latest price")
+		return 0, fmt.Errorf("live %s rate: invalid latest price", market)
 	}
 	// A wrong market or a corrupt payload must never become an invoice price.
-	if rate < 1000 || rate > 100_000_000 {
-		return 0, errors.New("live USDT/RLS rate is implausible")
+	if rate < min || rate > max {
+		return 0, fmt.Errorf("live %s rate is implausible", market)
 	}
 
 	shopRateMu.Lock()
-	shopRateValue, shopRateFetched = rate, time.Now()
+	shopRateCache[market] = shopRateCacheEntry{value: rate, fetched: time.Now()}
 	shopRateMu.Unlock()
 	return rate, nil
+}
+
+// LiveUSDTRIALRate returns the latest Nobitex USDT/RLS price.
+func LiveUSDTRIALRate(ctx context.Context) (float64, error) {
+	return liveNobitexRate(ctx, "usdt-rls", 1000, 100_000_000)
+}
+
+// LiveGRAMRIALRate returns the latest Nobitex GRAM/RLS price. GRAM is the native
+// TON token, renamed from Toncoin in June 2026.
+func LiveGRAMRIALRate(ctx context.Context) (float64, error) {
+	return liveNobitexRate(ctx, "gram-rls", 1000, 100_000_000)
 }
 
 // TomanToUSD converts an integer Toman amount with the live Rial/USDT rate.
@@ -146,32 +171,119 @@ func ShopStarsForToman(amountToman int64, starUSD, rialRate float64) (int, error
 	return int(stars), nil
 }
 
-// ShopCryptoUSDAmount rounds a converted price up to whole cents, the precision
-// Crypto Pay accepts for a fiat invoice.
-func ShopCryptoUSDAmount(amountToman int64, rialRate float64) (string, error) {
-	usd, err := TomanToUSD(amountToman, rialRate)
+// ShopGramForToman quotes a direct GRAM transfer from the live GRAM/RIAL rate.
+// The amount is rounded UP to four decimals and floored at 0.01 GRAM so a
+// transfer always covers the order and still clears network dust.
+func ShopGramForToman(amountToman int64, rialRate float64) (string, error) {
+	if amountToman <= 0 {
+		return "", errors.New("amount must be positive")
+	}
+	if rialRate <= 0 || math.IsNaN(rialRate) || math.IsInf(rialRate, 0) {
+		return "", errors.New("invalid Rial rate")
+	}
+	scale := math.Pow10(gramQuoteDecimals)
+	units := math.Ceil(float64(amountToman)*10/rialRate*scale - 1e-9)
+	if units < gramMinUnits {
+		units = gramMinUnits
+	}
+	if units > 1e12 {
+		return "", errors.New("GRAM amount is too large")
+	}
+	return strconv.FormatFloat(units/scale, 'f', -1, 64), nil
+}
+
+// gramToNano converts a decimal GRAM string to nanotons exactly, so an amount
+// check never depends on floating-point rounding.
+func gramToNano(value string) (int64, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.HasPrefix(value, "-") {
+		return 0, errors.New("invalid GRAM amount")
+	}
+	wholePart, fracPart := value, ""
+	if i := strings.IndexByte(value, '.'); i >= 0 {
+		wholePart, fracPart = value[:i], value[i+1:]
+	}
+	if wholePart == "" {
+		wholePart = "0"
+	}
+	if len(fracPart) > 9 {
+		return 0, errors.New("GRAM amount has too many decimals")
+	}
+	whole, err := strconv.ParseInt(wholePart, 10, 64)
+	if err != nil || whole < 0 {
+		return 0, errors.New("invalid GRAM amount")
+	}
+	if whole > math.MaxInt64/1_000_000_000 {
+		return 0, errors.New("GRAM amount is too large")
+	}
+	fracNano, err := strconv.ParseInt(fracPart+strings.Repeat("0", 9-len(fracPart)), 10, 64)
 	if err != nil {
+		return 0, errors.New("invalid GRAM amount")
+	}
+	return whole*1_000_000_000 + fracNano, nil
+}
+
+// formatGramNano renders nanotons as the shortest decimal GRAM string.
+func formatGramNano(nano int64) string {
+	if nano <= 0 {
+		return "0"
+	}
+	whole := nano / 1_000_000_000
+	frac := nano % 1_000_000_000
+	if frac == 0 {
+		return strconv.FormatInt(whole, 10)
+	}
+	fracText := strings.TrimRight(fmt.Sprintf("%09d", frac), "0")
+	return fmt.Sprintf("%d.%s", whole, fracText)
+}
+
+// validGramWallet accepts both TON user-friendly addresses (48 base64url
+// characters) and raw workchain:hex addresses.
+func validGramWallet(wallet string) bool {
+	wallet = strings.TrimSpace(wallet)
+	if wallet == "" {
+		return false
+	}
+	if gramRawAddress.MatchString(wallet) {
+		return true
+	}
+	if len(wallet) != 48 {
+		return false
+	}
+	for _, r := range wallet {
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// newGramMemo returns a random comment that ties one transfer to one order.
+func newGramMemo() (string, error) {
+	buf := make([]byte, gramMemoLength)
+	if _, err := rand.Read(buf); err != nil {
 		return "", err
 	}
-	cents := math.Ceil(usd*100 - 1e-9)
-	if cents < 1 {
-		cents = 1
+	out := make([]byte, gramMemoLength)
+	for i, b := range buf {
+		out[i] = gramMemoAlphabet[int(b)%len(gramMemoAlphabet)]
 	}
-	return strconv.FormatFloat(cents/100, 'f', 2, 64), nil
+	return string(out), nil
 }
 
 func externalProviderFor(method string) string {
 	switch method {
 	case model.ShopPaymentStars:
 		return ShopPaymentProviderTelegram
-	case model.ShopPaymentCrypto:
-		return ShopPaymentProviderCryptoBot
+	case model.ShopPaymentGram:
+		return ShopPaymentProviderGram
 	default:
 		return ""
 	}
 }
 
-// SetExternalPayment snapshots the provider invoice on an order that is still
+// SetExternalPayment snapshots a provider invoice on an order that is still
 // waiting for money. A later status change wins, so a stale invoice can never
 // overwrite a paid order.
 func (s *ShopService) SetExternalPayment(orderID int, currency, amount, rateRls, invoiceID, paymentURL string) error {
@@ -183,7 +295,7 @@ func (s *ShopService) SetExternalPayment(orderID int, currency, amount, rateRls,
 	}
 	res := s.db().Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ? AND payment_method IN ?",
-			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentCrypto}).
+			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentGram}).
 		Updates(map[string]any{
 			"payment_currency":   strings.ToUpper(strings.TrimSpace(currency)),
 			"payment_amount":     strings.TrimSpace(amount),
@@ -199,6 +311,85 @@ func (s *ShopService) SetExternalPayment(orderID int, currency, amount, rateRls,
 		return ErrShopOrderNotPending
 	}
 	return nil
+}
+
+// SetGramInvoice stores the quoted GRAM amount and the unique transfer memo.
+func (s *ShopService) SetGramInvoice(orderID int, amount, rateRls, memo string) error {
+	amount = strings.TrimSpace(amount)
+	memo = strings.TrimSpace(memo)
+	if orderID <= 0 {
+		return errors.New("valid order id is required")
+	}
+	if nano, err := gramToNano(amount); err != nil || nano <= 0 {
+		return errors.New("invalid GRAM amount")
+	}
+	if memo == "" || len(memo) > 64 {
+		return errors.New("invalid GRAM memo")
+	}
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		var existing int64
+		if err := tx.Model(&model.ShopOrder{}).
+			Where("payment_memo = ? AND id <> ? AND status = ?", memo, orderID, model.ShopStatusAwaitingPayment).
+			Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			return errGramMemoInUse
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND status = ? AND payment_method = ?", orderID, model.ShopStatusAwaitingPayment, model.ShopPaymentGram).
+			Updates(map[string]any{
+				"payment_currency":   "GRAM",
+				"payment_amount":     amount,
+				"payment_rate_rls":   strings.TrimSpace(rateRls),
+				"payment_memo":       memo,
+				"payment_invoice_id": "",
+				"payment_url":        "",
+				"updated_at":         time.Now().UnixMilli(),
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return ErrShopOrderNotPending
+		}
+		return nil
+	})
+	return err
+}
+
+// PrepareGramInvoice quotes an existing GRAM order at the live rate and gives
+// it a fresh memo. The order row keeps both values, so a later rate movement
+// cannot change what the buyer was asked to send.
+func (s *ShopService) PrepareGramInvoice(orderID int, rialRate float64) (*model.ShopOrder, error) {
+	order, err := s.GetOrder(orderID)
+	if err != nil {
+		return nil, err
+	}
+	if order.PaymentMethod != model.ShopPaymentGram {
+		return nil, errors.New("order is not a GRAM order")
+	}
+	if order.Status != model.ShopStatusAwaitingPayment {
+		return nil, ErrShopOrderNotPending
+	}
+	amount, err := ShopGramForToman(order.AmountToman, rialRate)
+	if err != nil {
+		return nil, err
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		memo, err := newGramMemo()
+		if err != nil {
+			return nil, err
+		}
+		err = s.SetGramInvoice(orderID, amount, strconv.FormatFloat(rialRate, 'f', -1, 64), memo)
+		if err == nil {
+			return s.GetOrder(orderID)
+		}
+		if !errors.Is(err, errGramMemoInUse) {
+			return nil, err
+		}
+	}
+	return nil, errors.New("could not allocate a unique GRAM memo")
 }
 
 // ValidateStarsPreCheckout is the last gate before Telegram charges the buyer:
@@ -252,10 +443,17 @@ func (s *ShopService) ConfirmExternalPayment(orderID int, provider, chargeID, pa
 		if !externalShopPayment(order.PaymentMethod) || externalProviderFor(order.PaymentMethod) != provider {
 			return errors.New("payment provider does not match the order")
 		}
-		if order.PaymentMethod == model.ShopPaymentStars {
+		switch order.PaymentMethod {
+		case model.ShopPaymentStars:
 			expected := strings.TrimSpace(order.PaymentAmount)
 			if expected == "" || strings.TrimSpace(paidAmount) != expected {
 				return errors.New("paid Star amount does not match the order")
+			}
+		case model.ShopPaymentGram:
+			expected, expectedErr := gramToNano(order.PaymentAmount)
+			paid, paidErr := gramToNano(paidAmount)
+			if expectedErr != nil || paidErr != nil || paid < expected {
+				return errors.New("paid GRAM amount does not match the order")
 			}
 		}
 		var existing int64
@@ -306,169 +504,155 @@ func (s *ShopService) ConfirmExternalPayment(orderID int, provider, chargeID, pa
 	return result, true, fulfillErr
 }
 
-type cryptoPayEnvelope struct {
-	Ok     bool            `json:"ok"`
-	Error  string          `json:"error"`
-	Result json.RawMessage `json:"result"`
+type gramTransactionsPayload struct {
+	Transactions []struct {
+		Hash  string `json:"hash"`
+		Now   int64  `json:"now"`
+		InMsg *struct {
+			Value          string `json:"value"`
+			DecodedOpcode  string `json:"decoded_opcode"`
+			MessageContent *struct {
+				Decoded *struct {
+					Type    string `json:"@type"`
+					Comment string `json:"comment"`
+				} `json:"decoded"`
+			} `json:"message_content"`
+		} `json:"in_msg"`
+	} `json:"transactions"`
 }
 
-type cryptoPayInvoicePayload struct {
-	InvoiceID     int64  `json:"invoice_id"`
-	Hash          string `json:"hash"`
-	Status        string `json:"status"`
-	BotInvoiceURL string `json:"bot_invoice_url"`
-	PaidAsset     string `json:"paid_asset"`
-	PaidAmount    string `json:"paid_amount"`
-}
-
-func cryptoPayCall(ctx context.Context, token, method string, params any, out any) error {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return errors.New("Crypto Pay token is not configured")
+// ListGramTransactions reads recent incoming transactions of the shop wallet.
+// toncenter needs no API key at low rates; an optional key lifts the limit when
+// many buyers press "I paid" at once.
+func ListGramTransactions(ctx context.Context, wallet, apiKey string, limit int) ([]GramTransaction, error) {
+	wallet = strings.TrimSpace(wallet)
+	if !validGramWallet(wallet) {
+		return nil, errors.New("invalid GRAM wallet address")
 	}
-	body, err := json.Marshal(params)
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	endpoint := strings.TrimRight(gramAPIBase, "/") + "/transactions?account=" + url.QueryEscape(wallet) +
+		"&limit=" + strconv.Itoa(limit) + "&sort=desc"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	url := strings.TrimRight(cryptoPayAPIBase, "/") + "/" + method
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return err
+	req.Header.Set("Accept", "application/json")
+	if apiKey = strings.TrimSpace(apiKey); apiKey != "" {
+		req.Header.Set("X-API-Key", apiKey)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Crypto-Pay-API-Token", token)
 	resp, err := shopHTTPClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("Crypto Pay %s: %w", method, err)
+		return nil, fmt.Errorf("fetch GRAM transactions: %w", err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
-		return err
-	}
-	var envelope cryptoPayEnvelope
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return fmt.Errorf("Crypto Pay %s: %w", method, err)
-	}
-	if !envelope.Ok {
-		message := strings.TrimSpace(envelope.Error)
-		if message == "" {
-			message = "unknown error"
-		}
-		return fmt.Errorf("Crypto Pay %s: %s", method, message)
-	}
-	if out != nil {
-		if err := json.Unmarshal(envelope.Result, out); err != nil {
-			return fmt.Errorf("Crypto Pay %s: %w", method, err)
-		}
-	}
-	return nil
-}
-
-// CreateCryptoPayInvoice opens a fiat (USD) invoice; Crypto Pay converts it to
-// whichever coin the buyer pays with, so the shop price never moves after the
-// live quote was taken.
-func CreateCryptoPayInvoice(ctx context.Context, token, description, payload, usdAmount string) (*ShopCryptoInvoice, error) {
-	usdAmount = strings.TrimSpace(usdAmount)
-	if usdAmount == "" {
-		return nil, errors.New("invoice amount is required")
-	}
-	params := map[string]any{
-		"currency_type": "fiat",
-		"fiat":          "USD",
-		"amount":        usdAmount,
-		"description":   description,
-		"payload":       payload,
-		"expires_in":    3600,
-	}
-	var result cryptoPayInvoicePayload
-	if err := cryptoPayCall(ctx, token, "createInvoice", params, &result); err != nil {
 		return nil, err
 	}
-	if result.InvoiceID <= 0 || strings.TrimSpace(result.BotInvoiceURL) == "" {
-		return nil, errors.New("Crypto Pay returned an incomplete invoice")
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("fetch GRAM transactions: unexpected status %d", resp.StatusCode)
 	}
-	return &ShopCryptoInvoice{
-		InvoiceID: result.InvoiceID, Hash: result.Hash, Status: result.Status,
-		BotInvoiceURL: result.BotInvoiceURL, PaidAsset: result.PaidAsset, PaidAmount: result.PaidAmount,
-	}, nil
-}
-
-// GetCryptoPayInvoice reads one invoice back. Polling is the delivery path when
-// the panel cannot expose a public webhook.
-func GetCryptoPayInvoice(ctx context.Context, token string, invoiceID int64) (*ShopCryptoInvoice, error) {
-	if invoiceID <= 0 {
-		return nil, errors.New("valid invoice id is required")
+	var payload gramTransactionsPayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("fetch GRAM transactions: %w", err)
 	}
-	params := map[string]any{"invoice_ids": strconv.FormatInt(invoiceID, 10)}
-	var result struct {
-		Items []cryptoPayInvoicePayload `json:"items"`
-	}
-	if err := cryptoPayCall(ctx, token, "getInvoices", params, &result); err != nil {
-		return nil, err
-	}
-	for _, item := range result.Items {
-		if item.InvoiceID == invoiceID {
-			return &ShopCryptoInvoice{
-				InvoiceID: item.InvoiceID, Hash: item.Hash, Status: item.Status,
-				BotInvoiceURL: item.BotInvoiceURL, PaidAsset: item.PaidAsset, PaidAmount: item.PaidAmount,
-			}, nil
+	out := make([]GramTransaction, 0, len(payload.Transactions))
+	for _, tx := range payload.Transactions {
+		if tx.InMsg == nil || tx.InMsg.MessageContent == nil || tx.InMsg.MessageContent.Decoded == nil {
+			continue
 		}
+		comment := strings.TrimSpace(tx.InMsg.MessageContent.Decoded.Comment)
+		if comment == "" {
+			continue
+		}
+		if tx.InMsg.DecodedOpcode != "" && tx.InMsg.DecodedOpcode != "text_comment" {
+			continue
+		}
+		value, err := strconv.ParseInt(strings.TrimSpace(tx.InMsg.Value), 10, 64)
+		if err != nil || value <= 0 {
+			continue
+		}
+		out = append(out, GramTransaction{
+			Hash: tx.Hash, Comment: comment, ValueNano: value, Timestamp: tx.Now,
+		})
 	}
-	return nil, errors.New("Crypto Pay invoice was not found")
+	return out, nil
 }
 
-// CheckCryptoOrderPayment verifies a pending crypto order against Crypto Pay and
-// delivers it if the invoice is paid. The second return value reports whether
-// this call performed the confirmation.
-func (s *ShopService) CheckCryptoOrderPayment(ctx context.Context, token string, orderID int) (*ShopFulfillmentResult, bool, error) {
-	var order model.ShopOrder
-	if err := s.db().First(&order, orderID).Error; err != nil {
-		return nil, false, err
+// MatchGramPayment finds transfers carrying the order's memo. Summing all of
+// them lets a buyer fix a shortfall with a second transfer; the exactly-once
+// claim still delivers the order only once.
+func (s *ShopService) MatchGramPayment(order *model.ShopOrder, transactions []GramTransaction) (*ShopFulfillmentResult, bool, error) {
+	if order == nil {
+		return nil, false, errors.New("order is required")
 	}
-	if order.PaymentMethod != model.ShopPaymentCrypto {
-		return nil, false, errors.New("order is not a crypto order")
+	if order.PaymentMethod != model.ShopPaymentGram {
+		return nil, false, errors.New("order is not a GRAM order")
 	}
 	if order.Status != model.ShopStatusAwaitingPayment {
-		return &ShopFulfillmentResult{Order: &order, Delivered: false}, false, nil
+		return &ShopFulfillmentResult{Order: order, Delivered: false}, false, nil
 	}
-	invoiceID, err := strconv.ParseInt(strings.TrimSpace(order.PaymentInvoiceID), 10, 64)
-	if err != nil || invoiceID <= 0 {
-		return nil, false, errors.New("crypto order has no invoice")
+	memo := strings.TrimSpace(order.PaymentMemo)
+	if memo == "" {
+		return nil, false, errors.New("GRAM order has no memo")
 	}
-	invoice, err := GetCryptoPayInvoice(ctx, token, invoiceID)
+	expected, err := gramToNano(order.PaymentAmount)
+	if err != nil || expected <= 0 {
+		return nil, false, errors.New("GRAM order has no valid amount")
+	}
+	total := int64(0)
+	chargeID := ""
+	for _, tx := range transactions {
+		if tx.Comment != memo || tx.ValueNano <= 0 {
+			continue
+		}
+		if chargeID == "" {
+			chargeID = "gram:" + tx.Hash
+		}
+		if tx.ValueNano > math.MaxInt64-total {
+			total = math.MaxInt64
+			break
+		}
+		total += tx.ValueNano
+	}
+	if chargeID == "" || total < expected {
+		return nil, false, nil
+	}
+	return s.ConfirmExternalPayment(order.Id, ShopPaymentProviderGram, chargeID, "GRAM", formatGramNano(total))
+}
+
+// CheckGramOrderPayment reads the chain and delivers a paid order on demand, so
+// a buyer never has to wait for the polling job.
+func (s *ShopService) CheckGramOrderPayment(ctx context.Context, wallet, apiKey string, orderID int) (*ShopFulfillmentResult, bool, error) {
+	order, err := s.GetOrder(orderID)
 	if err != nil {
 		return nil, false, err
 	}
-	if invoice.Status == "expired" {
-		// Crypto Pay will not accept money for an expired invoice, so the unpaid
-		// order can fail safely instead of lingering in the admin list.
-		if err := s.CancelExternalOrder(orderID, "crypto invoice expired"); err != nil && !errors.Is(err, ErrShopOrderNotPending) {
-			return nil, false, err
-		}
-		current, _ := s.GetOrder(orderID)
-		return &ShopFulfillmentResult{Order: current, Delivered: false}, false, nil
+	if order.PaymentMethod != model.ShopPaymentGram {
+		return nil, false, errors.New("order is not a GRAM order")
 	}
-	if invoice.Status != "paid" {
-		return nil, false, nil
+	if order.Status != model.ShopStatusAwaitingPayment {
+		return &ShopFulfillmentResult{Order: order, Delivered: false}, false, nil
 	}
-	chargeID := strings.TrimSpace(invoice.Hash)
-	if chargeID == "" {
-		chargeID = strconv.FormatInt(invoice.InvoiceID, 10)
+	transactions, err := ListGramTransactions(ctx, wallet, apiKey, 100)
+	if err != nil {
+		return nil, false, err
 	}
-	return s.ConfirmExternalPayment(orderID, ShopPaymentProviderCryptoBot, chargeID, invoice.PaidAsset, invoice.PaidAmount)
+	return s.MatchGramPayment(order, transactions)
 }
 
 // CancelExternalOrder fails an unpaid external order after the shop could not
-// produce a valid invoice (rate outage, provider rejection). Nothing was
-// charged, so no wallet refund is involved.
+// produce a valid invoice (rate outage, missing wallet). Nothing was charged,
+// so no wallet refund is involved.
 func (s *ShopService) CancelExternalOrder(orderID int, reason string) error {
 	if orderID <= 0 {
 		return errors.New("valid order id is required")
 	}
 	res := s.db().Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ? AND payment_method IN ?",
-			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentCrypto}).
+			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentGram}).
 		Updates(map[string]any{
 			"status": model.ShopStatusFailed, "error": strings.TrimSpace(reason),
 			"updated_at": time.Now().UnixMilli(),
@@ -482,15 +666,15 @@ func (s *ShopService) CancelExternalOrder(orderID int, reason string) error {
 	return nil
 }
 
-// PendingCryptoOrders bounds the polling job to recent, still-unpaid invoices.
-func (s *ShopService) PendingCryptoOrders(limit int) ([]model.ShopOrder, error) {
+// PendingGramOrders bounds the polling job to recent, still-unpaid orders.
+func (s *ShopService) PendingGramOrders(limit int) ([]model.ShopOrder, error) {
 	if limit <= 0 || limit > 200 {
-		limit = 25
+		limit = 50
 	}
 	rows := make([]model.ShopOrder, 0, limit)
 	err := s.db().
 		Where("payment_method = ? AND status = ? AND created_at >= ?",
-			model.ShopPaymentCrypto, model.ShopStatusAwaitingPayment, time.Now().Add(-48*time.Hour).UnixMilli()).
+			model.ShopPaymentGram, model.ShopStatusAwaitingPayment, time.Now().Add(-48*time.Hour).UnixMilli()).
 		Order("id asc").Limit(limit).Find(&rows).Error
 	return rows, err
 }

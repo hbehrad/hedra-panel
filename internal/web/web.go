@@ -319,7 +319,7 @@ const (
 	cadenceRemoteRouting = "@every 5m"
 	cadenceXrayLogPrune  = "@every 10m"
 	cadenceCheckHash     = "@every 2m"
-	cadenceShopCrypto    = "@every 30s"
+	cadenceShopGram      = "@every 1m"
 	// cpu.Percent samples over a full minute (blocking), so a finer cadence just
 	// stacks overlapping samplers; subscribers rate-limit alerts to 1/min anyway.
 	cadenceCPUAlarm    = "@every 1m"
@@ -403,8 +403,9 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 		scheduleSettingJob(s.cron, "LDAP sync", runtime, "@every 1m", job.NewLdapSyncJob())
 	}
 
-	// Crypto shop invoices are confirmed by polling; Stars arrive as bot updates.
-	_, _ = s.cron.AddJob(cadenceShopCrypto, job.NewShopCryptoPaymentJob())
+	// GRAM shop transfers are confirmed by polling the TON wallet every minute;
+	// Stars arrive as bot updates.
+	_, _ = s.cron.AddJob(cadenceShopGram, job.NewShopGramPaymentJob())
 
 	// Telegram-bot–dependent jobs: periodic stats report + callback-hash cleanup.
 	isTgbotenabled, err := s.settingService.GetTgbotEnabled()

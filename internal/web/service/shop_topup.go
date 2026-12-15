@@ -28,7 +28,7 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 		return nil, errors.New("top-up amount must be between 1 and 1000000000 Toman")
 	}
 	if !validShopPaymentMethod(paymentMethod) || paymentMethod == model.ShopPaymentWallet {
-		return nil, errors.New("top-up payment method must be card, stars or crypto")
+		return nil, errors.New("top-up payment method must be card, stars or gram")
 	}
 	now := time.Now().UnixMilli()
 	order := &model.ShopOrder{

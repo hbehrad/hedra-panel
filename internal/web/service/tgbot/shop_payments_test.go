@@ -132,7 +132,7 @@ func TestShopSuccessfulPaymentClaimsOnceAndIgnoresReplay(t *testing.T) {
 	}
 }
 
-func TestShopInvoiceOffersStarsAndCrypto(t *testing.T) {
+func TestShopInvoiceOffersStarsAndGram(t *testing.T) {
 	tb, calls := newScreenTgbot(t, false)
 	initReportDB(t)
 	plan := model.ShopPlan{
@@ -145,13 +145,13 @@ func TestShopInvoiceOffersStarsAndCrypto(t *testing.T) {
 	shops := &service.ShopService{}
 	if err := shops.SaveConfig(service.ShopConfig{
 		ShopName: "HEDRA", CardNumber: "6037", CardHolder: "Holder", Currency: "Toman",
-		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, CryptoPayToken: "crypto-token",
+		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, GramWallet: "UQD7eXMmYO4SHKolyP0PLdtb_dGEGJQWLUjB_TL-ay0m7FDG",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	tb.screenShopInvoice(555, 555, plan.Id, 0)
 	body := fmt.Sprint(calls())
-	for _, want := range []string{"shop_bs:", "shop_bx:"} {
+	for _, want := range []string{"shop_bs:", "shop_bg:"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("invoice screen is missing %q: %s", want, body)
 		}
@@ -159,7 +159,7 @@ func TestShopInvoiceOffersStarsAndCrypto(t *testing.T) {
 
 	if err := shops.SaveConfig(service.ShopConfig{
 		ShopName: "HEDRA", CardNumber: "6037", CardHolder: "Holder", Currency: "Toman",
-		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, CryptoPayToken: "",
+		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, GramWallet: "",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,9 +168,9 @@ func TestShopInvoiceOffersStarsAndCrypto(t *testing.T) {
 	newCalls := calls()[before:]
 	body = fmt.Sprint(newCalls)
 	if !strings.Contains(body, "shop_bs:") {
-		t.Fatalf("Stars must stay available without a Crypto Pay token: %s", body)
+		t.Fatalf("Stars must stay available without a GRAM wallet: %s", body)
 	}
-	if strings.Contains(body, "shop_bx:") {
-		t.Fatalf("crypto button appeared without a token: %s", body)
+	if strings.Contains(body, "shop_bg:") {
+		t.Fatalf("GRAM button appeared without a wallet: %s", body)
 	}
 }

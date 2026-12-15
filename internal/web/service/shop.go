@@ -32,7 +32,8 @@ type ShopConfig struct {
 	PerGBPriceToman int64   `json:"perGBPriceToman"`
 	MinCustomGB     int     `json:"minCustomGB"`
 	StarUSD         float64 `json:"starUSD"`
-	CryptoPayToken  string  `json:"cryptoPayToken"`
+	GramWallet      string  `json:"gramWallet"`
+	GramApiKey      string  `json:"gramApiKey"`
 }
 
 type ShopQuote struct {
@@ -114,14 +115,18 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if err != nil || starUSD <= 0 || math.IsNaN(starUSD) || math.IsInf(starUSD, 0) {
 		starUSD = 0.013
 	}
-	cryptoPayToken, err := settings.getString("shopCryptoPayToken")
+	gramWallet, err := settings.getString("shopGramWallet")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	gramApiKey, err := settings.getString("shopGramApiKey")
 	if err != nil {
 		return ShopConfig{}, err
 	}
 	return ShopConfig{
 		ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency,
 		PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB,
-		StarUSD: starUSD, CryptoPayToken: strings.TrimSpace(cryptoPayToken),
+		StarUSD: starUSD, GramWallet: strings.TrimSpace(gramWallet), GramApiKey: strings.TrimSpace(gramApiKey),
 	}, nil
 }
 
@@ -141,8 +146,11 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 	if config.StarUSD <= 0 || config.StarUSD > 1000 || math.IsNaN(config.StarUSD) || math.IsInf(config.StarUSD, 0) {
 		return errors.New("Star USD value must be greater than zero and at most 1000")
 	}
-	if len(config.CryptoPayToken) > 512 {
-		return errors.New("Crypto Pay token is too long")
+	if wallet := strings.TrimSpace(config.GramWallet); wallet != "" && !validGramWallet(wallet) {
+		return errors.New("GRAM wallet address is invalid")
+	}
+	if len(config.GramApiKey) > 256 {
+		return errors.New("GRAM API key is too long")
 	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		for key, value := range map[string]string{
@@ -153,7 +161,8 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 			"shopPerGBPriceToman": strconv.FormatInt(config.PerGBPriceToman, 10),
 			"shopMinCustomGB":     strconv.Itoa(config.MinCustomGB),
 			"shopStarUSD":         strconv.FormatFloat(config.StarUSD, 'f', -1, 64),
-			"shopCryptoPayToken":  strings.TrimSpace(config.CryptoPayToken),
+			"shopGramWallet":      strings.TrimSpace(config.GramWallet),
+			"shopGramApiKey":      strings.TrimSpace(config.GramApiKey),
 		} {
 			if key == "shopCurrency" && value == "" {
 				value = "Toman"
@@ -436,7 +445,7 @@ func (s *ShopService) GetOrder(id int) (*model.ShopOrder, error) {
 
 func validShopPaymentMethod(method string) bool {
 	switch method {
-	case model.ShopPaymentWallet, model.ShopPaymentCard, model.ShopPaymentStars, model.ShopPaymentCrypto:
+	case model.ShopPaymentWallet, model.ShopPaymentCard, model.ShopPaymentStars, model.ShopPaymentGram:
 		return true
 	default:
 		return false
@@ -444,7 +453,7 @@ func validShopPaymentMethod(method string) bool {
 }
 
 func externalShopPayment(method string) bool {
-	return method == model.ShopPaymentStars || method == model.ShopPaymentCrypto
+	return method == model.ShopPaymentStars || method == model.ShopPaymentGram
 }
 
 func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, error) {
@@ -455,7 +464,7 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 		return nil, errors.New("order type must be purchase or renew")
 	}
 	if !validShopPaymentMethod(request.PaymentMethod) {
-		return nil, errors.New("payment method must be wallet, card, stars or crypto")
+		return nil, errors.New("payment method must be wallet, card, stars or gram")
 	}
 	quote, err := s.Quote(request.BuyerTelegramID, request.PlanId)
 	if err != nil {

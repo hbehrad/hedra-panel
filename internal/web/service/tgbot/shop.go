@@ -170,13 +170,13 @@ func (t *Tgbot) screenShopInvoice(chatID, userID int64, planID, clientID int) {
 	renewalClient := ""
 	rows := [][]telego.InlineKeyboardButton{}
 	config, _ := shops.GetConfig()
-	externalRows := func(starsData, cryptoData string) [][]telego.InlineKeyboardButton {
+	externalRows := func(starsData, gramData string) [][]telego.InlineKeyboardButton {
 		out := [][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(starsData),
 		)}
-		if strings.TrimSpace(config.CryptoPayToken) != "" {
+		if strings.TrimSpace(config.GramWallet) != "" {
 			out = append(out, tu.InlineKeyboardRow(
-				tu.InlineKeyboardButton("🪙 پرداخت رمزارز").WithCallbackData(cryptoData),
+				tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(gramData),
 			))
 		}
 		return out
@@ -195,7 +195,7 @@ func (t *Tgbot) screenShopInvoice(chatID, userID int64, planID, clientID int) {
 		))
 		rows = append(rows, externalRows(
 			fmt.Sprintf("shop_rs:%d:%d", planID, clientID),
-			fmt.Sprintf("shop_rx:%d:%d", planID, clientID),
+			fmt.Sprintf("shop_rg:%d:%d", planID, clientID),
 		)...)
 	} else {
 		rows = append(rows, tu.InlineKeyboardRow(
@@ -204,7 +204,7 @@ func (t *Tgbot) screenShopInvoice(chatID, userID int64, planID, clientID int) {
 		))
 		rows = append(rows, externalRows(
 			fmt.Sprintf("shop_bs:%d", planID),
-			fmt.Sprintf("shop_bx:%d", planID),
+			fmt.Sprintf("shop_bg:%d", planID),
 		)...)
 	}
 	rows = append(rows, t.backRow())
@@ -392,7 +392,7 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 			userStateMgr.set(actor, shopCustomGBState+strconv.Itoa(clientID))
 			t.renderScreen(chatID, t.newScreen("shop", "حجم مورد نیاز را به GB وارد کنید؛ مثلاً 50", t.backRow()))
 		}
-	case "shop_crw", "shop_crc", "shop_crs", "shop_crx":
+	case "shop_crw", "shop_crc", "shop_crs", "shop_crg", "shop_crx":
 		clientID, okClient := numeric(1)
 		gigabytes, okGB := numeric(2)
 		if okClient && okGB {
@@ -402,8 +402,8 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 				paymentMethod = model.ShopPaymentCard
 			case "shop_crs":
 				paymentMethod = model.ShopPaymentStars
-			case "shop_crx":
-				paymentMethod = model.ShopPaymentCrypto
+			case "shop_crg", "shop_crx":
+				paymentMethod = model.ShopPaymentGram
 			}
 			t.startShopCustomPayment(chatID, query.From, clientID, gigabytes, paymentMethod)
 		}
@@ -439,7 +439,7 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		if okPlan && okClient {
 			t.screenShopInvoice(chatID, query.From.ID, planID, clientID)
 		}
-	case "shop_bw", "shop_bc", "shop_bs", "shop_bx", "shop_rw", "shop_rc", "shop_rs", "shop_rx":
+	case "shop_bw", "shop_bc", "shop_bs", "shop_bg", "shop_bx", "shop_rw", "shop_rc", "shop_rs", "shop_rg", "shop_rx":
 		planID, ok := numeric(1)
 		if !ok {
 			return true
@@ -463,8 +463,8 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 			t.startShopCardOrder(chatID, actor, request)
 		case "shop_bs", "shop_rs":
 			t.startShopStarsOrder(chatID, request)
-		case "shop_bx", "shop_rx":
-			t.startShopCryptoOrder(chatID, request)
+		case "shop_bg", "shop_rg", "shop_bx", "shop_rx":
+			t.startShopGramOrder(chatID, request)
 		}
 	case "shop_tu":
 		if len(parts) != 3 {
@@ -476,14 +476,17 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 			return true
 		}
 		method := parts[1]
-		if method != model.ShopPaymentCard && method != model.ShopPaymentStars && method != model.ShopPaymentCrypto {
+		if method == "crypto" {
+			method = model.ShopPaymentGram
+		}
+		if method != model.ShopPaymentCard && method != model.ShopPaymentStars && method != model.ShopPaymentGram {
 			return true
 		}
 		t.startShopTopupMethod(chatID, query.From, amount, method)
-	case "shop_cc":
+	case "shop_gc", "shop_cc":
 		orderID, ok := numeric(1)
 		if ok {
-			t.handleShopCryptoCheck(chatID, query.From.ID, orderID)
+			t.handleShopGramCheck(chatID, query.From.ID, orderID)
 		}
 	default:
 		t.sendCallbackAnswerTgBot(query.ID, "عملیات نامعتبر است.")
@@ -538,9 +541,9 @@ func (t *Tgbot) handleShopCustomGB(message *telego.Message, actor chatUser, stat
 			tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_crs:%d:%d", clientID, gigabytes)),
 		),
 	}
-	if config, err := (&service.ShopService{}).GetConfig(); err == nil && strings.TrimSpace(config.CryptoPayToken) != "" {
+	if config, err := (&service.ShopService{}).GetConfig(); err == nil && strings.TrimSpace(config.GramWallet) != "" {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("🪙 پرداخت رمزارز").WithCallbackData(fmt.Sprintf("shop_crx:%d:%d", clientID, gigabytes)),
+			tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(fmt.Sprintf("shop_crg:%d:%d", clientID, gigabytes)),
 		))
 	}
 	rows = append(rows, t.backRow())
@@ -582,14 +585,12 @@ func (t *Tgbot) startShopCustomPayment(chatID int64, buyer telego.User, clientID
 		description := fmt.Sprintf("افزایش %d GB حجم سرویس %s", gigabytes, order.ClientEmail)
 		t.sendStarsInvoice(chatID, order, config, title, description, "افزایش حجم")
 		return
-	case model.ShopPaymentCrypto:
-		if strings.TrimSpace(config.CryptoPayToken) == "" {
-			t.sendNotice(chatID, "پرداخت رمزارز هنوز توسط مدیر تنظیم نشده است.")
+	case model.ShopPaymentGram:
+		if strings.TrimSpace(config.GramWallet) == "" {
+			t.sendNotice(chatID, "پرداخت GRAM هنوز توسط مدیر تنظیم نشده است.")
 			return
 		}
-		title := fmt.Sprintf("%s — افزایش حجم", config.ShopName)
-		description := fmt.Sprintf("افزایش %d GB حجم سرویس %s", gigabytes, order.ClientEmail)
-		t.sendCryptoInvoice(chatID, order, config, title, description)
+		t.sendGramInvoice(chatID, order, config)
 		return
 	}
 	if strings.TrimSpace(config.CardNumber) == "" {
@@ -655,9 +656,9 @@ func (t *Tgbot) handleShopTopupAmount(message *telego.Message, actor chatUser) {
 	rows = append(rows, tu.InlineKeyboardRow(
 		tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_tu:stars:%d", amount)),
 	))
-	if strings.TrimSpace(config.CryptoPayToken) != "" {
+	if strings.TrimSpace(config.GramWallet) != "" {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("🪙 پرداخت رمزارز").WithCallbackData(fmt.Sprintf("shop_tu:crypto:%d", amount)),
+			tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(fmt.Sprintf("shop_tu:gram:%d", amount)),
 		))
 	}
 	rows = append(rows, t.backRow())

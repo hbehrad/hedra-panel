@@ -59,7 +59,7 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 		return nil, errors.New("volume must be between 1 and 1024 GB")
 	}
 	if !validShopPaymentMethod(paymentMethod) {
-		return nil, errors.New("payment method must be wallet, card, stars or crypto")
+		return nil, errors.New("payment method must be wallet, card, stars or gram")
 	}
 	clients := &ClientService{}
 	record, err := clients.GetRecordByID(clientID)

@@ -148,7 +148,8 @@ interface ShopConfig {
   perGBPriceToman: number;
   minCustomGB: number;
   starUSD: number;
-  cryptoPayToken: string;
+  gramWallet: string;
+  gramApiKey: string;
 }
 
 interface BalanceFormValues {
@@ -179,7 +180,8 @@ const DEFAULT_CONFIG: ShopConfig = {
   perGBPriceToman: 5000,
   minCustomGB: 1,
   starUSD: 0.013,
-  cryptoPayToken: '',
+  gramWallet: '',
+  gramApiKey: '',
 };
 
 const PREMIUM_EMOJI_OPTIONS = [
@@ -430,7 +432,8 @@ export default function ShopPage() {
         perGBPriceToman: configQuery.data.perGBPriceToman ?? 5000,
         minCustomGB: configQuery.data.minCustomGB ?? 1,
         starUSD: configQuery.data.starUSD ?? 0.013,
-        cryptoPayToken: configQuery.data.cryptoPayToken ?? '',
+        gramWallet: configQuery.data.gramWallet ?? '',
+        gramApiKey: configQuery.data.gramApiKey ?? '',
       });
     }
   }, [configForm, configQuery.data]);
@@ -799,7 +802,7 @@ export default function ShopPage() {
         if (method === 'wallet') return <Tag color="gold">{t('pages.shop.orders.wallet')}</Tag>;
         if (method === 'card') return <Tag color="geekblue">{t('pages.shop.orders.card')}</Tag>;
         if (method === 'stars') return <Tag color="purple">{t('pages.shop.orders.stars')}</Tag>;
-        if (method === 'crypto') return <Tag color="cyan">{t('pages.shop.orders.crypto')}</Tag>;
+        if (method === 'gram') return <Tag color="cyan">{t('pages.shop.orders.gram')}</Tag>;
         return displayText(value);
       },
     },
@@ -1127,7 +1130,8 @@ export default function ShopPage() {
                               perGBPriceToman: Math.trunc(values.perGBPriceToman),
                               minCustomGB: Math.trunc(values.minCustomGB),
                               starUSD: values.starUSD,
-                              cryptoPayToken: values.cryptoPayToken.trim(),
+                              gramWallet: values.gramWallet.trim(),
+                              gramApiKey: values.gramApiKey.trim(),
                             })
                           }
                         >
@@ -1249,14 +1253,25 @@ export default function ShopPage() {
                             />
                           </Form.Item>
                           <Form.Item
-                            name="cryptoPayToken"
-                            label={t('pages.shop.settings.cryptoPayToken')}
-                            extra={t('pages.shop.settings.cryptoPayTokenHelp')}
+                            name="gramWallet"
+                            label={t('pages.shop.settings.gramWallet')}
+                            extra={t('pages.shop.settings.gramWalletHelp')}
+                          >
+                            <Input
+                              maxLength={67}
+                              autoComplete="off"
+                              placeholder="UQ..."
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="gramApiKey"
+                            label={t('pages.shop.settings.gramApiKey')}
+                            extra={t('pages.shop.settings.gramApiKeyHelp')}
                           >
                             <Input.Password
-                              maxLength={512}
+                              maxLength={256}
                               autoComplete="off"
-                              placeholder="123456:AA..."
+                              placeholder="toncenter API key"
                             />
                           </Form.Item>
                           <Button

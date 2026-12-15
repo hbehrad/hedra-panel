@@ -67,28 +67,26 @@ func (t *Tgbot) startShopStarsOrder(chatID int64, request service.ShopOrderReque
 	t.sendStarsInvoice(chatID, order, config, title, description, order.PlanName)
 }
 
-// startShopCryptoOrder prices a purchase or renewal in USD from the live
-// USDT/RIAL rate and opens a Crypto Pay invoice.
-func (t *Tgbot) startShopCryptoOrder(chatID int64, request service.ShopOrderRequest) {
+// startShopGramOrder prices a purchase or renewal in GRAM from the live
+// GRAM/RIAL rate and shows the shop wallet with a unique memo.
+func (t *Tgbot) startShopGramOrder(chatID int64, request service.ShopOrderRequest) {
 	shops := &service.ShopService{}
 	config, err := shops.GetConfig()
 	if err != nil {
 		t.sendNotice(chatID, "خطا در دریافت تنظیمات فروشگاه.")
 		return
 	}
-	if strings.TrimSpace(config.CryptoPayToken) == "" {
-		t.sendNotice(chatID, "پرداخت رمزارز هنوز توسط مدیر تنظیم نشده است.")
+	if strings.TrimSpace(config.GramWallet) == "" {
+		t.sendNotice(chatID, "پرداخت GRAM هنوز توسط مدیر تنظیم نشده است.")
 		return
 	}
-	request.PaymentMethod = model.ShopPaymentCrypto
+	request.PaymentMethod = model.ShopPaymentGram
 	order, err := shops.CreateOrder(request)
 	if err != nil {
 		t.sendNotice(chatID, "ایجاد سفارش ناموفق بود: "+html.EscapeString(err.Error()))
 		return
 	}
-	title := fmt.Sprintf("%s #%d", config.ShopName, order.Id)
-	description := fmt.Sprintf("%s — %s — %d روز", order.PlanName, common.FormatTraffic(order.TrafficBytes), order.DurationDays)
-	t.sendCryptoInvoice(chatID, order, config, title, description)
+	t.sendGramInvoice(chatID, order, config)
 }
 
 // startShopTopupMethod creates a wallet top-up on the selected rail.
@@ -103,8 +101,8 @@ func (t *Tgbot) startShopTopupMethod(chatID int64, buyer telego.User, amount int
 		t.sendNotice(chatID, "پرداخت کارت به کارت هنوز توسط مدیر تنظیم نشده است.")
 		return
 	}
-	if method == model.ShopPaymentCrypto && strings.TrimSpace(config.CryptoPayToken) == "" {
-		t.sendNotice(chatID, "پرداخت رمزارز هنوز توسط مدیر تنظیم نشده است.")
+	if method == model.ShopPaymentGram && strings.TrimSpace(config.GramWallet) == "" {
+		t.sendNotice(chatID, "پرداخت GRAM هنوز توسط مدیر تنظیم نشده است.")
 		return
 	}
 	order, err := shops.CreateTopupOrderWithMethod(buyer.ID, buyer.Username, buyer.FirstName, amount, method)
@@ -123,10 +121,8 @@ func (t *Tgbot) startShopTopupMethod(chatID int64, buyer telego.User, amount int
 		title := fmt.Sprintf("%s — شارژ کیف پول", config.ShopName)
 		description := fmt.Sprintf("شارژ کیف پول تلگرام به مبلغ %d تومان", amount)
 		t.sendStarsInvoice(chatID, order, config, title, description, "شارژ کیف پول")
-	case model.ShopPaymentCrypto:
-		title := fmt.Sprintf("%s — شارژ کیف پول", config.ShopName)
-		description := fmt.Sprintf("شارژ کیف پول تلگرام به مبلغ %d تومان", amount)
-		t.sendCryptoInvoice(chatID, order, config, title, description)
+	case model.ShopPaymentGram:
+		t.sendGramInvoice(chatID, order, config)
 	}
 }
 
@@ -177,42 +173,42 @@ func (t *Tgbot) sendStarsInvoice(chatID int64, order *model.ShopOrder, config se
 	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 }
 
-// sendCryptoInvoice opens a fiat USD invoice whose Rial equivalent was computed
-// live, then offers both the payment link and an on-demand status check.
-func (t *Tgbot) sendCryptoInvoice(chatID int64, order *model.ShopOrder, config service.ShopConfig, title, description string) {
+// sendGramInvoice quotes the order in GRAM, stores a unique memo, and shows the
+// shop wallet. Delivery happens only when the chain shows the transfer.
+func (t *Tgbot) sendGramInvoice(chatID int64, order *model.ShopOrder, config service.ShopConfig) {
 	shops := &service.ShopService{}
+	if strings.TrimSpace(config.GramWallet) == "" {
+		t.sendNotice(chatID, "پرداخت GRAM هنوز توسط مدیر تنظیم نشده است.")
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	rate, err := service.LiveUSDTRIALRate(ctx)
+	rate, err := service.LiveGRAMRIALRate(ctx)
 	if err != nil {
-		logger.Warning("tgbot: live USDT/RLS rate unavailable:", err)
+		logger.Warning("tgbot: live GRAM/RLS rate unavailable:", err)
 		_ = shops.CancelExternalOrder(order.Id, "live rate unavailable: "+err.Error())
-		t.sendNotice(chatID, "دریافت نرخ لحظه‌ای تتر ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید یا با کارت پرداخت کنید.")
+		t.sendNotice(chatID, "دریافت نرخ لحظه‌ای GRAM ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید یا با کارت پرداخت کنید.")
 		return
 	}
-	usd, err := service.ShopCryptoUSDAmount(order.AmountToman, rate)
+	orderID := order.Id
+	order, err = shops.PrepareGramInvoice(orderID, rate)
 	if err != nil {
-		_ = shops.CancelExternalOrder(order.Id, "crypto quote failed: "+err.Error())
-		t.sendNotice(chatID, "محاسبه مبلغ رمزارز ناموفق بود. لطفاً دوباره تلاش کنید.")
+		_ = shops.CancelExternalOrder(orderID, "gram quote failed: "+err.Error())
+		t.sendNotice(chatID, "محاسبه مبلغ GRAM ناموفق بود. لطفاً دوباره تلاش کنید.")
 		return
 	}
-	invoice, err := service.CreateCryptoPayInvoice(ctx, config.CryptoPayToken, truncateRunes(description, 1024), fmt.Sprintf("shop:%d", order.Id), usd)
-	if err != nil {
-		logger.Warning("tgbot: creating a Crypto Pay invoice failed:", err)
-		_ = shops.CancelExternalOrder(order.Id, "createInvoice failed: "+err.Error())
-		t.sendNotice(chatID, "ایجاد فاکتور رمزارز ناموفق بود. لطفاً دوباره تلاش کنید.")
-		return
+	planLine := fmt.Sprintf("%s — %s — %d روز", order.PlanName, common.FormatTraffic(order.TrafficBytes), order.DurationDays)
+	switch order.Type {
+	case model.ShopOrderTypeTopup:
+		planLine = "شارژ کیف پول"
+	case model.ShopOrderTypeRenew:
+		planLine = "تمدید " + planLine
 	}
-	if err := shops.SetExternalPayment(order.Id, "USD", usd, strconv.FormatFloat(rate, 'f', -1, 64), strconv.FormatInt(invoice.InvoiceID, 10), invoice.BotInvoiceURL); err != nil {
-		_ = shops.CancelExternalOrder(order.Id, "saving the crypto invoice failed: "+err.Error())
-		t.sendNotice(chatID, "ثبت فاکتور رمزارز ناموفق بود. لطفاً دوباره تلاش کنید.")
-		return
-	}
-	body := fmt.Sprintf("🪙 <b>فاکتور رمزارز سفارش #%d</b>\nمبلغ: <b>%s دلار</b>\nمعادل: %d تومان\nنرخ لحظه‌ای تتر: <b>%s تومان</b>\n\nروی «پرداخت رمزارز» بزنید و فاکتور را در @CryptoBot بپردازید. پس از پرداخت، تحویل خودکار انجام می‌شود.",
-		order.Id, usd, order.AmountToman, formatTomanRate(rate))
+	body := fmt.Sprintf("💎 <b>پرداخت با GRAM — %s</b>\nسفارش: #%d\nمبلغ: <b>%s GRAM</b>\nمعادل: %d تومان\nنرخ لحظه‌ای GRAM: <b>%s تومان</b>\n\nآدرس کیف:\n<code>%s</code>\n\nممو (کامنت) — حتماً دقیق همین را بزنید:\n<code>%s</code>\n\n⚠️ بدون ممو پرداخت قابل شناسایی نیست. بعد از واریز، دکمه «پرداخت کردم» را بزن؛ تأیید خودکار هم هر دقیقه چک می‌شود و اشتراکت فعال می‌شود.",
+		html.EscapeString(planLine), order.Id, order.PaymentAmount, order.AmountToman, formatTomanRate(rate),
+		html.EscapeString(config.GramWallet), html.EscapeString(order.PaymentMemo))
 	rows := [][]telego.InlineKeyboardButton{
-		tu.InlineKeyboardRow(tu.InlineKeyboardButton("🪙 پرداخت رمزارز").WithURL(invoice.BotInvoiceURL)),
-		tu.InlineKeyboardRow(tu.InlineKeyboardButton("✅ بررسی پرداخت").WithCallbackData(fmt.Sprintf("shop_cc:%d", order.Id))),
+		tu.InlineKeyboardRow(tu.InlineKeyboardButton("✅ پرداخت کردم").WithCallbackData(fmt.Sprintf("shop_gc:%d", order.Id))),
 		t.backRow(),
 	}
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
@@ -287,36 +283,36 @@ func (t *Tgbot) handleShopSuccessfulPayment(message *telego.Message) {
 	}
 }
 
-// handleShopCryptoCheck asks Crypto Pay for the invoice status and delivers on
-// demand, so a buyer never has to wait for the polling job.
-func (t *Tgbot) handleShopCryptoCheck(chatID, userID int64, orderID int) {
+// handleShopGramCheck reads the TON wallet on demand and delivers a paid order,
+// so a buyer never has to wait for the polling job.
+func (t *Tgbot) handleShopGramCheck(chatID, userID int64, orderID int) {
 	shops := &service.ShopService{}
 	order, err := shops.GetOrder(orderID)
-	if err != nil || order.BuyerTelegramID != userID || order.PaymentMethod != model.ShopPaymentCrypto {
+	if err != nil || order.BuyerTelegramID != userID || order.PaymentMethod != model.ShopPaymentGram {
 		t.sendNotice(chatID, "سفارش نامعتبر است.")
 		return
 	}
 	config, err := shops.GetConfig()
-	if err != nil || strings.TrimSpace(config.CryptoPayToken) == "" {
-		t.sendNotice(chatID, "پرداخت رمزارز هنوز توسط مدیر تنظیم نشده است.")
+	if err != nil || strings.TrimSpace(config.GramWallet) == "" {
+		t.sendNotice(chatID, "پرداخت GRAM هنوز توسط مدیر تنظیم نشده است.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	result, paid, err := shops.CheckCryptoOrderPayment(ctx, config.CryptoPayToken, orderID)
+	result, paid, err := shops.CheckGramOrderPayment(ctx, config.GramWallet, config.GramApiKey, orderID)
 	if result != nil && result.NeedRestart {
 		t.xrayService.SetToNeedRestart()
 	}
 	if err != nil {
-		logger.Warning("tgbot: checking a crypto payment failed:", err)
+		logger.Warning("tgbot: checking a GRAM payment failed:", err)
 		if result != nil && result.Order != nil && result.Order.Status == model.ShopStatusFailed {
-			t.SendMsgToTgbotAdmins(fmt.Sprintf("⚠️ سفارش رمزارز #%d پرداخت شد اما تحویل ناموفق بود: %s", orderID, err))
+			t.SendMsgToTgbotAdmins(fmt.Sprintf("⚠️ سفارش GRAM #%d پرداخت شد اما تحویل ناموفق بود: %s", orderID, err))
 		}
 		t.sendNotice(chatID, "بررسی پرداخت ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید.")
 		return
 	}
 	if !paid {
-		t.sendNotice(chatID, "پرداخت هنوز تأیید نشده است. اگر پرداخت کرده‌اید، چند لحظه بعد دوباره بررسی کنید.")
+		t.sendNotice(chatID, "پرداخت هنوز تأیید نشده است. اگر ممو را دقیق وارد کرده‌اید، چند لحظه بعد دوباره بررسی کنید.")
 		return
 	}
 	if result != nil && result.Delivered {
