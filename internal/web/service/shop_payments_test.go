@@ -346,3 +346,35 @@ func TestLiveGramWalletRead(t *testing.T) {
 		}
 	}
 }
+
+func TestShopStarsSwitchDefaultsTrueAndRoundTrips(t *testing.T) {
+	setupBulkDB(t)
+	shops := &ShopService{}
+	config, err := shops.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !config.StarsEnabled {
+		t.Fatal("Stars must default to enabled on a fresh shop")
+	}
+	if err := shops.SaveConfig(ShopConfig{
+		ShopName: "HEDRA", Currency: "Toman", PerGBPriceToman: 5000, MinCustomGB: 1,
+		StarUSD: 0.013, StarsEnabled: false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config, err = shops.GetConfig()
+	if err != nil || config.StarsEnabled {
+		t.Fatalf("saved disabled Stars read back = %+v, %v", config, err)
+	}
+	if err := shops.SaveConfig(ShopConfig{
+		ShopName: "HEDRA", Currency: "Toman", PerGBPriceToman: 5000, MinCustomGB: 1,
+		StarUSD: 0.013, StarsEnabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config, err = shops.GetConfig()
+	if err != nil || !config.StarsEnabled {
+		t.Fatalf("saved enabled Stars read back = %+v, %v", config, err)
+	}
+}

@@ -148,6 +148,7 @@ interface ShopConfig {
   perGBPriceToman: number;
   minCustomGB: number;
   starUSD: number;
+  starsEnabled: boolean;
   gramWallet: string;
   gramApiKey: string;
 }
@@ -180,6 +181,7 @@ const DEFAULT_CONFIG: ShopConfig = {
   perGBPriceToman: 5000,
   minCustomGB: 1,
   starUSD: 0.013,
+  starsEnabled: true,
   gramWallet: '',
   gramApiKey: '',
 };
@@ -432,6 +434,7 @@ export default function ShopPage() {
         perGBPriceToman: configQuery.data.perGBPriceToman ?? 5000,
         minCustomGB: configQuery.data.minCustomGB ?? 1,
         starUSD: configQuery.data.starUSD ?? 0.013,
+        starsEnabled: configQuery.data.starsEnabled ?? true,
         gramWallet: configQuery.data.gramWallet ?? '',
         gramApiKey: configQuery.data.gramApiKey ?? '',
       });
@@ -1130,6 +1133,7 @@ export default function ShopPage() {
                               perGBPriceToman: Math.trunc(values.perGBPriceToman),
                               minCustomGB: Math.trunc(values.minCustomGB),
                               starUSD: values.starUSD,
+                              starsEnabled: values.starsEnabled,
                               gramWallet: values.gramWallet.trim(),
                               gramApiKey: values.gramApiKey.trim(),
                             })
@@ -1232,6 +1236,14 @@ export default function ShopPage() {
                           <Typography.Title level={5} style={{ marginTop: 8 }}>
                             {t('pages.shop.settings.externalPayments')}
                           </Typography.Title>
+                          <Form.Item
+                            name="starsEnabled"
+                            label={t('pages.shop.settings.starsEnabled')}
+                            extra={t('pages.shop.settings.starsEnabledHelp')}
+                            valuePropName="checked"
+                          >
+                            <Switch />
+                          </Form.Item>
                           <Form.Item
                             name="starUSD"
                             label={t('pages.shop.settings.starUSD')}

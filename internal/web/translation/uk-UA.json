@@ -2883,6 +2883,8 @@
         "minCustomGB": "Minimum custom volume (GB)",
         "starUSD": "Star value (USD)",
         "starUSDHelp": "Each Telegram Star is treated as this many US dollars; plan prices are converted to Stars with the live USDT/RLS rate.",
+        "starsEnabled": "Enable Telegram Stars payments",
+        "starsEnabledHelp": "When off, the Stars button is hidden from shop plans, custom volume and wallet top-up.",
         "gramWallet": "GRAM wallet address",
         "gramWalletHelp": "Your own TON wallet address that receives direct GRAM payments. Leave empty to disable GRAM payments.",
         "gramApiKey": "toncenter API key (optional)",

@@ -171,9 +171,12 @@ func (t *Tgbot) screenShopInvoice(chatID, userID int64, planID, clientID int) {
 	rows := [][]telego.InlineKeyboardButton{}
 	config, _ := shops.GetConfig()
 	externalRows := func(starsData, gramData string) [][]telego.InlineKeyboardButton {
-		out := [][]telego.InlineKeyboardButton{tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(starsData),
-		)}
+		out := make([][]telego.InlineKeyboardButton, 0, 2)
+		if config.StarsEnabled {
+			out = append(out, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(starsData),
+			))
+		}
 		if strings.TrimSpace(config.GramWallet) != "" {
 			out = append(out, tu.InlineKeyboardRow(
 				tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(gramData),
@@ -542,14 +545,18 @@ func (t *Tgbot) handleShopCustomGB(message *telego.Message, actor chatUser, stat
 			tu.InlineKeyboardButton("💳 پرداخت از کیف پول").WithCallbackData(fmt.Sprintf("shop_crw:%d:%d", clientID, gigabytes)),
 			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_crc:%d:%d", clientID, gigabytes)),
 		),
-		tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_crs:%d:%d", clientID, gigabytes)),
-		),
 	}
-	if config, err := (&service.ShopService{}).GetConfig(); err == nil && strings.TrimSpace(config.GramWallet) != "" {
-		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(fmt.Sprintf("shop_crg:%d:%d", clientID, gigabytes)),
-		))
+	if config, configErr := (&service.ShopService{}).GetConfig(); configErr == nil {
+		if config.StarsEnabled {
+			rows = append(rows, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_crs:%d:%d", clientID, gigabytes)),
+			))
+		}
+		if strings.TrimSpace(config.GramWallet) != "" {
+			rows = append(rows, tu.InlineKeyboardRow(
+				tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(fmt.Sprintf("shop_crg:%d:%d", clientID, gigabytes)),
+			))
+		}
 	}
 	rows = append(rows, t.backRow())
 	t.renderScreen(message.Chat.ID, t.newScreen("shop", body, rows...))
@@ -557,6 +564,17 @@ func (t *Tgbot) handleShopCustomGB(message *telego.Message, actor chatUser, stat
 
 func (t *Tgbot) startShopCustomPayment(chatID int64, buyer telego.User, clientID, gigabytes int, paymentMethod string) {
 	shops := &service.ShopService{}
+	if paymentMethod == model.ShopPaymentStars {
+		config, configErr := shops.GetConfig()
+		if configErr != nil {
+			t.sendNotice(chatID, "خطا در دریافت تنظیمات فروشگاه.")
+			return
+		}
+		if !config.StarsEnabled {
+			t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+			return
+		}
+	}
 	order, err := shops.CreateCustomVolumeOrder(buyer.ID, buyer.Username, buyer.FirstName, clientID, gigabytes, paymentMethod)
 	if err != nil {
 		t.sendNotice(chatID, "ایجاد سفارش افزایش حجم ناموفق بود: "+html.EscapeString(err.Error()))
@@ -658,9 +676,11 @@ func (t *Tgbot) handleShopTopupAmount(message *telego.Message, actor chatUser) {
 			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_tu:card:%d", amount)),
 		))
 	}
-	rows = append(rows, tu.InlineKeyboardRow(
-		tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_tu:stars:%d", amount)),
-	))
+	if config.StarsEnabled {
+		rows = append(rows, tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_tu:stars:%d", amount)),
+		))
+	}
 	if strings.TrimSpace(config.GramWallet) != "" {
 		rows = append(rows, tu.InlineKeyboardRow(
 			tu.InlineKeyboardButton("💎 پرداخت با GRAM").WithCallbackData(fmt.Sprintf("shop_tu:gram:%d", amount)),

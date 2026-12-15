@@ -32,6 +32,7 @@ type ShopConfig struct {
 	PerGBPriceToman int64   `json:"perGBPriceToman"`
 	MinCustomGB     int     `json:"minCustomGB"`
 	StarUSD         float64 `json:"starUSD"`
+	StarsEnabled    bool    `json:"starsEnabled"`
 	GramWallet      string  `json:"gramWallet"`
 	GramApiKey      string  `json:"gramApiKey"`
 }
@@ -115,6 +116,14 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if err != nil || starUSD <= 0 || math.IsNaN(starUSD) || math.IsInf(starUSD, 0) {
 		starUSD = 0.013
 	}
+	// Stars stay available for shops that never stored the switch (older
+	// installs and fresh configs); only an explicit "false" turns them off.
+	starsEnabled := true
+	if raw, rawErr := settings.getString("shopStarsEnabled"); rawErr == nil && strings.TrimSpace(raw) != "" {
+		if parsed, parseErr := strconv.ParseBool(strings.TrimSpace(raw)); parseErr == nil {
+			starsEnabled = parsed
+		}
+	}
 	gramWallet, err := settings.getString("shopGramWallet")
 	if err != nil {
 		return ShopConfig{}, err
@@ -126,7 +135,7 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	return ShopConfig{
 		ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency,
 		PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB,
-		StarUSD: starUSD, GramWallet: strings.TrimSpace(gramWallet), GramApiKey: strings.TrimSpace(gramApiKey),
+		StarUSD: starUSD, StarsEnabled: starsEnabled, GramWallet: strings.TrimSpace(gramWallet), GramApiKey: strings.TrimSpace(gramApiKey),
 	}, nil
 }
 
@@ -161,6 +170,7 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 			"shopPerGBPriceToman": strconv.FormatInt(config.PerGBPriceToman, 10),
 			"shopMinCustomGB":     strconv.Itoa(config.MinCustomGB),
 			"shopStarUSD":         strconv.FormatFloat(config.StarUSD, 'f', -1, 64),
+			"shopStarsEnabled":    strconv.FormatBool(config.StarsEnabled),
 			"shopGramWallet":      strings.TrimSpace(config.GramWallet),
 			"shopGramApiKey":      strings.TrimSpace(config.GramApiKey),
 		} {

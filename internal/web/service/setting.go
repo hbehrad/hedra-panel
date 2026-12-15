@@ -113,6 +113,7 @@ var defaultValueMap = map[string]string{
 	"shopPerGBPriceToman":         "5000",
 	"shopMinCustomGB":             "1",
 	"shopStarUSD":                 "0.013",
+	"shopStarsEnabled":            "true",
 	"shopGramWallet":              "",
 	"shopGramApiKey":              "",
 	"tgRunTime":                   "@daily",

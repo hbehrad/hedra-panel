@@ -53,6 +53,10 @@ func (t *Tgbot) startShopStarsOrder(chatID int64, request service.ShopOrderReque
 		t.sendNotice(chatID, "خطا در دریافت تنظیمات فروشگاه.")
 		return
 	}
+	if !config.StarsEnabled {
+		t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+		return
+	}
 	request.PaymentMethod = model.ShopPaymentStars
 	order, err := shops.CreateOrder(request)
 	if err != nil {
@@ -101,6 +105,10 @@ func (t *Tgbot) startShopTopupMethod(chatID int64, buyer telego.User, amount int
 		t.sendNotice(chatID, "پرداخت کارت به کارت هنوز توسط مدیر تنظیم نشده است.")
 		return
 	}
+	if method == model.ShopPaymentStars && !config.StarsEnabled {
+		t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+		return
+	}
 	if method == model.ShopPaymentGram && strings.TrimSpace(config.GramWallet) == "" {
 		t.sendNotice(chatID, "پرداخت GRAM هنوز توسط مدیر تنظیم نشده است.")
 		return
@@ -131,6 +139,11 @@ func (t *Tgbot) startShopTopupMethod(chatID int64, buyer telego.User, amount int
 // count, and hands the invoice to Telegram. Nothing is delivered here.
 func (t *Tgbot) sendStarsInvoice(chatID int64, order *model.ShopOrder, config service.ShopConfig, title, description, priceLabel string) {
 	shops := &service.ShopService{}
+	if !config.StarsEnabled {
+		_ = shops.CancelExternalOrder(order.Id, "Stars payments are disabled")
+		t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	rate, err := service.LiveUSDTRIALRate(ctx)

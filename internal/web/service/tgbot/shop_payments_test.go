@@ -145,7 +145,7 @@ func TestShopInvoiceOffersStarsAndGram(t *testing.T) {
 	shops := &service.ShopService{}
 	if err := shops.SaveConfig(service.ShopConfig{
 		ShopName: "HEDRA", CardNumber: "6037", CardHolder: "Holder", Currency: "Toman",
-		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, GramWallet: "UQD7eXMmYO4SHKolyP0PLdtb_dGEGJQWLUjB_TL-ay0m7FDG",
+		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, StarsEnabled: true, GramWallet: "UQD7eXMmYO4SHKolyP0PLdtb_dGEGJQWLUjB_TL-ay0m7FDG",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestShopInvoiceOffersStarsAndGram(t *testing.T) {
 
 	if err := shops.SaveConfig(service.ShopConfig{
 		ShopName: "HEDRA", CardNumber: "6037", CardHolder: "Holder", Currency: "Toman",
-		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, GramWallet: "",
+		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, StarsEnabled: true, GramWallet: "",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -172,5 +172,71 @@ func TestShopInvoiceOffersStarsAndGram(t *testing.T) {
 	}
 	if strings.Contains(body, "shop_bg:") {
 		t.Fatalf("GRAM button appeared without a wallet: %s", body)
+	}
+}
+
+func TestShopStarsSwitchHidesAndRefusesWhenDisabled(t *testing.T) {
+	tb, calls := newScreenTgbot(t, false)
+	initReportDB(t)
+	plan := model.ShopPlan{
+		Name: "Ready", TrafficBytes: 1024, DurationDays: 30,
+		PriceToman: 100_000, GroupId: 1, Enable: true,
+	}
+	if err := database.GetDB().Create(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	shops := &service.ShopService{}
+	disabled := service.ShopConfig{
+		ShopName: "HEDRA", CardNumber: "6037", CardHolder: "Holder", Currency: "Toman",
+		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, StarsEnabled: false,
+		GramWallet: "UQD7eXMmYO4SHKolyP0PLdtb_dGEGJQWLUjB_TL-ay0m7FDG",
+	}
+	if err := shops.SaveConfig(disabled); err != nil {
+		t.Fatal(err)
+	}
+	config, err := shops.GetConfig()
+	if err != nil || config.StarsEnabled {
+		t.Fatalf("disabled switch read back = %+v, %v", config, err)
+	}
+
+	tb.screenShopInvoice(555, 555, plan.Id, 0)
+	body := fmt.Sprint(calls())
+	if strings.Contains(body, "shop_bs:") {
+		t.Fatalf("Stars button appeared while disabled: %s", body)
+	}
+	if !strings.Contains(body, "shop_bg:") {
+		t.Fatalf("GRAM button must stay available: %s", body)
+	}
+
+	before := len(calls())
+	tb.startShopStarsOrder(555, service.ShopOrderRequest{
+		BuyerTelegramID: 555, BuyerFirstName: "Buyer", PlanId: plan.Id,
+		Type: model.ShopOrderTypePurchase,
+	})
+	if got := fmt.Sprint(calls()[before:]); !strings.Contains(got, "غیرفعال") {
+		t.Fatalf("disabled Stars order was not refused: %s", got)
+	}
+	before = len(calls())
+	tb.startShopTopupMethod(555, telego.User{ID: 555, FirstName: "Buyer"}, 50_000, model.ShopPaymentStars)
+	if got := fmt.Sprint(calls()[before:]); !strings.Contains(got, "غیرفعال") {
+		t.Fatalf("disabled Stars top-up was not refused: %s", got)
+	}
+	var orders int64
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("buyer_telegram_id = ?", 555).Count(&orders).Error; err != nil {
+		t.Fatal(err)
+	}
+	if orders != 0 {
+		t.Fatalf("disabled Stars created %d orders", orders)
+	}
+
+	enabled := disabled
+	enabled.StarsEnabled = true
+	if err := shops.SaveConfig(enabled); err != nil {
+		t.Fatal(err)
+	}
+	before = len(calls())
+	tb.screenShopInvoice(555, 555, plan.Id, 0)
+	if got := fmt.Sprint(calls()[before:]); !strings.Contains(got, "shop_bs:") {
+		t.Fatalf("Stars button missing after enabling: %s", got)
 	}
 }
