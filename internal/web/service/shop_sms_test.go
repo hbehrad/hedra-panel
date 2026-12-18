@@ -1,0 +1,301 @@
+package service
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mhsanaei/3x-ui/v3/internal/database"
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+)
+
+const vipadDepositSMS = "777.888.12192401.1+1,000,000\n09/27_08:11\nمانده: 55,578,065"
+
+func newSMSShop(t *testing.T, autoDeliver bool, unit string) (*ShopService, model.ShopPlan) {
+	t.Helper()
+	setupBulkDB(t)
+	shops := &ShopService{FulfillFunc: func(*model.ShopOrder) (bool, error) { return false, nil }}
+	if err := shops.SaveConfig(ShopConfig{
+		ShopName: "HEDRA", CardNumber: "5022291507506135", CardHolder: "Shop", Currency: "Toman",
+		PerGBPriceToman: 5000, MinCustomGB: 1, StarUSD: 0.013, StarsEnabled: true,
+		SmsEnabled: true, SmsToken: "0123456789abcdef0123", SmsAutoDeliver: autoDeliver,
+		SmsAmountUnit: unit, SmsWindowHours: 24,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	plan := model.ShopPlan{
+		Name: "1GB", TrafficBytes: 1024, DurationDays: 30,
+		PriceToman: 100_000, GroupId: 1, Enable: true,
+	}
+	if err := database.GetDB().Create(&plan).Error; err != nil {
+		t.Fatal(err)
+	}
+	return shops, plan
+}
+
+func createCardOrderForSMS(t *testing.T, shops *ShopService, planID int, telegramID int64) model.ShopOrder {
+	t.Helper()
+	order, err := shops.CreateOrder(ShopOrderRequest{
+		BuyerTelegramID: telegramID, BuyerFirstName: "Buyer",
+		PlanId: planID, Type: model.ShopOrderTypePurchase, PaymentMethod: model.ShopPaymentCard,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *order
+}
+
+func TestParseBankSMSVipadSample(t *testing.T) {
+	sms, err := parseBankSMS(normalizeBankSMS(vipadDepositSMS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sms.Reference != "777.888.12192401.1" || sms.Amount != 1_000_000 || sms.Date != "09/27_08:11" || sms.Balance != 55_578_065 {
+		t.Fatalf("parsed = %+v", sms)
+	}
+
+	persian := "۷۷۷.۸۸۸.۱۲۱۹۲۴۰۱.۱+۱,۰۰۰,۰۰۰\n۰۹/۲۷_۰۸:۱۱\nمانده: ۵۵,۵۷۸,۰۶۵"
+	fromPersian, err := parseBankSMS(normalizeBankSMS(persian))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fromPersian.Reference != sms.Reference || fromPersian.Amount != sms.Amount || fromPersian.Date != sms.Date || fromPersian.Balance != sms.Balance {
+		t.Fatalf("Persian digits parsed = %+v, want %+v", fromPersian, sms)
+	}
+
+	for _, invalid := range []string{
+		"سلام، این پیامک بانک نیست",
+		"+989121234567\n09/27_08:11",
+		"777.888.12192401.1-1,000,000\n09/27_08:11\nمانده: 55,578,065",
+		"777.888.12192401.1+1,000,000",
+	} {
+		if parsed, err := parseBankSMS(normalizeBankSMS(invalid)); err == nil {
+			t.Fatalf("invalid SMS %q parsed as %+v", invalid, parsed)
+		}
+	}
+}
+
+func TestSMSAmountToToman(t *testing.T) {
+	if rial, toman, err := smsAmountToToman(1_000_000, "rial"); err != nil || rial != 1_000_000 || toman != 100_000 {
+		t.Fatalf("rial conversion = %d %d %v", rial, toman, err)
+	}
+	if rial, toman, err := smsAmountToToman(100_000, "toman"); err != nil || rial != 1_000_000 || toman != 100_000 {
+		t.Fatalf("toman conversion = %d %d %v", rial, toman, err)
+	}
+	if _, _, err := smsAmountToToman(1_000_005, "rial"); err == nil {
+		t.Fatal("a non-whole-Toman Rial amount must be rejected")
+	}
+}
+
+func TestHandleBankSMSDeliversUniqueOrderOnce(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 501)
+
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeDelivered || result.Order == nil || result.Order.Id != order.Id {
+		t.Fatalf("result = %+v", result)
+	}
+	reloaded, err := shops.GetOrder(order.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Status != model.ShopStatusCompleted || reloaded.PaidAt == 0 || reloaded.ApprovedAt == 0 || reloaded.SmsReceiptId != result.Receipt.Id {
+		t.Fatalf("order after SMS = %+v", reloaded)
+	}
+	var receipt model.ShopSMSReceipt
+	if err := database.GetDB().First(&receipt, result.Receipt.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Status != model.ShopSMSStatusDelivered || receipt.OrderId != order.Id || receipt.AmountToman != 100_000 || receipt.AmountRial != 1_000_000 || receipt.BalanceRial != 55_578_065 {
+		t.Fatalf("receipt = %+v", receipt)
+	}
+
+	dup, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.Outcome != SMSOutcomeDuplicate || dup.Receipt.Id != receipt.Id {
+		t.Fatalf("duplicate result = %+v", dup)
+	}
+	var receipts int64
+	if err := database.GetDB().Model(&model.ShopSMSReceipt{}).Count(&receipts).Error; err != nil {
+		t.Fatal(err)
+	}
+	if receipts != 1 {
+		t.Fatalf("one SMS produced %d receipt rows", receipts)
+	}
+}
+
+func TestHandleBankSMSAmbiguousNeedsAdminChoice(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	first := createCardOrderForSMS(t, shops, plan.Id, 601)
+	second := createCardOrderForSMS(t, shops, plan.Id, 602)
+
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeAmbiguous || len(result.Candidates) != 2 {
+		t.Fatalf("result = %+v", result)
+	}
+	for _, id := range []int{first.Id, second.Id} {
+		order, err := shops.GetOrder(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if order.Status != model.ShopStatusAwaitingReceipt || order.PaidAt != 0 {
+			t.Fatalf("ambiguous SMS must not touch order %d: %+v", id, order)
+		}
+	}
+
+	assigned, err := shops.AssignSMSReceipt(result.Receipt.Id, second.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !assigned.Delivered || assigned.Order.Id != second.Id {
+		t.Fatalf("assigned = %+v", assigned)
+	}
+	firstAfter, _ := shops.GetOrder(first.Id)
+	if firstAfter.Status != model.ShopStatusAwaitingReceipt || firstAfter.PaidAt != 0 {
+		t.Fatalf("unselected order was changed: %+v", firstAfter)
+	}
+	if _, err := shops.AssignSMSReceipt(result.Receipt.Id, first.Id); err == nil {
+		t.Fatal("one SMS must not be assignable twice")
+	}
+	firstAfter, _ = shops.GetOrder(first.Id)
+	if firstAfter.Status != model.ShopStatusAwaitingReceipt {
+		t.Fatalf("rejected second assignment touched the order: %+v", firstAfter)
+	}
+}
+
+func TestHandleBankSMSManualApprovalPath(t *testing.T) {
+	shops, plan := newSMSShop(t, false, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 701)
+
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomePendingAdmin || result.Order == nil {
+		t.Fatalf("result = %+v", result)
+	}
+	pending, _ := shops.GetOrder(order.Id)
+	if pending.Status != model.ShopStatusPendingReview || pending.PaidAt == 0 || pending.ApprovedAt != 0 || pending.SmsReceiptId != result.Receipt.Id || pending.ReceiptFileID != "" {
+		t.Fatalf("pending order = %+v", pending)
+	}
+
+	approved, err := shops.ApproveReceipt(order.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !approved.Delivered || approved.Order.Status != model.ShopStatusCompleted {
+		t.Fatalf("approved = %+v", approved)
+	}
+	var receipt model.ShopSMSReceipt
+	if err := database.GetDB().First(&receipt, result.Receipt.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Status != model.ShopSMSStatusDelivered {
+		t.Fatalf("receipt after approval = %+v", receipt)
+	}
+}
+
+func TestHandleBankSMSRejectMarksReceiptRejected(t *testing.T) {
+	shops, plan := newSMSShop(t, false, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 702)
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomePendingAdmin {
+		t.Fatalf("result = %+v", result)
+	}
+	if _, changed, err := shops.RejectReceipt(order.Id); err != nil || !changed {
+		t.Fatalf("reject = %t err=%v", changed, err)
+	}
+	var receipt model.ShopSMSReceipt
+	if err := database.GetDB().First(&receipt, result.Receipt.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Status != model.ShopSMSStatusRejected {
+		t.Fatalf("receipt after rejection = %+v", receipt)
+	}
+}
+
+func TestHandleBankSMSIgnoresOrdersOutsideWindow(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 801)
+	old := time.Now().Add(-48 * time.Hour).UnixMilli()
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", order.Id).Update("created_at", old).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeUnmatched {
+		t.Fatalf("old order matched: %+v", result)
+	}
+	after, _ := shops.GetOrder(order.Id)
+	if after.Status != model.ShopStatusAwaitingReceipt || after.PaidAt != 0 {
+		t.Fatalf("old order was touched: %+v", after)
+	}
+}
+
+func TestHandleBankSMSUsesConfiguredTomanUnit(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "toman")
+	order := createCardOrderForSMS(t, shops, plan.Id, 901)
+	result, err := shops.HandleBankSMS("777.888.12192401.1+100,000\n09/27_08:11", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeDelivered || result.Order.Id != order.Id || result.Receipt.AmountRial != 1_000_000 {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestHandleBankSMSDisabledRefuses(t *testing.T) {
+	shops, _ := newSMSShop(t, true, "rial")
+	config, err := shops.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.SmsEnabled = false
+	if err := shops.SaveConfig(config); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shops.HandleBankSMS(vipadDepositSMS, ""); err != ErrShopSMSDisabled {
+		t.Fatalf("disabled error = %v", err)
+	}
+}
+
+func TestShopSMSConfigDefaultsAndValidation(t *testing.T) {
+	setupBulkDB(t)
+	shops := &ShopService{}
+	config, err := shops.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.SmsEnabled || !config.SmsAutoDeliver || config.SmsAmountUnit != "rial" || config.SmsWindowHours != 24 {
+		t.Fatalf("default SMS config = %+v", config)
+	}
+	if err := shops.SaveConfig(ShopConfig{
+		SmsEnabled: true, SmsToken: "short", SmsAutoDeliver: true, SmsAmountUnit: "rial", SmsWindowHours: 24,
+	}); err == nil {
+		t.Fatal("enabling SMS with a short token must fail")
+	}
+	if err := shops.SaveConfig(ShopConfig{
+		SmsEnabled: true, SmsToken: "0123456789abcdef0123", SmsAutoDeliver: false, SmsAmountUnit: "toman", SmsWindowHours: 12,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	config, err = shops.GetConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !config.SmsEnabled || config.SmsToken != "0123456789abcdef0123" || config.SmsAutoDeliver || config.SmsAmountUnit != "toman" || config.SmsWindowHours != 12 {
+		t.Fatalf("saved SMS config = %+v", config)
+	}
+}

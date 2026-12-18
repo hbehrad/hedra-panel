@@ -101,18 +101,21 @@ type ShopOrder struct {
 	PaymentInvoiceID string `json:"paymentInvoiceId" gorm:"column:payment_invoice_id;index"`
 	PaymentMemo      string `json:"paymentMemo" gorm:"column:payment_memo;index"`
 	PaymentChargeID  string `json:"paymentChargeId" gorm:"column:payment_charge_id;index"`
-	PaymentURL       string `json:"paymentUrl" gorm:"column:payment_url;default:''"`
-	PaidAsset        string `json:"paidAsset" gorm:"column:paid_asset;default:''"`
-	PaidAmount       string `json:"paidAmount" gorm:"column:paid_amount;default:''"`
-	Error            string `json:"error" gorm:"default:''"`
-	PaidAt           int64  `json:"paidAt" gorm:"column:paid_at;default:0"`
-	ApprovedAt       int64  `json:"approvedAt" gorm:"column:approved_at;default:0"`
-	RejectedAt       int64  `json:"rejectedAt" gorm:"column:rejected_at;default:0"`
-	CompletedAt      int64  `json:"completedAt" gorm:"column:completed_at;default:0"`
-	RefundedAt       int64  `json:"refundedAt" gorm:"column:refunded_at;default:0"`
-	RefundAmount     int64  `json:"refundAmountToman" gorm:"column:refund_amount_toman;default:0"`
-	CreatedAt        int64  `json:"createdAt" gorm:"autoCreateTime:milli;index"`
-	UpdatedAt        int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	// SmsReceiptId links a card order to the bank SMS that confirmed its deposit.
+	// It stays 0 for orders paid with a forwarded receipt or by hand.
+	SmsReceiptId int    `json:"smsReceiptId" gorm:"column:sms_receipt_id;default:0;index"`
+	PaymentURL   string `json:"paymentUrl" gorm:"column:payment_url;default:''"`
+	PaidAsset    string `json:"paidAsset" gorm:"column:paid_asset;default:''"`
+	PaidAmount   string `json:"paidAmount" gorm:"column:paid_amount;default:''"`
+	Error        string `json:"error" gorm:"default:''"`
+	PaidAt       int64  `json:"paidAt" gorm:"column:paid_at;default:0"`
+	ApprovedAt   int64  `json:"approvedAt" gorm:"column:approved_at;default:0"`
+	RejectedAt   int64  `json:"rejectedAt" gorm:"column:rejected_at;default:0"`
+	CompletedAt  int64  `json:"completedAt" gorm:"column:completed_at;default:0"`
+	RefundedAt   int64  `json:"refundedAt" gorm:"column:refunded_at;default:0"`
+	RefundAmount int64  `json:"refundAmountToman" gorm:"column:refund_amount_toman;default:0"`
+	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli;index"`
+	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }
@@ -129,6 +132,38 @@ type ShopPaymentClaim struct {
 }
 
 func (ShopPaymentClaim) TableName() string { return "shop_payment_claims" }
+
+const (
+	ShopSMSStatusProcessing   = "processing"
+	ShopSMSStatusDelivered    = "delivered"
+	ShopSMSStatusPendingAdmin = "pending_admin"
+	ShopSMSStatusAmbiguous    = "ambiguous"
+	ShopSMSStatusUnmatched    = "unmatched"
+	ShopSMSStatusRejected     = "rejected"
+	ShopSMSStatusFailed       = "failed"
+	ShopSMSStatusInvalid      = "invalid"
+)
+
+// ShopSMSReceipt is the audit and replay ledger for a bank SMS forwarded by the
+// owner's phone. Hash is the normalized message, so a retry from the phone is
+// acknowledged without matching a second order.
+type ShopSMSReceipt struct {
+	Id          int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Hash        string `json:"hash" gorm:"uniqueIndex;not null"`
+	Sender      string `json:"sender" gorm:"default:''"`
+	RawText     string `json:"rawText" gorm:"type:text"`
+	Reference   string `json:"reference" gorm:"default:''"`
+	SMSDate     string `json:"smsDate" gorm:"column:sms_date;default:''"`
+	AmountRial  int64  `json:"amountRial" gorm:"column:amount_rial;default:0"`
+	AmountToman int64  `json:"amountToman" gorm:"column:amount_toman;default:0"`
+	BalanceRial int64  `json:"balanceRial" gorm:"column:balance_rial;default:0"`
+	OrderId     int    `json:"orderId" gorm:"column:order_id;index;default:0"`
+	Status      string `json:"status" gorm:"index"`
+	Note        string `json:"note" gorm:"type:text"`
+	CreatedAt   int64  `json:"createdAt" gorm:"autoCreateTime:milli;index"`
+}
+
+func (ShopSMSReceipt) TableName() string { return "shop_sms_receipts" }
 
 // ShopTrialClaim is a permanent, unique lifetime marker. Orders may be deleted
 // or plans edited, but a Telegram ID can never receive a second free trial.

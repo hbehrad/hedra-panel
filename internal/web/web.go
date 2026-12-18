@@ -269,6 +269,9 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	s.index = controller.NewIndexController(g)
 	s.panel = controller.NewXUIController(g)
 	s.api = controller.NewAPIController(g, engine)
+	// Token-authenticated webhook for the owner's Android bank-SMS forwarder.
+	// It stays outside /panel/api because the phone holds no panel session.
+	controller.NewShopSMSController(g)
 
 	// Initialize WebSocket hub
 	s.wsHub = websocket.NewHub()

@@ -151,6 +151,11 @@ interface ShopConfig {
   starsEnabled: boolean;
   gramWallet: string;
   gramApiKey: string;
+  smsEnabled: boolean;
+  smsToken: string;
+  smsAutoDeliver: boolean;
+  smsAmountUnit: string;
+  smsWindowHours: number;
 }
 
 interface BalanceFormValues {
@@ -184,6 +189,17 @@ const DEFAULT_CONFIG: ShopConfig = {
   starsEnabled: true,
   gramWallet: '',
   gramApiKey: '',
+  smsEnabled: false,
+  smsToken: '',
+  smsAutoDeliver: true,
+  smsAmountUnit: 'rial',
+  smsWindowHours: 24,
+};
+
+const generateSmsToken = () => {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 };
 
 const PREMIUM_EMOJI_OPTIONS = [
@@ -319,6 +335,8 @@ export default function ShopPage() {
   const [planForm] = Form.useForm<PlanFormValues>();
   const [balanceForm] = Form.useForm<BalanceFormValues>();
   const [configForm] = Form.useForm<ShopConfig>();
+  const smsBasePath = (window.X_UI_BASE_PATH || '/').replace(/\/+$/, '');
+  const smsWebhookUrl = `${window.location.origin}${smsBasePath}/shop/sms`;
   const amountDelta = Form.useWatch('amountToman', balanceForm);
 
   const locale = i18n.resolvedLanguage || i18n.language || 'en-US';
@@ -437,6 +455,11 @@ export default function ShopPage() {
         starsEnabled: configQuery.data.starsEnabled ?? true,
         gramWallet: configQuery.data.gramWallet ?? '',
         gramApiKey: configQuery.data.gramApiKey ?? '',
+        smsEnabled: configQuery.data.smsEnabled ?? false,
+        smsToken: configQuery.data.smsToken ?? '',
+        smsAutoDeliver: configQuery.data.smsAutoDeliver ?? true,
+        smsAmountUnit: configQuery.data.smsAmountUnit ?? 'rial',
+        smsWindowHours: configQuery.data.smsWindowHours ?? 24,
       });
     }
   }, [configForm, configQuery.data]);
@@ -1136,6 +1159,11 @@ export default function ShopPage() {
                               starsEnabled: values.starsEnabled,
                               gramWallet: values.gramWallet.trim(),
                               gramApiKey: values.gramApiKey.trim(),
+                              smsEnabled: values.smsEnabled,
+                              smsToken: values.smsToken.trim(),
+                              smsAutoDeliver: values.smsAutoDeliver,
+                              smsAmountUnit: values.smsAmountUnit,
+                              smsWindowHours: Math.trunc(values.smsWindowHours),
                             })
                           }
                         >
@@ -1285,6 +1313,105 @@ export default function ShopPage() {
                               autoComplete="off"
                               placeholder="toncenter API key"
                             />
+                          </Form.Item>
+                          <Typography.Title level={5} style={{ marginTop: 8 }}>
+                            {t('pages.shop.settings.smsSection')}
+                          </Typography.Title>
+                          <Form.Item
+                            name="smsEnabled"
+                            label={t('pages.shop.settings.smsEnabled')}
+                            extra={t('pages.shop.settings.smsEnabledHelp')}
+                            valuePropName="checked"
+                          >
+                            <Switch />
+                          </Form.Item>
+                          <Form.Item
+                            name="smsToken"
+                            label={t('pages.shop.settings.smsToken')}
+                            extra={t('pages.shop.settings.smsTokenHelp')}
+                            rules={[
+                              ({ getFieldValue }) => ({
+                                validator(_, value) {
+                                  const token = typeof value === 'string' ? value.trim() : '';
+                                  if (!getFieldValue('smsEnabled') || token.length >= 16) {
+                                    return Promise.resolve();
+                                  }
+                                  return Promise.reject(
+                                    new Error(t('pages.shop.settings.smsTokenHelp')),
+                                  );
+                                },
+                              }),
+                            ]}
+                          >
+                            <Input.Password
+                              maxLength={256}
+                              autoComplete="off"
+                              addonAfter={
+                                <Button
+                                  type="link"
+                                  size="small"
+                                  style={{ padding: 0, height: 'auto' }}
+                                  onClick={() =>
+                                    configForm.setFieldValue('smsToken', generateSmsToken())
+                                  }
+                                >
+                                  {t('pages.shop.settings.smsGenerateToken')}
+                                </Button>
+                              }
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="smsAmountUnit"
+                            label={t('pages.shop.settings.smsAmountUnit')}
+                            extra={t('pages.shop.settings.smsAmountUnitHelp')}
+                          >
+                            <Select
+                              options={[
+                                {
+                                  value: 'rial',
+                                  label: t('pages.shop.settings.smsUnitRial'),
+                                },
+                                {
+                                  value: 'toman',
+                                  label: t('pages.shop.settings.smsUnitToman'),
+                                },
+                              ]}
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="smsAutoDeliver"
+                            label={t('pages.shop.settings.smsAutoDeliver')}
+                            extra={t('pages.shop.settings.smsAutoDeliverHelp')}
+                            valuePropName="checked"
+                          >
+                            <Switch />
+                          </Form.Item>
+                          <Form.Item
+                            name="smsWindowHours"
+                            label={t('pages.shop.settings.smsWindowHours')}
+                            extra={t('pages.shop.settings.smsWindowHoursHelp')}
+                          >
+                            <InputNumber min={1} max={720} step={1} style={{ width: '100%' }} />
+                          </Form.Item>
+                          <Form.Item
+                            label={t('pages.shop.settings.smsWebhookUrl')}
+                            extra={t('pages.shop.settings.smsWebhookUrlHelp')}
+                          >
+                            <Typography.Text
+                              code
+                              copyable={{ text: smsWebhookUrl, tooltips: false }}
+                              style={{ wordBreak: 'break-all' }}
+                            >
+                              {smsWebhookUrl}
+                            </Typography.Text>
+                          </Form.Item>
+                          <Form.Item
+                            label={t('pages.shop.settings.smsWebhookExample')}
+                            extra={t('pages.shop.settings.smsWebhookExampleHelp')}
+                          >
+                            <Typography.Text code style={{ whiteSpace: 'pre-wrap' }}>
+                              {`POST ${smsWebhookUrl}\nX-Shop-Sms-Token: <token>`}
+                            </Typography.Text>
                           </Form.Item>
                           <Button
                             type="primary"

@@ -35,6 +35,13 @@ type ShopConfig struct {
 	StarsEnabled    bool    `json:"starsEnabled"`
 	GramWallet      string  `json:"gramWallet"`
 	GramApiKey      string  `json:"gramApiKey"`
+	// Bank SMS confirmation: the owner's Android phone forwards each deposit
+	// SMS to the panel, which matches the amount to one pending card order.
+	SmsEnabled     bool   `json:"smsEnabled"`
+	SmsToken       string `json:"smsToken"`
+	SmsAutoDeliver bool   `json:"smsAutoDeliver"`
+	SmsAmountUnit  string `json:"smsAmountUnit"`
+	SmsWindowHours int    `json:"smsWindowHours"`
 }
 
 type ShopQuote struct {
@@ -132,10 +139,46 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if err != nil {
 		return ShopConfig{}, err
 	}
+	// Bank SMS confirmation is off until the owner stores a token: an empty
+	// token must never turn the public webhook into an open endpoint.
+	smsEnabled := false
+	if raw, rawErr := settings.getString("shopSmsEnabled"); rawErr == nil && strings.TrimSpace(raw) != "" {
+		if parsed, parseErr := strconv.ParseBool(strings.TrimSpace(raw)); parseErr == nil {
+			smsEnabled = parsed
+		}
+	}
+	smsToken, err := settings.getString("shopSmsToken")
+	if err != nil {
+		return ShopConfig{}, err
+	}
+	smsAutoDeliver := true
+	if raw, rawErr := settings.getString("shopSmsAutoDeliver"); rawErr == nil && strings.TrimSpace(raw) != "" {
+		if parsed, parseErr := strconv.ParseBool(strings.TrimSpace(raw)); parseErr == nil {
+			smsAutoDeliver = parsed
+		}
+	}
+	smsAmountUnit := strings.ToLower(strings.TrimSpace(func() string {
+		value, _ := settings.getString("shopSmsAmountUnit")
+		return value
+	}()))
+	if smsAmountUnit != "toman" {
+		smsAmountUnit = "rial"
+	}
+	smsWindowHours := 24
+	if raw, rawErr := settings.getString("shopSmsWindowHours"); rawErr == nil {
+		if parsed, parseErr := strconv.Atoi(strings.TrimSpace(raw)); parseErr == nil && parsed > 0 {
+			smsWindowHours = parsed
+		}
+	}
+	if smsWindowHours > 720 {
+		smsWindowHours = 720
+	}
 	return ShopConfig{
 		ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency,
 		PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB,
 		StarUSD: starUSD, StarsEnabled: starsEnabled, GramWallet: strings.TrimSpace(gramWallet), GramApiKey: strings.TrimSpace(gramApiKey),
+		SmsEnabled: smsEnabled, SmsToken: strings.TrimSpace(smsToken), SmsAutoDeliver: smsAutoDeliver,
+		SmsAmountUnit: smsAmountUnit, SmsWindowHours: smsWindowHours,
 	}, nil
 }
 
@@ -161,6 +204,26 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 	if len(config.GramApiKey) > 256 {
 		return errors.New("GRAM API key is too long")
 	}
+	config.SmsToken = strings.TrimSpace(config.SmsToken)
+	if len(config.SmsToken) > 256 {
+		return errors.New("SMS webhook token is too long")
+	}
+	if config.SmsEnabled && len(config.SmsToken) < 16 {
+		return errors.New("SMS webhook token must be at least 16 characters")
+	}
+	config.SmsAmountUnit = strings.ToLower(strings.TrimSpace(config.SmsAmountUnit))
+	if config.SmsAmountUnit == "" {
+		config.SmsAmountUnit = "rial"
+	}
+	if config.SmsAmountUnit != "rial" && config.SmsAmountUnit != "toman" {
+		return errors.New("SMS amount unit must be rial or toman")
+	}
+	if config.SmsWindowHours <= 0 {
+		config.SmsWindowHours = 24
+	}
+	if config.SmsWindowHours > 720 {
+		config.SmsWindowHours = 720
+	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		for key, value := range map[string]string{
 			"shopName":            strings.TrimSpace(config.ShopName),
@@ -173,6 +236,11 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 			"shopStarsEnabled":    strconv.FormatBool(config.StarsEnabled),
 			"shopGramWallet":      strings.TrimSpace(config.GramWallet),
 			"shopGramApiKey":      strings.TrimSpace(config.GramApiKey),
+			"shopSmsEnabled":      strconv.FormatBool(config.SmsEnabled),
+			"shopSmsToken":        config.SmsToken,
+			"shopSmsAutoDeliver":  strconv.FormatBool(config.SmsAutoDeliver),
+			"shopSmsAmountUnit":   config.SmsAmountUnit,
+			"shopSmsWindowHours":  strconv.Itoa(config.SmsWindowHours),
 		} {
 			if key == "shopCurrency" && value == "" {
 				value = "Toman"
@@ -645,7 +713,9 @@ func (s *ShopService) ApproveReceipt(orderID int) (*ShopFulfillmentResult, error
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, orderID).Error; err != nil {
 			return err
 		}
-		if order.PaymentMethod != model.ShopPaymentCard || order.ReceiptFileID == "" {
+		// A receipt photo is the usual proof, but a matching bank SMS is an
+		// equally valid confirmation: such an order has SmsReceiptId instead.
+		if order.PaymentMethod != model.ShopPaymentCard || (order.ReceiptFileID == "" && order.SmsReceiptId == 0) {
 			return ErrShopOrderNotPending
 		}
 		res := tx.Model(&model.ShopOrder{}).
@@ -669,7 +739,18 @@ func (s *ShopService) ApproveReceipt(orderID int) (*ShopFulfillmentResult, error
 	}
 	order.Status = model.ShopStatusFulfilling
 	order.PaidAt, order.ApprovedAt = now, now
-	return s.runClaimedFulfillment(&order)
+	result, fulfillErr := s.runClaimedFulfillment(&order)
+	if order.SmsReceiptId > 0 {
+		status := model.ShopSMSStatusFailed
+		note := ""
+		if fulfillErr == nil && result != nil && result.Delivered {
+			status = model.ShopSMSStatusDelivered
+		} else if fulfillErr != nil {
+			note = fulfillErr.Error()
+		}
+		s.setSMSReceiptStatus(order.SmsReceiptId, status, note, order.Id)
+	}
+	return result, fulfillErr
 }
 
 func (s *ShopService) RejectReceipt(orderID int) (*model.ShopOrder, bool, error) {
@@ -693,6 +774,12 @@ func (s *ShopService) RejectReceipt(orderID int) (*model.ShopOrder, bool, error)
 		}
 		return nil
 	})
+	if err == nil && changed {
+		// A bank-SMS deposit waiting for review follows the order's rejection.
+		_ = s.db().Model(&model.ShopSMSReceipt{}).
+			Where("order_id = ? AND status = ?", orderID, model.ShopSMSStatusPendingAdmin).
+			Update("status", model.ShopSMSStatusRejected).Error
+	}
 	return &order, changed, err
 }
 

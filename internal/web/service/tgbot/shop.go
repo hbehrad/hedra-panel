@@ -370,6 +370,20 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		t.handleShopReviewCallback(query, orderID, parts[0] == "shop_approve")
 		return true
 	}
+	if parts[0] == "shop_smsok" {
+		if !checkAdmin(query.From.ID) {
+			t.sendCallbackAnswerTgBot(query.ID, "فقط مدیر می‌تواند واریز را بررسی کند.")
+			return true
+		}
+		receiptID, okReceipt := numeric(1)
+		orderID, okOrder := numeric(2)
+		if !okReceipt || !okOrder {
+			t.sendCallbackAnswerTgBot(query.ID, "درخواست نامعتبر است.")
+			return true
+		}
+		t.handleShopSMSAssign(query, receiptID, orderID)
+		return true
+	}
 
 	t.answerSilent(query.ID)
 	if parts[0] == "shop_joincheck" {
@@ -883,5 +897,34 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 		return
 	}
 	t.sendCallbackAnswerTgBot(query.ID, "رسید تأیید و سفارش تحویل شد.")
+	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
+}
+
+// handleShopSMSAssign applies an admin's choice when one forwarded bank SMS
+// matched several same-amount orders, then delivers the chosen order.
+func (t *Tgbot) handleShopSMSAssign(query *telego.CallbackQuery, receiptID, orderID int) {
+	shops := &service.ShopService{}
+	result, err := shops.AssignSMSReceipt(receiptID, orderID)
+	if result != nil && result.NeedRestart {
+		t.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
+		if result != nil && result.Order != nil && result.Order.Status == model.ShopStatusFailed {
+			t.sendPersistentNotice(result.Order.BuyerTelegramID, fmt.Sprintf(
+				"واریز شما تأیید شد اما تحویل سفارش #%d ناموفق بود. مدیر بررسی می‌کند.", orderID))
+		}
+		return
+	}
+	t.clearShopReviewMarkup(query)
+	if result == nil || result.Order == nil {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		return
+	}
+	if !result.Delivered {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش قبلاً پردازش شده است: "+result.Order.Status)
+		return
+	}
+	t.sendCallbackAnswerTgBot(query.ID, "واریز تطبیق داده شد و سفارش تحویل شد.")
 	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
 }
