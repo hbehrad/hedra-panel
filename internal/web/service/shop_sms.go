@@ -32,9 +32,12 @@ var (
 	ErrShopSMSDisabled = errors.New("bank SMS confirmation is disabled")
 	ErrShopSMSInvalid  = errors.New("the message is not a supported bank deposit SMS")
 
-	smsAmountPattern  = regexp.MustCompile(`\+[ \t]*([0-9][0-9, ]*)`)
-	smsDatePattern    = regexp.MustCompile(`(?m)^[ \t]*([0-9]{1,2}/[0-9]{1,2})[_\s-]+([0-9]{1,2}:[0-9]{2})[ \t]*$`)
-	smsBalancePattern = regexp.MustCompile(`(?:مانده|موجودی)[ \t]*[:：]?[ \t]*([0-9][0-9, ]*)`)
+	smsAmountPattern         = regexp.MustCompile(`\+[ \t]*([0-9][0-9, ]*)`)
+	smsDatePattern           = regexp.MustCompile(`(?m)^[ \t]*([0-9]{1,2}/[0-9]{1,2})[_\s-]+([0-9]{1,2}:[0-9]{2})[ \t]*$`)
+	smsCompactDatePattern    = regexp.MustCompile(`(?m)^[ \t]*([0-9]{4})[-_]([0-9]{1,2}:[0-9]{2})[ \t]*$`)
+	smsBalancePattern        = regexp.MustCompile(`(?:مانده|موجودی)[ \t]*[:：]?[ \t]*([0-9][0-9, ]*)`)
+	smsEmbeddedAmountPattern = regexp.MustCompile(`\+\s*([0-9][0-9,]*)`)
+	smsAccountPattern        = regexp.MustCompile(`(?:حساب|کارت)\s*[:：]?\s*([0-9]{4,})`)
 )
 
 // SMSDepositResult is what one forwarded bank SMS produced. Candidates is only
@@ -65,6 +68,9 @@ func normalizeBankSMS(text string) string {
 		"٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9",
 		"٬", ",", "،", ",", "\u00a0", " ", "\u200c", " ",
 		"\u200e", "", "\u200f", "", "\ufeff", "",
+		// Arabic yeh/kaf are common in bank SMS templates; normalize them so
+		// keywords such as واریز match regardless of the keyboard used.
+		"\u064a", "\u06cc", "\u0643", "\u06a9",
 	)
 	return replacer.Replace(text)
 }
@@ -146,10 +152,26 @@ func parseBankSMS(normalized string) (*bankSMS, error) {
 		}
 	}
 	if parsed.Amount <= 0 {
+		// Some formats embed the signed amount in a Persian sentence, e.g.
+		// "واریز یارانه:+8,000,000حساب:710148079233". Require a deposit keyword
+		// so an unrelated phone number starting with "+" cannot be mistaken for
+		// a deposit.
+		if reference, amount, ok := parseEmbeddedBankSMS(lines); ok {
+			parsed.Reference = truncateSMS(reference, 64)
+			parsed.Amount = amount
+		}
+	}
+	if parsed.Amount <= 0 {
 		return nil, errors.New("no deposit amount with a reference was found")
 	}
 	if match := smsDatePattern.FindStringSubmatch(normalized); match != nil {
 		parsed.Date = truncateSMS(match[1]+"_"+match[2], 32)
+	} else if match := smsCompactDatePattern.FindStringSubmatch(normalized); match != nil {
+		date := match[1]
+		if len(date) == 4 {
+			date = date[:2] + "/" + date[2:]
+		}
+		parsed.Date = truncateSMS(date+"_"+match[2], 32)
 	}
 	if match := smsBalancePattern.FindStringSubmatch(normalized); match != nil {
 		if balance, err := parseSMSNumber(match[1]); err == nil {
@@ -160,6 +182,31 @@ func parseBankSMS(normalized string) (*bankSMS, error) {
 		return nil, errors.New("the message has neither a bank date nor a balance line")
 	}
 	return parsed, nil
+}
+
+func parseEmbeddedBankSMS(lines []string) (reference string, amount int64, ok bool) {
+	for _, line := range lines {
+		if !strings.Contains(line, "واریز") {
+			continue
+		}
+		for _, match := range smsEmbeddedAmountPattern.FindAllStringSubmatch(line, -1) {
+			raw := match[1]
+			digits := strings.NewReplacer(",", "", " ", "").Replace(raw)
+			if !strings.Contains(raw, ",") && len(digits) >= 11 && (strings.HasPrefix(digits, "98") || strings.HasPrefix(digits, "0")) {
+				continue
+			}
+			parsed, err := parseSMSNumber(raw)
+			if err != nil {
+				continue
+			}
+			reference = ""
+			if account := smsAccountPattern.FindStringSubmatch(line); account != nil {
+				reference = account[1]
+			}
+			return reference, parsed, true
+		}
+	}
+	return "", 0, false
 }
 
 func validSMSReference(reference string) bool {

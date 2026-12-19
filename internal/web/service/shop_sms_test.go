@@ -71,9 +71,19 @@ func TestParseBankSMSVipadSample(t *testing.T) {
 		t.Fatalf("split-line SMS parsed = %+v", fromSplit)
 	}
 
+	subsidy := "واريز يارانه:‎+8,000,000‎حساب:710148079233\nمانده:42,462,938\n0925-13:47"
+	fromSubsidy, err := parseBankSMS(normalizeBankSMS(subsidy))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fromSubsidy.Reference != "710148079233" || fromSubsidy.Amount != 8_000_000 || fromSubsidy.Date != "09/25_13:47" || fromSubsidy.Balance != 42_462_938 {
+		t.Fatalf("subsidy SMS parsed = %+v", fromSubsidy)
+	}
+
 	for _, invalid := range []string{
 		"سلام، این پیامک بانک نیست",
 		"+989121234567\n09/27_08:11",
+		"From : +989121234567(bank)\nسلام\nمانده: 10,000",
 		"777.888.12192401.1-1,000,000\n09/27_08:11\nمانده: 55,578,065",
 		"777.888.12192401.1+1,000,000",
 	} {
