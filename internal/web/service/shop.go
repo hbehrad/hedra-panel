@@ -10,6 +10,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -562,6 +563,68 @@ func externalShopPayment(method string) bool {
 	return method == model.ShopPaymentStars || method == model.ShopPaymentGram
 }
 
+// deleteAwaitingCardDuplicates removes older duplicate card orders that are
+// still waiting for a receipt/SMS. Those rows have no proof attached, so a
+// buyer who starts the same order again must not leave two candidates for the
+// bank-SMS matcher. Callers run it inside the order-creation transaction or
+// after a sibling order completed.
+func deleteAwaitingCardDuplicates(tx *gorm.DB, order *model.ShopOrder, beforeID int) (int64, error) {
+	if order == nil || order.PaymentMethod != model.ShopPaymentCard {
+		return 0, nil
+	}
+	q := tx.Model(&model.ShopOrder{}).
+		Where("buyer_telegram_id = ? AND payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
+			order.BuyerTelegramID, model.ShopPaymentCard, model.ShopStatusAwaitingReceipt)
+	if order.Type == model.ShopOrderTypeTopup {
+		q = q.Where("type = ? AND amount_toman = ?", order.Type, order.AmountToman)
+	} else {
+		q = q.Where("type = ? AND plan_id = ? AND client_id = ?", order.Type, order.PlanId, order.ClientId)
+	}
+	if beforeID > 0 {
+		q = q.Where("id < ?", beforeID)
+	}
+	res := q.Delete(&model.ShopOrder{})
+	return res.RowsAffected, res.Error
+}
+
+// CleanupSupersededCardOrders deletes old awaiting-receipt card orders when a
+// later order for the same buyer, plan/client (or same top-up amount) already
+// exists. It cleans duplicate rows left by earlier releases and is safe to
+// call repeatedly from the background job and the SMS matcher.
+func (s *ShopService) CleanupSupersededCardOrders() (int64, error) {
+	pending := make([]model.ShopOrder, 0)
+	if err := s.db().
+		Where("payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
+			model.ShopPaymentCard, model.ShopStatusAwaitingReceipt).
+		Order("id asc").Find(&pending).Error; err != nil {
+		return 0, err
+	}
+	var deleted int64
+	for _, old := range pending {
+		q := s.db().Model(&model.ShopOrder{}).
+			Where("id > ? AND buyer_telegram_id = ? AND type = ?", old.Id, old.BuyerTelegramID, old.Type)
+		if old.Type == model.ShopOrderTypeTopup {
+			q = q.Where("amount_toman = ?", old.AmountToman)
+		} else {
+			q = q.Where("plan_id = ? AND client_id = ?", old.PlanId, old.ClientId)
+		}
+		var newer int64
+		if err := q.Count(&newer).Error; err != nil {
+			return deleted, err
+		}
+		if newer == 0 {
+			continue
+		}
+		res := s.db().Where("id = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
+			old.Id, model.ShopStatusAwaitingReceipt).Delete(&model.ShopOrder{})
+		if res.Error != nil {
+			return deleted, res.Error
+		}
+		deleted += res.RowsAffected
+	}
+	return deleted, nil
+}
+
 func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, error) {
 	if request.BuyerTelegramID <= 0 {
 		return nil, errors.New("a positive buyer Telegram ID is required")
@@ -631,6 +694,11 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 			return err
 		}
 		order.ShopUserId = user.Id
+		if request.PaymentMethod == model.ShopPaymentCard {
+			if _, err := deleteAwaitingCardDuplicates(tx, order, 0); err != nil {
+				return err
+			}
+		}
 		if request.PaymentMethod == model.ShopPaymentWallet && order.AmountToman > 0 {
 			res := tx.Model(&model.ShopUser{}).
 				Where("id = ? AND balance_toman >= ?", user.Id, order.AmountToman).
@@ -852,6 +920,11 @@ func (s *ShopService) runClaimedFulfillment(order *model.ShopOrder) (*ShopFulfil
 	// The claim already contains the unique order/user identity; client metadata
 	// is informational only and must not turn a delivered trial into an error.
 	_ = s.recordTrialClaim(order)
+	if order.PaymentMethod == model.ShopPaymentCard {
+		if _, err := deleteAwaitingCardDuplicates(s.db(), order, order.Id); err != nil {
+			logger.Warning("shop: failed to remove superseded duplicate card orders:", err)
+		}
+	}
 	return &ShopFulfillmentResult{Order: order, NeedRestart: needRestart, Delivered: true}, nil
 }
 

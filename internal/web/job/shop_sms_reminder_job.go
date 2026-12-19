@@ -23,7 +23,15 @@ func (j *ShopSMSReminderJob) Run() {
 		logger.Warning("shop sms reminder: failed to load shop config:", err)
 		return
 	}
-	if !config.SmsEnabled || !config.SmsReminderEnabled {
+	if !config.SmsEnabled {
+		return
+	}
+	if deleted, err := j.shopService.CleanupSupersededCardOrders(); err != nil {
+		logger.Warning("shop sms reminder: failed to clean superseded card orders:", err)
+	} else if deleted > 0 {
+		logger.Infof("shop sms reminder: removed %d superseded awaiting-receipt card order(s)", deleted)
+	}
+	if !config.SmsReminderEnabled {
 		return
 	}
 	interval := time.Duration(config.SmsReminderMinutes) * time.Minute

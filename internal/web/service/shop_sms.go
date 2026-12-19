@@ -367,6 +367,11 @@ func (s *ShopService) HandleBankSMS(rawText, sender string) (*SMSDepositResult, 
 		return &SMSDepositResult{Receipt: receipt, Outcome: SMSOutcomeInvalid}, nil
 	}
 
+	// Remove older abandoned duplicates so two identical orders cannot turn
+	// a matching deposit into an ambiguous choice.
+	if _, cleanupErr := s.CleanupSupersededCardOrders(); cleanupErr != nil {
+		logger.Warning("shop sms: failed to clean superseded card orders:", cleanupErr)
+	}
 	cutoff := time.Now().Add(-time.Duration(config.SmsWindowHours) * time.Hour).UnixMilli()
 	candidates := make([]model.ShopOrder, 0, 2)
 	err = s.db().

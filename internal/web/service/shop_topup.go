@@ -58,6 +58,11 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 			return err
 		}
 		order.ShopUserId = user.Id
+		if paymentMethod == model.ShopPaymentCard {
+			if _, err := deleteAwaitingCardDuplicates(tx, order, 0); err != nil {
+				return err
+			}
+		}
 		return tx.Create(order).Error
 	})
 	if err != nil {

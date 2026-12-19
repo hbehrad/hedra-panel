@@ -1,11 +1,13 @@
 package service
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
+	"gorm.io/gorm"
 )
 
 const vipadDepositSMS = "777.888.12192401.1+1,000,000\n09/27_08:11\nمانده: 55,578,065"
@@ -362,5 +364,99 @@ func TestDueCardOrderRemindersRepeatsUntilDecided(t *testing.T) {
 	}
 	if due, err := shops.DueCardOrderReminders(interval, remindedAt+30*minute, 50); err != nil || len(due) != 0 {
 		t.Fatalf("decided order reminded = %+v, %v", due, err)
+	}
+}
+
+func TestDuplicateCardOrderReplacesAwaitingUnpaidPrevious(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	first := createCardOrderForSMS(t, shops, plan.Id, 701)
+	second := createCardOrderForSMS(t, shops, plan.Id, 701)
+	if _, err := shops.GetOrder(first.Id); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("superseded order still exists: %v", err)
+	}
+	if _, err := shops.GetOrder(second.Id); err != nil {
+		t.Fatalf("new order missing: %v", err)
+	}
+
+	// The forwarded SMS now matches the single current order without ambiguity.
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeDelivered || result.Order == nil || result.Order.Id != second.Id {
+		t.Fatalf("SMS after duplicate replacement = %+v", result)
+	}
+}
+
+func TestDuplicateCardOrderKeepsPreviousWithReceiptAndCleansLegacyStale(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	withReceipt := createCardOrderForSMS(t, shops, plan.Id, 702)
+	if _, changed, err := shops.AttachReceipt(withReceipt.Id, 702, "receipt-file", 702, 55); err != nil || !changed {
+		t.Fatalf("attach receipt = %v, %v", changed, err)
+	}
+	replacement := createCardOrderForSMS(t, shops, plan.Id, 702)
+	if _, err := shops.GetOrder(withReceipt.Id); err != nil {
+		t.Fatalf("a sent receipt must not be deleted by a duplicate order: %v", err)
+	}
+	if _, err := shops.GetOrder(replacement.Id); err != nil {
+		t.Fatalf("replacement order missing: %v", err)
+	}
+
+	// Rows left by an older release: an old awaiting order plus a newer
+	// completed order for the same buyer and plan. Cleanup removes only the old.
+	legacyBuyer := int64(703)
+	oldOrder := model.ShopOrder{
+		BuyerTelegramID: legacyBuyer, BuyerFirstName: "Buyer", PlanId: plan.Id, PlanName: plan.Name,
+		AmountToman: 100_000, Type: model.ShopOrderTypePurchase,
+		PaymentMethod: model.ShopPaymentCard, Status: model.ShopStatusAwaitingReceipt,
+		CreatedAt: 1_000,
+	}
+	if err := database.GetDB().Create(&oldOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	newOrder := model.ShopOrder{
+		BuyerTelegramID: legacyBuyer, BuyerFirstName: "Buyer", PlanId: plan.Id, PlanName: plan.Name,
+		AmountToman: 100_000, Type: model.ShopOrderTypePurchase,
+		PaymentMethod: model.ShopPaymentCard, Status: model.ShopStatusCompleted,
+		CreatedAt: 2_000,
+	}
+	if err := database.GetDB().Create(&newOrder).Error; err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := shops.CleanupSupersededCardOrders()
+	if err != nil || deleted != 1 {
+		t.Fatalf("cleanup deleted = %d, %v", deleted, err)
+	}
+	if _, err := shops.GetOrder(oldOrder.Id); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("legacy stale awaiting order still exists: %v", err)
+	}
+	if _, err := shops.GetOrder(newOrder.Id); err != nil {
+		t.Fatalf("completed order was removed: %v", err)
+	}
+}
+
+func TestDuplicateTopupOrderReplacesSameAmountPrevious(t *testing.T) {
+	setupBulkDB(t)
+	shops := &ShopService{}
+	first, err := shops.CreateTopupOrder(801, "buyer", "Buyer", 50_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherAmount, err := shops.CreateTopupOrder(801, "buyer", "Buyer", 75_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := shops.CreateTopupOrder(801, "buyer", "Buyer", 50_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shops.GetOrder(first.Id); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("old topup still exists: %v", err)
+	}
+	if _, err := shops.GetOrder(otherAmount.Id); err != nil {
+		t.Fatalf("a different topup amount must stay: %v", err)
+	}
+	if _, err := shops.GetOrder(second.Id); err != nil {
+		t.Fatalf("new topup missing: %v", err)
 	}
 }
