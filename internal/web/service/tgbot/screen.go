@@ -527,19 +527,25 @@ func (t *Tgbot) hideMessageContent(chatID int64, msgID int) bool {
 }
 
 // clearMessageKeyboard drops one message's inline buttons without touching its
-// text: the fallback for a message Telegram refuses to delete.
-func (t *Tgbot) clearMessageKeyboard(chatID int64, msgID int) {
+// text: the fallback for a message Telegram refuses to delete. It reports
+// whether Telegram accepted the keyboard edit.
+func (t *Tgbot) clearMessageKeyboard(chatID int64, msgID int) bool {
 	b := liveBot()
 	if msgID == 0 || b == nil {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if _, err := b.EditMessageReplyMarkup(ctx, &telego.EditMessageReplyMarkupParams{
 		ChatID: tu.ID(chatID), MessageID: msgID, ReplyMarkup: &telego.InlineKeyboardMarkup{},
-	}); err != nil && !isTelegramNotModifiedError(err) {
+	}); err != nil {
+		if isTelegramNotModifiedError(err) {
+			return true
+		}
 		logger.Debug("Cannot clear a bot message keyboard:", err)
+		return false
 	}
+	return true
 }
 
 // clearInlineKeyboard drops the buttons of an inline (shared) message, which a

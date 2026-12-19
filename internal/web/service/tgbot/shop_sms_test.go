@@ -26,6 +26,10 @@ func TestNotifyBankSMSPendingAdminSendsReviewButtons(t *testing.T) {
 	if !strings.Contains(raw, "100000") {
 		t.Fatalf("pending-admin SMS notification lacks the amount: %s", raw)
 	}
+	rows, err := (&service.ShopService{}).ListOrderMessages(5)
+	if err != nil || len(rows) != 1 || rows[0].Kind != "sms_review" || rows[0].ChatId != 100 {
+		t.Fatalf("pending-admin SMS review message was not tracked: %+v, %v", rows, err)
+	}
 }
 
 func TestNotifyBankSMSAmbiguousOffersPerOrderChoice(t *testing.T) {

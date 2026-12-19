@@ -100,6 +100,7 @@ func allModels() []any {
 		&model.ShopUser{},
 		&model.ShopOrder{},
 		&model.ShopPaymentClaim{},
+		&model.ShopOrderMessage{},
 		&model.ShopSMSReceipt{},
 		&model.ShopTrialClaim{},
 	}

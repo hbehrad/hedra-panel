@@ -137,6 +137,23 @@ type ShopPaymentClaim struct {
 
 func (ShopPaymentClaim) TableName() string { return "shop_payment_claims" }
 
+// ShopOrderMessage records an administrator-chat message the bot sent about one
+// order (reminder, delete/approval confirmation, receipt review). Keeping the
+// chat and message ids lets a panel delete or a Telegram tap remove every
+// related message, not only the single tapped one, and lets the reminder job
+// retry cleanup after a crash or an unreachable Telegram API.
+type ShopOrderMessage struct {
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	OrderId   int    `json:"orderId" gorm:"column:order_id;uniqueIndex:idx_shop_order_message_target,priority:1;not null"`
+	ChatId    int64  `json:"chatId" gorm:"column:chat_id;uniqueIndex:idx_shop_order_message_target,priority:2;not null"`
+	MessageId int    `json:"messageId" gorm:"column:message_id;uniqueIndex:idx_shop_order_message_target,priority:3;not null"`
+	Kind      string `json:"kind" gorm:"column:kind;default:''"`
+	CreatedAt int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+func (ShopOrderMessage) TableName() string { return "shop_order_messages" }
+
 const (
 	ShopSMSStatusProcessing   = "processing"
 	ShopSMSStatusDelivered    = "delivered"

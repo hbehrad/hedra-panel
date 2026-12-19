@@ -124,6 +124,9 @@ func (a *ShopController) approveOrder(c *gin.Context) {
 		if result != nil && result.Order != nil {
 			payload["order"] = result.Order
 			payload["delivered"] = result.Delivered
+			if result.Order.Status != model.ShopStatusPendingReview && result.Order.Status != model.ShopStatusAwaitingReceipt {
+				go tgbot.CleanupShopOrderMessages(result.Order.Id)
+			}
 			go tgbot.NotifyShopOrderApprovalFailed(result.Order, err)
 		}
 		jsonObj(c, payload, err)
@@ -134,9 +137,11 @@ func (a *ShopController) approveOrder(c *gin.Context) {
 		return
 	}
 	if !result.Delivered {
+		go tgbot.CleanupShopOrderMessages(result.Order.Id)
 		jsonObj(c, gin.H{"order": result.Order, "delivered": false}, service.ErrShopOrderNotPending)
 		return
 	}
+	go tgbot.CleanupShopOrderMessages(result.Order.Id)
 	go tgbot.NotifyShopOrderApproved(result.Order)
 	jsonObj(c, gin.H{"order": result.Order, "delivered": true}, nil)
 }
@@ -154,6 +159,7 @@ func (a *ShopController) rejectOrder(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
+	go tgbot.CleanupShopOrderMessages(order.Id)
 	if !changed {
 		jsonObj(c, gin.H{"order": order, "rejected": false}, service.ErrShopOrderNotPending)
 		return
@@ -175,6 +181,7 @@ func (a *ShopController) deleteOrder(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
+	go tgbot.CleanupShopOrderMessages(order.Id)
 	go tgbot.NotifyShopOrderDeleted(order)
 	jsonObj(c, gin.H{"deleted": id, "order": order}, nil)
 }

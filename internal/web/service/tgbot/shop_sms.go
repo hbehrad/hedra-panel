@@ -42,7 +42,7 @@ func NotifyBankSMS(result *service.SMSDepositResult) {
 			tu.InlineKeyboardButton("✅ تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve:%d", result.Order.Id)),
 			tu.InlineKeyboardButton("❌ رد رسید").WithCallbackData(fmt.Sprintf("shop_reject:%d", result.Order.Id)),
 		))
-		tb.SendMsgToTgbotAdmins(fmt.Sprintf(
+		tb.sendOrderMessageToAdmins(result.Order.Id, "sms_review", fmt.Sprintf(
 			"🏦 واریز پیامکی شناسایی شد\nمبلغ: <b>%d تومان</b>\nسفارش: <b>#%d</b> — %s\nخریدار: %s (%d)\nپیگیری بانکی: <code>%s</code>\n\nتحویل خودکار خاموش است؛ برای تحویل تأیید کنید.",
 			amount, result.Order.Id, escapeSMSField(result.Order.PlanName),
 			escapeSMSField(result.Order.BuyerFirstName), result.Order.BuyerTelegramID, reference), markup)
@@ -90,7 +90,7 @@ func NotifyShopOrderReminder(order *model.ShopOrder) {
 	}
 	tb := &Tgbot{}
 	text := shopOrderReminderText(order)
-	tb.SendMsgToTgbotAdmins(text, shopOrderReminderMarkup(order))
+	tb.sendOrderMessageToAdmins(order.Id, "reminder", text, shopOrderReminderMarkup(order))
 }
 
 // shopOrderReminderText builds the reminder body shared by the initial

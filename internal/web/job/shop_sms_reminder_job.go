@@ -18,6 +18,9 @@ type ShopSMSReminderJob struct {
 func NewShopSMSReminderJob() *ShopSMSReminderJob { return new(ShopSMSReminderJob) }
 
 func (j *ShopSMSReminderJob) Run() {
+	// Retry Telegram cleanup even when SMS reminders are off: a panel delete can
+	// happen while the bot is offline, and those order messages must still go.
+	tgbot.CleanupOrphanShopOrderMessages(50)
 	config, err := j.shopService.GetConfig()
 	if err != nil {
 		logger.Warning("shop sms reminder: failed to load shop config:", err)

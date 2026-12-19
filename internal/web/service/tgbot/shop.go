@@ -860,7 +860,7 @@ func (t *Tgbot) forwardShopReceipt(order *model.ShopOrder, source *telego.Messag
 	))
 	for _, adminID := range adminSnapshot() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		_, err := bot.CopyMessage(ctx, &telego.CopyMessageParams{
+		sent, err := bot.CopyMessage(ctx, &telego.CopyMessageParams{
 			ChatID: tu.ID(adminID), MessageThreadID: adminTopic(adminID),
 			FromChatID: tu.ID(source.Chat.ID), MessageID: source.MessageID,
 			Caption: caption, ParseMode: "HTML", ReplyMarkup: markup,
@@ -868,6 +868,10 @@ func (t *Tgbot) forwardShopReceipt(order *model.ShopOrder, source *telego.Messag
 		cancel()
 		if err != nil {
 			logger.Warning("Failed to forward shop receipt to admin ", adminID, ": ", err)
+			continue
+		}
+		if sent != nil {
+			t.trackOrderMessage(order.Id, adminID, sent.MessageID, "receipt_review")
 		}
 	}
 }
@@ -906,15 +910,21 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 	if !approve {
 		order, changed, err := shops.RejectReceipt(orderID)
 		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				t.sendCallbackAnswerTgBot(query.ID, "این سفارش پیدا نشد یا قبلاً حذف شده است.")
+				t.removeShopOrderMessages(orderID, query)
+				return
+			}
 			t.sendCallbackAnswerTgBot(query.ID, err.Error())
 			return
 		}
-		t.clearShopReviewMarkup(query)
 		if changed {
 			t.sendCallbackAnswerTgBot(query.ID, "رسید رد شد.")
+			t.removeShopOrderMessages(orderID, query)
 			t.sendPersistentNotice(order.BuyerTelegramID, fmt.Sprintf("❌ رسید سفارش #%d رد شد. در صورت نیاز با مدیر تماس بگیرید.", order.Id))
 		} else {
 			t.sendCallbackAnswerTgBot(query.ID, "این سفارش قبلاً بسته شده است: "+order.Status)
+			t.removeShopOrderMessages(orderID, query)
 		}
 		return
 	}
@@ -926,20 +936,27 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 	if err != nil {
 		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
 		if result != nil && result.Order != nil {
+			if result.Order.Status != model.ShopStatusPendingReview && result.Order.Status != model.ShopStatusAwaitingReceipt {
+				t.removeShopOrderMessages(orderID, query)
+			}
 			t.sendPersistentNotice(result.Order.BuyerTelegramID, fmt.Sprintf("تحویل سفارش #%d پس از تأیید رسید ناموفق بود: %s", orderID, html.EscapeString(err.Error())))
+		} else if result != nil {
+			t.removeShopOrderMessages(orderID, query)
 		}
 		return
 	}
-	t.clearShopReviewMarkup(query)
 	if result == nil || result.Order == nil {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		t.removeShopOrderMessages(orderID, query)
 		return
 	}
 	if !result.Delivered {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش قبلاً پردازش شده است: "+result.Order.Status)
+		t.removeShopOrderMessages(orderID, query)
 		return
 	}
 	t.sendCallbackAnswerTgBot(query.ID, "رسید تأیید و سفارش تحویل شد.")
+	t.removeShopOrderMessages(orderID, query)
 	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
 }
 
@@ -968,34 +985,14 @@ func (t *Tgbot) editShopActionMessage(chatID int64, messageID int, text string, 
 	return true
 }
 
-// removeShopOrderMessage clears an order notification from the bot chat after
-// its action is finished. Telegram refuses deletes past its 48-hour window, so
-// the content and buttons are still hidden as a fallback.
-func (t *Tgbot) removeShopOrderMessage(query *telego.CallbackQuery) {
-	if query == nil {
-		return
-	}
-	if query.Message != nil {
-		chatID := query.Message.GetChat().ID
-		messageID := query.Message.GetMessageID()
-		if t.deleteOwnMessage(chatID, messageID) {
-			return
-		}
-		t.hideMessageContent(chatID, messageID)
-		t.clearMessageKeyboard(chatID, messageID)
-		return
-	}
-	t.clearShopReviewMarkup(query)
-}
-
 // promptShopOrderDelete turns the reminder itself into a confirmation, so the
 // confirmed action removes that one message instead of leaving the reminder
 // and a separate prompt behind in the bot chat.
 func (t *Tgbot) promptShopOrderDelete(query *telego.CallbackQuery, chatID int64, orderID int) {
 	order, err := (&service.ShopService{}).GetOrder(orderID)
 	if err != nil {
+		t.removeShopOrderMessages(orderID, query)
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد یا قبلاً حذف شده است.")
-		t.removeShopOrderMessage(query)
 		return
 	}
 	text := fmt.Sprintf(
@@ -1009,9 +1006,14 @@ func (t *Tgbot) promptShopOrderDelete(query *telego.CallbackQuery, chatID int64,
 	)
 	edited := false
 	if query.Message != nil {
-		edited = t.editShopActionMessage(query.Message.GetChat().ID, query.Message.GetMessageID(), text, markup)
+		msgChatID := query.Message.GetChat().ID
+		msgID := query.Message.GetMessageID()
+		edited = t.editShopActionMessage(msgChatID, msgID, text, markup)
+		if edited {
+			t.trackOrderMessage(orderID, msgChatID, msgID, "delete_confirm")
+		}
 	}
-	if !edited && t.SendMsgToTgbot(chatID, text, markup) == 0 {
+	if !edited && t.sendOrderMessageToChat(orderID, chatID, "delete_confirm", text, markup) == 0 {
 		t.sendCallbackAnswerTgBot(query.ID, "ارسال پیام تأیید ناموفق بود.")
 		return
 	}
@@ -1022,8 +1024,8 @@ func (t *Tgbot) handleShopOrderDelete(query *telego.CallbackQuery, orderID int) 
 	order, err := (&service.ShopService{}).DeleteOrder(orderID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			t.removeShopOrderMessages(orderID, query)
 			t.sendCallbackAnswerTgBot(query.ID, "این سفارش قبلاً حذف شده است.")
-			t.removeShopOrderMessage(query)
 			return
 		}
 		if errors.Is(err, service.ErrShopOrderInFlight) {
@@ -1034,7 +1036,7 @@ func (t *Tgbot) handleShopOrderDelete(query *telego.CallbackQuery, orderID int) 
 		return
 	}
 	t.sendCallbackAnswerTgBot(query.ID, fmt.Sprintf("🗑 سفارش #%d حذف شد.", order.Id))
-	t.removeShopOrderMessage(query)
+	t.removeShopOrderMessages(orderID, query)
 	NotifyShopOrderDeleted(order)
 }
 
@@ -1044,19 +1046,23 @@ func (t *Tgbot) cancelShopOrderDelete(query *telego.CallbackQuery, chatID int64,
 	order, err := (&service.ShopService{}).GetOrder(orderID)
 	if err != nil || order.PaymentMethod != model.ShopPaymentCard || order.PaidAt != 0 ||
 		(order.Status != model.ShopStatusAwaitingReceipt && order.Status != model.ShopStatusPendingReview) {
-		t.removeShopOrderMessage(query)
+		t.removeShopOrderMessages(orderID, query)
 		t.sendCallbackAnswerTgBot(query.ID, "این سفارش دیگر در انتظار اقدام نیست.")
 		return
 	}
 	if query.Message != nil {
-		if t.editShopActionMessage(query.Message.GetChat().ID, query.Message.GetMessageID(),
+		msgChatID := query.Message.GetChat().ID
+		msgID := query.Message.GetMessageID()
+		if t.editShopActionMessage(msgChatID, msgID,
 			shopOrderReminderText(order), shopOrderReminderMarkup(order)) {
+			t.trackOrderMessage(orderID, msgChatID, msgID, "reminder")
 			t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
 			return
 		}
 	}
-	t.removeShopOrderMessage(query)
-	if t.SendMsgToTgbot(chatID, shopOrderReminderText(order), shopOrderReminderMarkup(order)) > 0 {
+	t.removeShopOrderMessages(orderID, query)
+	if t.sendOrderMessageToChat(orderID, chatID, "reminder",
+		shopOrderReminderText(order), shopOrderReminderMarkup(order)) > 0 {
 		t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
 		return
 	}
@@ -1069,11 +1075,15 @@ func (t *Tgbot) cancelShopOrderDelete(query *telego.CallbackQuery, chatID int64,
 func (t *Tgbot) promptShopOrderManualApprove(query *telego.CallbackQuery, chatID int64, orderID int) {
 	order, err := (&service.ShopService{}).GetOrder(orderID)
 	if err != nil {
+		t.removeShopOrderMessages(orderID, query)
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
 		return
 	}
 	if order.PaymentMethod != model.ShopPaymentCard || order.PaidAt != 0 ||
 		(order.Status != model.ShopStatusAwaitingReceipt && order.Status != model.ShopStatusPendingReview) {
+		if order.Status != model.ShopStatusAwaitingReceipt && order.Status != model.ShopStatusPendingReview {
+			t.removeShopOrderMessages(orderID, query)
+		}
 		t.sendCallbackAnswerTgBot(query.ID, "این سفارش قابل تأیید دستی نیست؛ وضعیت فعلی: "+order.Status)
 		return
 	}
@@ -1086,7 +1096,7 @@ func (t *Tgbot) promptShopOrderManualApprove(query *telego.CallbackQuery, chatID
 			tu.InlineKeyboardButton("انصراف").WithCallbackData(fmt.Sprintf("shop_approve_manual_no:%d", order.Id)),
 		),
 	)
-	if t.SendMsgToTgbot(chatID, text, markup) == 0 {
+	if t.sendOrderMessageToChat(orderID, chatID, "manual_confirm", text, markup) == 0 {
 		t.sendCallbackAnswerTgBot(query.ID, "ارسال پیام تأیید ناموفق بود.")
 		return
 	}
@@ -1099,22 +1109,32 @@ func (t *Tgbot) handleShopOrderManualApprove(query *telego.CallbackQuery, orderI
 		t.xrayService.SetToNeedRestart()
 	}
 	if err != nil {
-		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
 		if result != nil && result.Order != nil {
+			if result.Order.Status != model.ShopStatusAwaitingReceipt && result.Order.Status != model.ShopStatusPendingReview {
+				t.removeShopOrderMessages(orderID, query)
+			}
+			t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
 			NotifyShopOrderApprovalFailed(result.Order, err)
+			return
 		}
+		if result != nil {
+			t.removeShopOrderMessages(orderID, query)
+		}
+		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
 		return
 	}
-	t.clearShopReviewMarkup(query)
 	if result == nil || result.Order == nil {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		t.removeShopOrderMessages(orderID, query)
 		return
 	}
 	if !result.Delivered {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش قبلاً پردازش شده است: "+result.Order.Status)
+		t.removeShopOrderMessages(orderID, query)
 		return
 	}
 	t.sendCallbackAnswerTgBot(query.ID, "سفارش به‌صورت دستی تأیید و تحویل شد.")
+	t.removeShopOrderMessages(orderID, query)
 	NotifyShopOrderApproved(result.Order)
 }
 
@@ -1127,22 +1147,34 @@ func (t *Tgbot) handleShopSMSAssign(query *telego.CallbackQuery, receiptID, orde
 		t.xrayService.SetToNeedRestart()
 	}
 	if err != nil {
-		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
-		if result != nil && result.Order != nil && result.Order.Status == model.ShopStatusFailed {
-			t.sendPersistentNotice(result.Order.BuyerTelegramID, fmt.Sprintf(
-				"واریز شما تأیید شد اما تحویل سفارش #%d ناموفق بود. مدیر بررسی می‌کند.", orderID))
+		if result != nil && result.Order != nil {
+			if result.Order.Status != model.ShopStatusAwaitingReceipt && result.Order.Status != model.ShopStatusPendingReview {
+				t.removeShopOrderMessages(orderID, query)
+			}
+			t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
+			if result.Order.Status == model.ShopStatusFailed {
+				t.sendPersistentNotice(result.Order.BuyerTelegramID, fmt.Sprintf(
+					"واریز شما تأیید شد اما تحویل سفارش #%d ناموفق بود. مدیر بررسی می‌کند.", orderID))
+			}
+			return
 		}
+		if result != nil {
+			t.removeShopOrderMessages(orderID, query)
+		}
+		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
 		return
 	}
-	t.clearShopReviewMarkup(query)
 	if result == nil || result.Order == nil {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		t.removeShopOrderMessages(orderID, query)
 		return
 	}
 	if !result.Delivered {
 		t.sendCallbackAnswerTgBot(query.ID, "سفارش قبلاً پردازش شده است: "+result.Order.Status)
+		t.removeShopOrderMessages(orderID, query)
 		return
 	}
 	t.sendCallbackAnswerTgBot(query.ID, "واریز تطبیق داده شد و سفارش تحویل شد.")
+	t.removeShopOrderMessages(orderID, query)
 	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
 }
