@@ -16,6 +16,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
+	"gorm.io/gorm"
 )
 
 const (
@@ -387,8 +388,7 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 		case "shop_delete_ok":
 			t.handleShopOrderDelete(query, orderID)
 		default:
-			t.clearShopReviewMarkup(query)
-			t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
+			t.cancelShopOrderDelete(query, chatID, orderID)
 		}
 		return true
 	}
@@ -943,13 +943,59 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
 }
 
-// promptShopOrderDelete asks an administrator to confirm deleting an order
-// from its reminder. Deletion is irreversible, so the reminder button opens a
-// separate confirmation instead of deleting on the first tap.
+// editShopActionMessage rewrites an order notification in place. It reports
+// whether the edit succeeded so the caller can fall back to a fresh message.
+func (t *Tgbot) editShopActionMessage(chatID int64, messageID int, text string, markup *telego.InlineKeyboardMarkup) bool {
+	bot := liveBot()
+	if bot == nil || messageID == 0 {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err := bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID:      tu.ID(chatID),
+		MessageID:   messageID,
+		Text:        text,
+		ParseMode:   "HTML",
+		ReplyMarkup: markup,
+	})
+	if err != nil {
+		if !isTelegramNotModifiedError(err) {
+			logger.Warning("Failed to edit shop order notification: ", err)
+		}
+		return false
+	}
+	return true
+}
+
+// removeShopOrderMessage clears an order notification from the bot chat after
+// its action is finished. Telegram refuses deletes past its 48-hour window, so
+// the content and buttons are still hidden as a fallback.
+func (t *Tgbot) removeShopOrderMessage(query *telego.CallbackQuery) {
+	if query == nil {
+		return
+	}
+	if query.Message != nil {
+		chatID := query.Message.GetChat().ID
+		messageID := query.Message.GetMessageID()
+		if t.deleteOwnMessage(chatID, messageID) {
+			return
+		}
+		t.hideMessageContent(chatID, messageID)
+		t.clearMessageKeyboard(chatID, messageID)
+		return
+	}
+	t.clearShopReviewMarkup(query)
+}
+
+// promptShopOrderDelete turns the reminder itself into a confirmation, so the
+// confirmed action removes that one message instead of leaving the reminder
+// and a separate prompt behind in the bot chat.
 func (t *Tgbot) promptShopOrderDelete(query *telego.CallbackQuery, chatID int64, orderID int) {
 	order, err := (&service.ShopService{}).GetOrder(orderID)
 	if err != nil {
-		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد یا قبلاً حذف شده است.")
+		t.removeShopOrderMessage(query)
 		return
 	}
 	text := fmt.Sprintf(
@@ -961,7 +1007,11 @@ func (t *Tgbot) promptShopOrderDelete(query *telego.CallbackQuery, chatID int64,
 			tu.InlineKeyboardButton("انصراف").WithCallbackData(fmt.Sprintf("shop_delete_no:%d", order.Id)),
 		),
 	)
-	if t.SendMsgToTgbot(chatID, text, markup) == 0 {
+	edited := false
+	if query.Message != nil {
+		edited = t.editShopActionMessage(query.Message.GetChat().ID, query.Message.GetMessageID(), text, markup)
+	}
+	if !edited && t.SendMsgToTgbot(chatID, text, markup) == 0 {
 		t.sendCallbackAnswerTgBot(query.ID, "ارسال پیام تأیید ناموفق بود.")
 		return
 	}
@@ -971,6 +1021,11 @@ func (t *Tgbot) promptShopOrderDelete(query *telego.CallbackQuery, chatID int64,
 func (t *Tgbot) handleShopOrderDelete(query *telego.CallbackQuery, orderID int) {
 	order, err := (&service.ShopService{}).DeleteOrder(orderID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			t.sendCallbackAnswerTgBot(query.ID, "این سفارش قبلاً حذف شده است.")
+			t.removeShopOrderMessage(query)
+			return
+		}
 		if errors.Is(err, service.ErrShopOrderInFlight) {
 			t.sendCallbackAnswerTgBot(query.ID, "سفارش در حال پردازش یا تحویل است و قابل حذف نیست.")
 			return
@@ -978,9 +1033,34 @@ func (t *Tgbot) handleShopOrderDelete(query *telego.CallbackQuery, orderID int) 
 		t.sendCallbackAnswerTgBot(query.ID, "حذف ناموفق: "+err.Error())
 		return
 	}
-	t.clearShopReviewMarkup(query)
-	t.sendCallbackAnswerTgBot(query.ID, "سفارش حذف شد.")
+	t.sendCallbackAnswerTgBot(query.ID, fmt.Sprintf("🗑 سفارش #%d حذف شد.", order.Id))
+	t.removeShopOrderMessage(query)
 	NotifyShopOrderDeleted(order)
+}
+
+// cancelShopOrderDelete restores the reminder text and buttons after the
+// administrator backs out of the delete confirmation.
+func (t *Tgbot) cancelShopOrderDelete(query *telego.CallbackQuery, chatID int64, orderID int) {
+	order, err := (&service.ShopService{}).GetOrder(orderID)
+	if err != nil || order.PaymentMethod != model.ShopPaymentCard || order.PaidAt != 0 ||
+		(order.Status != model.ShopStatusAwaitingReceipt && order.Status != model.ShopStatusPendingReview) {
+		t.removeShopOrderMessage(query)
+		t.sendCallbackAnswerTgBot(query.ID, "این سفارش دیگر در انتظار اقدام نیست.")
+		return
+	}
+	if query.Message != nil {
+		if t.editShopActionMessage(query.Message.GetChat().ID, query.Message.GetMessageID(),
+			shopOrderReminderText(order), shopOrderReminderMarkup(order)) {
+			t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
+			return
+		}
+	}
+	t.removeShopOrderMessage(query)
+	if t.SendMsgToTgbot(chatID, shopOrderReminderText(order), shopOrderReminderMarkup(order)) > 0 {
+		t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
+		return
+	}
+	t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
 }
 
 // promptShopOrderManualApprove asks for explicit confirmation before a card

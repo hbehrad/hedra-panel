@@ -89,20 +89,25 @@ func NotifyShopOrderReminder(order *model.ShopOrder) {
 		return
 	}
 	tb := &Tgbot{}
-	amount := order.AmountToman
+	text := shopOrderReminderText(order)
+	tb.SendMsgToTgbotAdmins(text, shopOrderReminderMarkup(order))
+}
+
+// shopOrderReminderText builds the reminder body shared by the initial
+// reminder and the restore after a cancelled delete confirmation.
+func shopOrderReminderText(order *model.ShopOrder) string {
 	orderLine := fmt.Sprintf(
 		"سفارش: <b>#%d</b> — %s\nمبلغ: <b>%d تومان</b>\nخریدار: %s (%d)",
-		order.Id, escapeSMSField(order.PlanName), amount,
+		order.Id, escapeSMSField(order.PlanName), order.AmountToman,
 		escapeSMSField(order.BuyerFirstName), order.BuyerTelegramID)
 	if order.Status == model.ShopStatusPendingReview {
-		tb.SendMsgToTgbotAdmins(fmt.Sprintf(
+		return fmt.Sprintf(
 			"⏰ یادآوری: سفارش کارت‌به‌کارت در انتظار تأیید است\n%s\n\nرسید یا پیامک واریز ثبت شده اما هنوز تأیید یا رد نشده است.",
-			orderLine), shopOrderReminderMarkup(order))
-		return
+			orderLine)
 	}
-	tb.SendMsgToTgbotAdmins(fmt.Sprintf(
+	return fmt.Sprintf(
 		"⏰ یادآوری: سفارش کارت‌به‌کارت هنوز رسید یا پیامک واریز ندارد\n%s\n\nممکن است گوشی فورواردر خاموش باشد، برنامه کرش کرده باشد یا پیامک به پنل نرسیده باشد؛ لطفاً سفارش را بررسی کنید.",
-		orderLine), shopOrderReminderMarkup(order))
+		orderLine)
 }
 
 // shopOrderReminderMarkup gives the reminder the same decisions the panel has.
