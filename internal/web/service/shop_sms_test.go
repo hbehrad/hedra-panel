@@ -62,6 +62,15 @@ func TestParseBankSMSVipadSample(t *testing.T) {
 		t.Fatalf("Persian digits parsed = %+v, want %+v", fromPersian, sms)
 	}
 
+	split := "777.888.12192401.1\n+1,000,000\n09/28_08:53\nمانده: 110,844,065"
+	fromSplit, err := parseBankSMS(normalizeBankSMS(split))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fromSplit.Reference != "777.888.12192401.1" || fromSplit.Amount != 1_000_000 || fromSplit.Date != "09/28_08:53" || fromSplit.Balance != 110_844_065 {
+		t.Fatalf("split-line SMS parsed = %+v", fromSplit)
+	}
+
 	for _, invalid := range []string{
 		"سلام، این پیامک بانک نیست",
 		"+989121234567\n09/27_08:11",

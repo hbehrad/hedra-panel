@@ -87,11 +87,20 @@ func parseSMSNumber(value string) (int64, error) {
 //	09/27_08:11
 //	مانده: 55,578,065
 //
-// The reference is the token before "+", the amount follows it, and either the
-// date line or the balance line must exist so a random "+" cannot match.
+// Some Pasargad variants put the reference and the signed amount on separate
+// lines:
+//
+//	777.888.12192401.1
+//	+1,000,000
+//	09/27_08:11
+//	مانده: 55,578,065
+//
+// Either the date line or the balance line must exist so a random "+" cannot
+// match.
 func parseBankSMS(normalized string) (*bankSMS, error) {
 	parsed := &bankSMS{}
-	for _, line := range strings.Split(normalized, "\n") {
+	lines := strings.Split(normalized, "\n")
+	for _, line := range lines {
 		plus := strings.Index(line, "+")
 		if plus <= 0 {
 			continue
@@ -108,6 +117,33 @@ func parseBankSMS(normalized string) (*bankSMS, error) {
 		parsed.Reference = truncateSMS(reference, 64)
 		parsed.Amount = amount
 		break
+	}
+	if parsed.Amount <= 0 {
+		// A reference on its own line followed by a line that starts with the
+		// signed amount. Only the nearest valid reference line counts; date and
+		// balance lines must never be used as a reference.
+		lastReference := ""
+		for _, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" {
+				continue
+			}
+			if strings.HasPrefix(trimmed, "+") {
+				amountText := strings.TrimSpace(trimmed[1:])
+				if lastReference != "" && validSMSAmountText(amountText) {
+					if amount, err := parseSMSNumber(amountText); err == nil {
+						parsed.Reference = truncateSMS(lastReference, 64)
+						parsed.Amount = amount
+						break
+					}
+				}
+			}
+			if validSMSReference(trimmed) {
+				lastReference = trimmed
+			} else {
+				lastReference = ""
+			}
+		}
 	}
 	if parsed.Amount <= 0 {
 		return nil, errors.New("no deposit amount with a reference was found")
