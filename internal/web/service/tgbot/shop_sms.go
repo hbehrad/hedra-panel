@@ -5,6 +5,7 @@ import (
 	"html"
 	"strings"
 
+	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 	"github.com/mymmrac/telego"
 	tu "github.com/mymmrac/telego/telegoutil"
@@ -76,6 +77,35 @@ func NotifyBankSMS(result *service.SMSDepositResult) {
 				"واریز شما تأیید شد اما تحویل سفارش #%d ناموفق بود. مدیر بررسی می‌کند.", result.Order.Id))
 		}
 	}
+}
+
+// NotifyShopOrderReminder repeats an unresolved card-to-card order to the
+// admins. A pending receipt/SMS gets the same one-tap approve/reject buttons;
+// an order still awaiting a receipt is a check-up so a dead phone, crashed
+// forwarder or missed notification cannot leave the buyer waiting silently.
+func NotifyShopOrderReminder(order *model.ShopOrder) {
+	if order == nil || liveBot() == nil {
+		return
+	}
+	tb := &Tgbot{}
+	amount := order.AmountToman
+	orderLine := fmt.Sprintf(
+		"سفارش: <b>#%d</b> — %s\nمبلغ: <b>%d تومان</b>\nخریدار: %s (%d)",
+		order.Id, escapeSMSField(order.PlanName), amount,
+		escapeSMSField(order.BuyerFirstName), order.BuyerTelegramID)
+	if order.Status == model.ShopStatusPendingReview {
+		markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("✅ تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve:%d", order.Id)),
+			tu.InlineKeyboardButton("❌ رد رسید").WithCallbackData(fmt.Sprintf("shop_reject:%d", order.Id)),
+		))
+		tb.SendMsgToTgbotAdmins(fmt.Sprintf(
+			"⏰ یادآوری: سفارش کارت‌به‌کارت در انتظار تأیید است\n%s\n\nرسید یا پیامک واریز ثبت شده اما هنوز تأیید یا رد نشده است.",
+			orderLine), markup)
+		return
+	}
+	tb.SendMsgToTgbotAdmins(fmt.Sprintf(
+		"⏰ یادآوری: سفارش کارت‌به‌کارت هنوز رسید یا پیامک واریز ندارد\n%s\n\nممکن است گوشی فورواردر خاموش باشد، برنامه کرش کرده باشد یا پیامک به پنل نرسیده باشد؛ لطفاً سفارش را بررسی کنید.",
+		orderLine))
 }
 
 func escapeSMSField(value string) string {

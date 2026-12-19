@@ -103,19 +103,23 @@ type ShopOrder struct {
 	PaymentChargeID  string `json:"paymentChargeId" gorm:"column:payment_charge_id;index"`
 	// SmsReceiptId links a card order to the bank SMS that confirmed its deposit.
 	// It stays 0 for orders paid with a forwarded receipt or by hand.
-	SmsReceiptId int    `json:"smsReceiptId" gorm:"column:sms_receipt_id;default:0;index"`
-	PaymentURL   string `json:"paymentUrl" gorm:"column:payment_url;default:''"`
-	PaidAsset    string `json:"paidAsset" gorm:"column:paid_asset;default:''"`
-	PaidAmount   string `json:"paidAmount" gorm:"column:paid_amount;default:''"`
-	Error        string `json:"error" gorm:"default:''"`
-	PaidAt       int64  `json:"paidAt" gorm:"column:paid_at;default:0"`
-	ApprovedAt   int64  `json:"approvedAt" gorm:"column:approved_at;default:0"`
-	RejectedAt   int64  `json:"rejectedAt" gorm:"column:rejected_at;default:0"`
-	CompletedAt  int64  `json:"completedAt" gorm:"column:completed_at;default:0"`
-	RefundedAt   int64  `json:"refundedAt" gorm:"column:refunded_at;default:0"`
-	RefundAmount int64  `json:"refundAmountToman" gorm:"column:refund_amount_toman;default:0"`
-	CreatedAt    int64  `json:"createdAt" gorm:"autoCreateTime:milli;index"`
-	UpdatedAt    int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+	SmsReceiptId int `json:"smsReceiptId" gorm:"column:sms_receipt_id;default:0;index"`
+	// SmsReminderAt is the last time the owner got a pending card-order
+	// reminder, so an unapproved or unreceived order can be reminded again
+	// after the interval configured in the panel.
+	SmsReminderAt int64  `json:"smsReminderAt" gorm:"column:sms_reminder_at;default:0"`
+	PaymentURL    string `json:"paymentUrl" gorm:"column:payment_url;default:''"`
+	PaidAsset     string `json:"paidAsset" gorm:"column:paid_asset;default:''"`
+	PaidAmount    string `json:"paidAmount" gorm:"column:paid_amount;default:''"`
+	Error         string `json:"error" gorm:"default:''"`
+	PaidAt        int64  `json:"paidAt" gorm:"column:paid_at;default:0"`
+	ApprovedAt    int64  `json:"approvedAt" gorm:"column:approved_at;default:0"`
+	RejectedAt    int64  `json:"rejectedAt" gorm:"column:rejected_at;default:0"`
+	CompletedAt   int64  `json:"completedAt" gorm:"column:completed_at;default:0"`
+	RefundedAt    int64  `json:"refundedAt" gorm:"column:refunded_at;default:0"`
+	RefundAmount  int64  `json:"refundAmountToman" gorm:"column:refund_amount_toman;default:0"`
+	CreatedAt     int64  `json:"createdAt" gorm:"autoCreateTime:milli;index"`
+	UpdatedAt     int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
 }
 
 func (ShopOrder) TableName() string { return "shop_orders" }

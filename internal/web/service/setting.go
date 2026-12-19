@@ -121,6 +121,8 @@ var defaultValueMap = map[string]string{
 	"shopSmsAutoDeliver":          "true",
 	"shopSmsAmountUnit":           "rial",
 	"shopSmsWindowHours":          "24",
+	"shopSmsReminderEnabled":      "true",
+	"shopSmsReminderMinutes":      "15",
 	"tgRunTime":                   "@daily",
 	"tgBotBackup":                 "false",
 	"tgCpu":                       "80",

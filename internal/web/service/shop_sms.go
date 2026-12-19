@@ -589,3 +589,39 @@ func (s *ShopService) AssignSMSReceipt(receiptID, orderID int) (*ShopFulfillment
 	}
 	return result, fulfillErr
 }
+
+// DueCardOrderReminders lists pending card-to-card orders that need an admin
+// reminder: awaiting a receipt when the phone/forwarder was offline, or a
+// receipt/SMS that has not been approved or rejected yet. The first reminder
+// is due after interval from creation, then repeated after interval from the
+// previous reminder until the order leaves a pending status.
+func (s *ShopService) DueCardOrderReminders(interval time.Duration, now int64, limit int) ([]model.ShopOrder, error) {
+	if interval <= 0 {
+		return nil, errors.New("reminder interval must be positive")
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	cutoff := now - interval.Milliseconds()
+	orders := make([]model.ShopOrder, 0, limit)
+	err := s.db().
+		Where("payment_method = ? AND status IN ? AND paid_at = 0", model.ShopPaymentCard,
+			[]string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview}).
+		Where("((sms_reminder_at = 0 AND created_at <= ?) OR (sms_reminder_at > 0 AND sms_reminder_at <= ?))", cutoff, cutoff).
+		Order("id asc").Limit(limit).Find(&orders).Error
+	return orders, err
+}
+
+// MarkCardOrderReminded records one reminder attempt. The timestamp is stored
+// even when the bot is unreachable so a broken proxy cannot make the job retry
+// every minute; the next reminder follows after the configured interval.
+func (s *ShopService) MarkCardOrderReminded(orderID int, now int64) error {
+	if orderID <= 0 {
+		return nil
+	}
+	return s.db().Model(&model.ShopOrder{}).
+		Where("id = ? AND payment_method = ? AND status IN ? AND paid_at = 0", orderID,
+			model.ShopPaymentCard,
+			[]string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview}).
+		Update("sms_reminder_at", now).Error
+}

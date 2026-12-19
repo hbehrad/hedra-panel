@@ -297,7 +297,8 @@ func TestShopSMSConfigDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.SmsEnabled || !config.SmsAutoDeliver || config.SmsAmountUnit != "rial" || config.SmsWindowHours != 24 {
+	if config.SmsEnabled || !config.SmsAutoDeliver || config.SmsAmountUnit != "rial" || config.SmsWindowHours != 24 ||
+		!config.SmsReminderEnabled || config.SmsReminderMinutes != 15 {
 		t.Fatalf("default SMS config = %+v", config)
 	}
 	if err := shops.SaveConfig(ShopConfig{
@@ -307,6 +308,7 @@ func TestShopSMSConfigDefaultsAndValidation(t *testing.T) {
 	}
 	if err := shops.SaveConfig(ShopConfig{
 		SmsEnabled: true, SmsToken: "0123456789abcdef0123", SmsAutoDeliver: false, SmsAmountUnit: "toman", SmsWindowHours: 12,
+		SmsReminderEnabled: true, SmsReminderMinutes: 7,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +316,51 @@ func TestShopSMSConfigDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !config.SmsEnabled || config.SmsToken != "0123456789abcdef0123" || config.SmsAutoDeliver || config.SmsAmountUnit != "toman" || config.SmsWindowHours != 12 {
+	if !config.SmsEnabled || config.SmsToken != "0123456789abcdef0123" || config.SmsAutoDeliver || config.SmsAmountUnit != "toman" || config.SmsWindowHours != 12 ||
+		!config.SmsReminderEnabled || config.SmsReminderMinutes != 7 {
 		t.Fatalf("saved SMS config = %+v", config)
+	}
+}
+
+func TestDueCardOrderRemindersRepeatsUntilDecided(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 601)
+	const minute = int64(time.Minute / time.Millisecond)
+	created := int64(1_000_000)
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", order.Id).UpdateColumn("created_at", created).Error; err != nil {
+		t.Fatal(err)
+	}
+	interval := 15 * time.Minute
+
+	if due, err := shops.DueCardOrderReminders(interval, created+10*minute, 50); err != nil || len(due) != 0 {
+		t.Fatalf("early reminders = %+v, %v", due, err)
+	}
+	due, err := shops.DueCardOrderReminders(interval, created+16*minute, 50)
+	if err != nil || len(due) != 1 || due[0].Id != order.Id {
+		t.Fatalf("first reminder = %+v, %v", due, err)
+	}
+	remindedAt := created + 16*minute
+	if err := shops.MarkCardOrderReminded(order.Id, remindedAt); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := shops.DueCardOrderReminders(interval, remindedAt+10*minute, 50); err != nil || len(due) != 0 {
+		t.Fatalf("repeated too early = %+v, %v", due, err)
+	}
+	if due, err := shops.DueCardOrderReminders(interval, remindedAt+16*minute, 50); err != nil || len(due) != 1 {
+		t.Fatalf("repeat reminder = %+v, %v", due, err)
+	}
+
+	// A receipt waiting for approval is reminded too, and stops once decided.
+	if _, changed, err := shops.AttachReceipt(order.Id, 601, "receipt-file", 601, 900); err != nil || !changed {
+		t.Fatalf("attach receipt = %v, %v", changed, err)
+	}
+	if due, err := shops.DueCardOrderReminders(interval, remindedAt+16*minute, 50); err != nil || len(due) != 1 || due[0].Status != model.ShopStatusPendingReview {
+		t.Fatalf("pending review reminder = %+v, %v", due, err)
+	}
+	if _, _, err := shops.RejectReceipt(order.Id); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := shops.DueCardOrderReminders(interval, remindedAt+30*minute, 50); err != nil || len(due) != 0 {
+		t.Fatalf("decided order reminded = %+v, %v", due, err)
 	}
 }

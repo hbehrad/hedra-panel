@@ -37,11 +37,13 @@ type ShopConfig struct {
 	GramApiKey      string  `json:"gramApiKey"`
 	// Bank SMS confirmation: the owner's Android phone forwards each deposit
 	// SMS to the panel, which matches the amount to one pending card order.
-	SmsEnabled     bool   `json:"smsEnabled"`
-	SmsToken       string `json:"smsToken"`
-	SmsAutoDeliver bool   `json:"smsAutoDeliver"`
-	SmsAmountUnit  string `json:"smsAmountUnit"`
-	SmsWindowHours int    `json:"smsWindowHours"`
+	SmsEnabled         bool   `json:"smsEnabled"`
+	SmsToken           string `json:"smsToken"`
+	SmsAutoDeliver     bool   `json:"smsAutoDeliver"`
+	SmsAmountUnit      string `json:"smsAmountUnit"`
+	SmsWindowHours     int    `json:"smsWindowHours"`
+	SmsReminderEnabled bool   `json:"smsReminderEnabled"`
+	SmsReminderMinutes int    `json:"smsReminderMinutes"`
 }
 
 type ShopQuote struct {
@@ -173,12 +175,30 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if smsWindowHours > 720 {
 		smsWindowHours = 720
 	}
+	// Pending card-order reminders are on by default for stores that enable
+	// bank SMS confirmation; the interval is configurable from the panel.
+	smsReminderEnabled := true
+	if raw, rawErr := settings.getString("shopSmsReminderEnabled"); rawErr == nil && strings.TrimSpace(raw) != "" {
+		if parsed, parseErr := strconv.ParseBool(strings.TrimSpace(raw)); parseErr == nil {
+			smsReminderEnabled = parsed
+		}
+	}
+	smsReminderMinutes := 15
+	if raw, rawErr := settings.getString("shopSmsReminderMinutes"); rawErr == nil {
+		if parsed, parseErr := strconv.Atoi(strings.TrimSpace(raw)); parseErr == nil && parsed > 0 {
+			smsReminderMinutes = parsed
+		}
+	}
+	if smsReminderMinutes > 1440 {
+		smsReminderMinutes = 1440
+	}
 	return ShopConfig{
 		ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency,
 		PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB,
 		StarUSD: starUSD, StarsEnabled: starsEnabled, GramWallet: strings.TrimSpace(gramWallet), GramApiKey: strings.TrimSpace(gramApiKey),
 		SmsEnabled: smsEnabled, SmsToken: strings.TrimSpace(smsToken), SmsAutoDeliver: smsAutoDeliver,
 		SmsAmountUnit: smsAmountUnit, SmsWindowHours: smsWindowHours,
+		SmsReminderEnabled: smsReminderEnabled, SmsReminderMinutes: smsReminderMinutes,
 	}, nil
 }
 
@@ -224,23 +244,31 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 	if config.SmsWindowHours > 720 {
 		config.SmsWindowHours = 720
 	}
+	if config.SmsReminderMinutes <= 0 {
+		config.SmsReminderMinutes = 15
+	}
+	if config.SmsReminderMinutes > 1440 {
+		config.SmsReminderMinutes = 1440
+	}
 	return s.db().Transaction(func(tx *gorm.DB) error {
 		for key, value := range map[string]string{
-			"shopName":            strings.TrimSpace(config.ShopName),
-			"shopCardNumber":      strings.TrimSpace(config.CardNumber),
-			"shopCardHolder":      strings.TrimSpace(config.CardHolder),
-			"shopCurrency":        strings.TrimSpace(config.Currency),
-			"shopPerGBPriceToman": strconv.FormatInt(config.PerGBPriceToman, 10),
-			"shopMinCustomGB":     strconv.Itoa(config.MinCustomGB),
-			"shopStarUSD":         strconv.FormatFloat(config.StarUSD, 'f', -1, 64),
-			"shopStarsEnabled":    strconv.FormatBool(config.StarsEnabled),
-			"shopGramWallet":      strings.TrimSpace(config.GramWallet),
-			"shopGramApiKey":      strings.TrimSpace(config.GramApiKey),
-			"shopSmsEnabled":      strconv.FormatBool(config.SmsEnabled),
-			"shopSmsToken":        config.SmsToken,
-			"shopSmsAutoDeliver":  strconv.FormatBool(config.SmsAutoDeliver),
-			"shopSmsAmountUnit":   config.SmsAmountUnit,
-			"shopSmsWindowHours":  strconv.Itoa(config.SmsWindowHours),
+			"shopName":               strings.TrimSpace(config.ShopName),
+			"shopCardNumber":         strings.TrimSpace(config.CardNumber),
+			"shopCardHolder":         strings.TrimSpace(config.CardHolder),
+			"shopCurrency":           strings.TrimSpace(config.Currency),
+			"shopPerGBPriceToman":    strconv.FormatInt(config.PerGBPriceToman, 10),
+			"shopMinCustomGB":        strconv.Itoa(config.MinCustomGB),
+			"shopStarUSD":            strconv.FormatFloat(config.StarUSD, 'f', -1, 64),
+			"shopStarsEnabled":       strconv.FormatBool(config.StarsEnabled),
+			"shopGramWallet":         strings.TrimSpace(config.GramWallet),
+			"shopGramApiKey":         strings.TrimSpace(config.GramApiKey),
+			"shopSmsEnabled":         strconv.FormatBool(config.SmsEnabled),
+			"shopSmsToken":           config.SmsToken,
+			"shopSmsAutoDeliver":     strconv.FormatBool(config.SmsAutoDeliver),
+			"shopSmsAmountUnit":      config.SmsAmountUnit,
+			"shopSmsWindowHours":     strconv.Itoa(config.SmsWindowHours),
+			"shopSmsReminderEnabled": strconv.FormatBool(config.SmsReminderEnabled),
+			"shopSmsReminderMinutes": strconv.Itoa(config.SmsReminderMinutes),
 		} {
 			if key == "shopCurrency" && value == "" {
 				value = "Toman"

@@ -156,6 +156,8 @@ interface ShopConfig {
   smsAutoDeliver: boolean;
   smsAmountUnit: string;
   smsWindowHours: number;
+  smsReminderEnabled: boolean;
+  smsReminderMinutes: number;
 }
 
 interface BalanceFormValues {
@@ -194,6 +196,8 @@ const DEFAULT_CONFIG: ShopConfig = {
   smsAutoDeliver: true,
   smsAmountUnit: 'rial',
   smsWindowHours: 24,
+  smsReminderEnabled: true,
+  smsReminderMinutes: 15,
 };
 
 const generateSmsToken = () => {
@@ -460,6 +464,8 @@ export default function ShopPage() {
         smsAutoDeliver: configQuery.data.smsAutoDeliver ?? true,
         smsAmountUnit: configQuery.data.smsAmountUnit ?? 'rial',
         smsWindowHours: configQuery.data.smsWindowHours ?? 24,
+        smsReminderEnabled: configQuery.data.smsReminderEnabled ?? true,
+        smsReminderMinutes: configQuery.data.smsReminderMinutes ?? 15,
       });
     }
   }, [configForm, configQuery.data]);
@@ -1164,6 +1170,8 @@ export default function ShopPage() {
                               smsAutoDeliver: values.smsAutoDeliver,
                               smsAmountUnit: values.smsAmountUnit,
                               smsWindowHours: Math.trunc(values.smsWindowHours),
+                              smsReminderEnabled: values.smsReminderEnabled,
+                              smsReminderMinutes: Math.trunc(values.smsReminderMinutes),
                             })
                           }
                         >
@@ -1392,6 +1400,21 @@ export default function ShopPage() {
                             extra={t('pages.shop.settings.smsWindowHoursHelp')}
                           >
                             <InputNumber min={1} max={720} step={1} style={{ width: '100%' }} />
+                          </Form.Item>
+                          <Form.Item
+                            name="smsReminderEnabled"
+                            label={t('pages.shop.settings.smsReminderEnabled')}
+                            extra={t('pages.shop.settings.smsReminderEnabledHelp')}
+                            valuePropName="checked"
+                          >
+                            <Switch />
+                          </Form.Item>
+                          <Form.Item
+                            name="smsReminderMinutes"
+                            label={t('pages.shop.settings.smsReminderMinutes')}
+                            extra={t('pages.shop.settings.smsReminderMinutesHelp')}
+                          >
+                            <InputNumber min={1} max={1440} step={1} style={{ width: '100%' }} />
                           </Form.Item>
                           <Form.Item
                             label={t('pages.shop.settings.smsWebhookUrl')}

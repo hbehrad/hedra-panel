@@ -73,6 +73,7 @@ func migrationModels() []any {
 		&model.ShopPlan{},
 		&model.ShopUser{},
 		&model.ShopOrder{},
+		&model.ShopSMSReceipt{},
 		&model.ShopPaymentClaim{},
 		&model.ShopTrialClaim{},
 	}
