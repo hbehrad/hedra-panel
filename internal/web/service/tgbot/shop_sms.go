@@ -80,9 +80,10 @@ func NotifyBankSMS(result *service.SMSDepositResult) {
 }
 
 // NotifyShopOrderReminder repeats an unresolved card-to-card order to the
-// admins. A pending receipt/SMS gets the same one-tap approve/reject buttons;
-// an order still awaiting a receipt is a check-up so a dead phone, crashed
-// forwarder or missed notification cannot leave the buyer waiting silently.
+// admins. A pending receipt/SMS gets one-tap approve/reject; an order still
+// awaiting a receipt offers a manual approval for a payment checked outside the
+// panel. Every reminder can also delete the order, so a stale duplicate can be
+// cleared without opening the panel.
 func NotifyShopOrderReminder(order *model.ShopOrder) {
 	if order == nil || liveBot() == nil {
 		return
@@ -94,18 +95,33 @@ func NotifyShopOrderReminder(order *model.ShopOrder) {
 		order.Id, escapeSMSField(order.PlanName), amount,
 		escapeSMSField(order.BuyerFirstName), order.BuyerTelegramID)
 	if order.Status == model.ShopStatusPendingReview {
-		markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("✅ تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve:%d", order.Id)),
-			tu.InlineKeyboardButton("❌ رد رسید").WithCallbackData(fmt.Sprintf("shop_reject:%d", order.Id)),
-		))
 		tb.SendMsgToTgbotAdmins(fmt.Sprintf(
 			"⏰ یادآوری: سفارش کارت‌به‌کارت در انتظار تأیید است\n%s\n\nرسید یا پیامک واریز ثبت شده اما هنوز تأیید یا رد نشده است.",
-			orderLine), markup)
+			orderLine), shopOrderReminderMarkup(order))
 		return
 	}
 	tb.SendMsgToTgbotAdmins(fmt.Sprintf(
 		"⏰ یادآوری: سفارش کارت‌به‌کارت هنوز رسید یا پیامک واریز ندارد\n%s\n\nممکن است گوشی فورواردر خاموش باشد، برنامه کرش کرده باشد یا پیامک به پنل نرسیده باشد؛ لطفاً سفارش را بررسی کنید.",
-		orderLine))
+		orderLine), shopOrderReminderMarkup(order))
+}
+
+// shopOrderReminderMarkup gives the reminder the same decisions the panel has.
+// Approval needs proof for a pending-review order; an awaiting-receipt order
+// only gets a clearly-labelled manual approval that asks for confirmation.
+func shopOrderReminderMarkup(order *model.ShopOrder) *telego.InlineKeyboardMarkup {
+	approve := tu.InlineKeyboardButton("✅ تأیید دستی").WithCallbackData(fmt.Sprintf("shop_approve_manual:%d", order.Id))
+	if order.Status == model.ShopStatusPendingReview {
+		approve = tu.InlineKeyboardButton("✅ تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve:%d", order.Id))
+	}
+	return tu.InlineKeyboard(
+		tu.InlineKeyboardRow(
+			approve,
+			tu.InlineKeyboardButton("❌ رد سفارش").WithCallbackData(fmt.Sprintf("shop_reject:%d", order.Id)),
+		),
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("🗑 حذف سفارش").WithCallbackData(fmt.Sprintf("shop_delete:%d", order.Id)),
+		),
+	)
 }
 
 func escapeSMSField(value string) string {

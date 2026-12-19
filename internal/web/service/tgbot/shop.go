@@ -2,6 +2,7 @@ package tgbot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/url"
@@ -368,6 +369,48 @@ func (t *Tgbot) handleShopCallback(query *telego.CallbackQuery) bool {
 			return true
 		}
 		t.handleShopReviewCallback(query, orderID, parts[0] == "shop_approve")
+		return true
+	}
+	if parts[0] == "shop_delete" || parts[0] == "shop_delete_ok" || parts[0] == "shop_delete_no" {
+		if !checkAdmin(query.From.ID) {
+			t.sendCallbackAnswerTgBot(query.ID, "فقط مدیر می‌تواند سفارش را حذف کند.")
+			return true
+		}
+		orderID, ok := numeric(1)
+		if !ok {
+			t.sendCallbackAnswerTgBot(query.ID, "سفارش نامعتبر است.")
+			return true
+		}
+		switch parts[0] {
+		case "shop_delete":
+			t.promptShopOrderDelete(query, chatID, orderID)
+		case "shop_delete_ok":
+			t.handleShopOrderDelete(query, orderID)
+		default:
+			t.clearShopReviewMarkup(query)
+			t.sendCallbackAnswerTgBot(query.ID, "حذف لغو شد.")
+		}
+		return true
+	}
+	if parts[0] == "shop_approve_manual" || parts[0] == "shop_approve_manual_ok" || parts[0] == "shop_approve_manual_no" {
+		if !checkAdmin(query.From.ID) {
+			t.sendCallbackAnswerTgBot(query.ID, "فقط مدیر می‌تواند سفارش را تأیید کند.")
+			return true
+		}
+		orderID, ok := numeric(1)
+		if !ok {
+			t.sendCallbackAnswerTgBot(query.ID, "سفارش نامعتبر است.")
+			return true
+		}
+		switch parts[0] {
+		case "shop_approve_manual":
+			t.promptShopOrderManualApprove(query, chatID, orderID)
+		case "shop_approve_manual_ok":
+			t.handleShopOrderManualApprove(query, orderID)
+		default:
+			t.clearShopReviewMarkup(query)
+			t.sendCallbackAnswerTgBot(query.ID, "تأیید دستی لغو شد.")
+		}
 		return true
 	}
 	if parts[0] == "shop_smsok" {
@@ -898,6 +941,101 @@ func (t *Tgbot) handleShopReviewCallback(query *telego.CallbackQuery, orderID in
 	}
 	t.sendCallbackAnswerTgBot(query.ID, "رسید تأیید و سفارش تحویل شد.")
 	t.screenShopSuccess(result.Order.BuyerTelegramID, result.Order, screenSendNew)
+}
+
+// promptShopOrderDelete asks an administrator to confirm deleting an order
+// from its reminder. Deletion is irreversible, so the reminder button opens a
+// separate confirmation instead of deleting on the first tap.
+func (t *Tgbot) promptShopOrderDelete(query *telego.CallbackQuery, chatID int64, orderID int) {
+	order, err := (&service.ShopService{}).GetOrder(orderID)
+	if err != nil {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		return
+	}
+	text := fmt.Sprintf(
+		"⚠️ حذف سفارش <b>#%d</b>\nخریدار: %s (%d)\nمبلغ: <b>%d تومان</b>\n\nاین عمل قابل بازگشت نیست و خریدار در تلگرام مطلع می‌شود.",
+		order.Id, escapeSMSField(order.BuyerFirstName), order.BuyerTelegramID, order.AmountToman)
+	markup := tu.InlineKeyboard(
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("🗑 بله، حذف شود").WithCallbackData(fmt.Sprintf("shop_delete_ok:%d", order.Id)),
+			tu.InlineKeyboardButton("انصراف").WithCallbackData(fmt.Sprintf("shop_delete_no:%d", order.Id)),
+		),
+	)
+	if t.SendMsgToTgbot(chatID, text, markup) == 0 {
+		t.sendCallbackAnswerTgBot(query.ID, "ارسال پیام تأیید ناموفق بود.")
+		return
+	}
+	t.sendCallbackAnswerTgBot(query.ID, "برای حذف، تأیید را بزنید.")
+}
+
+func (t *Tgbot) handleShopOrderDelete(query *telego.CallbackQuery, orderID int) {
+	order, err := (&service.ShopService{}).DeleteOrder(orderID)
+	if err != nil {
+		if errors.Is(err, service.ErrShopOrderInFlight) {
+			t.sendCallbackAnswerTgBot(query.ID, "سفارش در حال پردازش یا تحویل است و قابل حذف نیست.")
+			return
+		}
+		t.sendCallbackAnswerTgBot(query.ID, "حذف ناموفق: "+err.Error())
+		return
+	}
+	t.clearShopReviewMarkup(query)
+	t.sendCallbackAnswerTgBot(query.ID, "سفارش حذف شد.")
+	NotifyShopOrderDeleted(order)
+}
+
+// promptShopOrderManualApprove asks for explicit confirmation before a card
+// order with no receipt/SMS is approved manually. The reminder only offers
+// this when the administrator may have checked the payment outside the panel.
+func (t *Tgbot) promptShopOrderManualApprove(query *telego.CallbackQuery, chatID int64, orderID int) {
+	order, err := (&service.ShopService{}).GetOrder(orderID)
+	if err != nil {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		return
+	}
+	if order.PaymentMethod != model.ShopPaymentCard || order.PaidAt != 0 ||
+		(order.Status != model.ShopStatusAwaitingReceipt && order.Status != model.ShopStatusPendingReview) {
+		t.sendCallbackAnswerTgBot(query.ID, "این سفارش قابل تأیید دستی نیست؛ وضعیت فعلی: "+order.Status)
+		return
+	}
+	text := fmt.Sprintf(
+		"⚠️ تأیید دستی سفارش <b>#%d</b>\nخریدار: %s (%d)\nمبلغ: <b>%d تومان</b>\n\nاین سفارش رسید یا پیامک واریز ثبت‌شده ندارد. فقط اگر پرداخت را خودتان بررسی کرده‌اید تأیید کنید؛ سرویس برای خریدار تحویل و در تلگرام مطلع می‌شود.",
+		order.Id, escapeSMSField(order.BuyerFirstName), order.BuyerTelegramID, order.AmountToman)
+	markup := tu.InlineKeyboard(
+		tu.InlineKeyboardRow(
+			tu.InlineKeyboardButton("✅ بله، تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve_manual_ok:%d", order.Id)),
+			tu.InlineKeyboardButton("انصراف").WithCallbackData(fmt.Sprintf("shop_approve_manual_no:%d", order.Id)),
+		),
+	)
+	if t.SendMsgToTgbot(chatID, text, markup) == 0 {
+		t.sendCallbackAnswerTgBot(query.ID, "ارسال پیام تأیید ناموفق بود.")
+		return
+	}
+	t.sendCallbackAnswerTgBot(query.ID, "برای تأیید دستی، تأیید را بزنید.")
+}
+
+func (t *Tgbot) handleShopOrderManualApprove(query *telego.CallbackQuery, orderID int) {
+	result, err := (&service.ShopService{}).ApproveOrderManually(orderID)
+	if result != nil && result.NeedRestart {
+		t.xrayService.SetToNeedRestart()
+	}
+	if err != nil {
+		t.sendCallbackAnswerTgBot(query.ID, "تحویل ناموفق: "+err.Error())
+		if result != nil && result.Order != nil {
+			NotifyShopOrderApprovalFailed(result.Order, err)
+		}
+		return
+	}
+	t.clearShopReviewMarkup(query)
+	if result == nil || result.Order == nil {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش پیدا نشد.")
+		return
+	}
+	if !result.Delivered {
+		t.sendCallbackAnswerTgBot(query.ID, "سفارش قبلاً پردازش شده است: "+result.Order.Status)
+		return
+	}
+	t.sendCallbackAnswerTgBot(query.ID, "سفارش به‌صورت دستی تأیید و تحویل شد.")
+	NotifyShopOrderApproved(result.Order)
 }
 
 // handleShopSMSAssign applies an admin's choice when one forwarded bank SMS

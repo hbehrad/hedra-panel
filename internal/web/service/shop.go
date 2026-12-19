@@ -850,6 +850,57 @@ func (s *ShopService) ApproveReceipt(orderID int) (*ShopFulfillmentResult, error
 	return result, fulfillErr
 }
 
+// ApproveOrderManually lets an administrator confirm a card order after
+// checking the payment outside the panel, even when the buyer never uploaded a
+// receipt or a bank SMS did not arrive. The status/paid_at guard keeps the
+// fulfillment claim exactly-once against SMS matching and repeated taps.
+func (s *ShopService) ApproveOrderManually(orderID int) (*ShopFulfillmentResult, error) {
+	var order model.ShopOrder
+	claimed := false
+	now := time.Now().UnixMilli()
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, orderID).Error; err != nil {
+			return err
+		}
+		if order.PaymentMethod != model.ShopPaymentCard {
+			return ErrShopOrderNotPending
+		}
+		res := tx.Model(&model.ShopOrder{}).
+			Where("id = ? AND paid_at = 0 AND status IN ?", orderID,
+				[]string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview}).
+			Updates(map[string]any{
+				"status": model.ShopStatusFulfilling, "paid_at": now,
+				"approved_at": now, "updated_at": now,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
+		claimed = res.RowsAffected == 1
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		current, err := s.GetOrder(orderID)
+		return &ShopFulfillmentResult{Order: current, Delivered: false}, err
+	}
+	order.Status = model.ShopStatusFulfilling
+	order.PaidAt, order.ApprovedAt = now, now
+	result, fulfillErr := s.runClaimedFulfillment(&order)
+	if order.SmsReceiptId > 0 {
+		status := model.ShopSMSStatusFailed
+		note := ""
+		if fulfillErr == nil && result != nil && result.Delivered {
+			status = model.ShopSMSStatusDelivered
+		} else if fulfillErr != nil {
+			note = fulfillErr.Error()
+		}
+		s.setSMSReceiptStatus(order.SmsReceiptId, status, note, order.Id)
+	}
+	return result, fulfillErr
+}
+
 func (s *ShopService) RejectReceipt(orderID int) (*model.ShopOrder, bool, error) {
 	var order model.ShopOrder
 	changed := false
