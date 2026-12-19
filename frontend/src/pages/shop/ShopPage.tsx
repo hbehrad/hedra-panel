@@ -24,6 +24,8 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
+  CheckOutlined,
+  CloseOutlined,
   CreditCardOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -123,6 +125,8 @@ interface ShopOrder {
   type?: string | null;
   status: string | null;
   paymentMethod: string | null;
+  receiptFileId?: string | null;
+  smsReceiptId?: number | null;
   amountToman: number | string | null;
   discountPercent: number | string | null;
   createdAt: Timestamp;
@@ -298,6 +302,39 @@ function normalizedStatus(status: unknown): string {
         .toLowerCase()
         .replace(/[\s-]+/g, '_')
     : '';
+}
+
+type OrderAction = 'approve' | 'reject' | 'delete';
+
+const ORDER_ACTION_SUCCESS_KEYS: Record<OrderAction, string> = {
+  approve: 'pages.shop.orders.approveSuccess',
+  reject: 'pages.shop.orders.rejectSuccess',
+  delete: 'pages.shop.orders.deleteSuccess',
+};
+
+const ORDER_ACTION_ERROR_KEYS: Record<OrderAction, string> = {
+  approve: 'pages.shop.orders.approveError',
+  reject: 'pages.shop.orders.rejectError',
+  delete: 'pages.shop.orders.deleteError',
+};
+
+const ORDER_IN_FLIGHT_STATUSES = new Set(['processing', 'fulfilling', 'delivering']);
+
+function canApproveOrder(order: ShopOrder): boolean {
+  const status = normalizedStatus(order.status);
+  const method = normalizedStatus(order.paymentMethod);
+  const hasReceipt = Boolean((order.receiptFileId ?? '').trim());
+  const hasSms = (finiteNumber(order.smsReceiptId) ?? 0) > 0;
+  return status === 'pending_review' && method === 'card' && (hasReceipt || hasSms);
+}
+
+function canRejectOrder(order: ShopOrder): boolean {
+  const status = normalizedStatus(order.status);
+  return status === 'awaiting_receipt' || status === 'pending_review';
+}
+
+function canDeleteOrder(order: ShopOrder): boolean {
+  return !ORDER_IN_FLIGHT_STATUSES.has(normalizedStatus(order.status));
 }
 
 function errorText(error: unknown, fallback: string): string {
@@ -533,6 +570,23 @@ export default function ShopPage() {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.config });
     },
     onError: (error) => messageApi.error(errorText(error, t('pages.shop.settings.saveError'))),
+  });
+
+  const orderActionMutation = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: OrderAction }) =>
+      HttpUtil.post(`/panel/api/shop/orders/${id}/${action}`, undefined, JSON_OPTIONS),
+    onSuccess: (msg, { action }) => {
+      if (!msg.success) {
+        messageApi.error(msg.msg || t(ORDER_ACTION_ERROR_KEYS[action]));
+        return;
+      }
+      messageApi.success(t(ORDER_ACTION_SUCCESS_KEYS[action]));
+    },
+    onError: (error, { action }) =>
+      messageApi.error(errorText(error, t(ORDER_ACTION_ERROR_KEYS[action]))),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.orders });
+    },
   });
 
   const openCreatePlan = () => {
@@ -883,6 +937,103 @@ export default function ShopPage() {
         );
       },
     },
+    {
+      title: t('pages.shop.actions'),
+      key: 'actions',
+      width: 145,
+      fixed: 'right',
+      render: (_, order) => {
+        const numericId = finiteNumber(order.id);
+        if (numericId === null || numericId <= 0) return EMPTY_DASH;
+        const id = Math.trunc(numericId);
+        const busy = orderActionMutation.isPending;
+        const currentAction =
+          busy && orderActionMutation.variables?.id === id
+            ? orderActionMutation.variables.action
+            : null;
+        const approve = canApproveOrder(order);
+        const reject = canRejectOrder(order);
+        const remove = canDeleteOrder(order);
+        return (
+          <Space size={0}>
+            {approve && (
+              <Popconfirm
+                title={t('pages.shop.orders.approveConfirmTitle', { id })}
+                description={t('pages.shop.orders.approveConfirmDescription')}
+                okText={t('pages.shop.orders.approve')}
+                cancelText={t('pages.shop.cancel')}
+                onConfirm={() => orderActionMutation.mutate({ id, action: 'approve' })}
+                disabled={busy}
+              >
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<CheckOutlined aria-hidden />}
+                  title={t('pages.shop.orders.approve')}
+                  aria-label={t('pages.shop.orders.approve')}
+                  loading={currentAction === 'approve'}
+                  disabled={busy}
+                />
+              </Popconfirm>
+            )}
+            {reject && (
+              <Popconfirm
+                title={t('pages.shop.orders.rejectConfirmTitle', { id })}
+                description={t('pages.shop.orders.rejectConfirmDescription')}
+                okText={t('pages.shop.orders.reject')}
+                cancelText={t('pages.shop.cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => orderActionMutation.mutate({ id, action: 'reject' })}
+                disabled={busy}
+              >
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  icon={<CloseOutlined aria-hidden />}
+                  title={t('pages.shop.orders.reject')}
+                  aria-label={t('pages.shop.orders.reject')}
+                  loading={currentAction === 'reject'}
+                  disabled={busy}
+                />
+              </Popconfirm>
+            )}
+            {remove ? (
+              <Popconfirm
+                title={t('pages.shop.orders.deleteConfirmTitle', { id })}
+                description={t('pages.shop.orders.deleteConfirmDescription')}
+                okText={t('pages.shop.delete')}
+                cancelText={t('pages.shop.cancel')}
+                okButtonProps={{ danger: true }}
+                onConfirm={() => orderActionMutation.mutate({ id, action: 'delete' })}
+                disabled={busy}
+              >
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined aria-hidden />}
+                  title={t('pages.shop.delete')}
+                  aria-label={t('pages.shop.delete')}
+                  loading={currentAction === 'delete'}
+                  disabled={busy}
+                />
+              </Popconfirm>
+            ) : (
+              <Button
+                type="link"
+                size="small"
+                danger
+                icon={<DeleteOutlined aria-hidden />}
+                title={t('pages.shop.orders.deleteInFlight')}
+                aria-label={t('pages.shop.orders.deleteInFlight')}
+                disabled
+              />
+            )}
+          </Space>
+        );
+      },
+    },
   ];
 
   const userColumns: ColumnsType<ShopUser> = [
@@ -1088,7 +1239,7 @@ export default function ShopPage() {
                         columns={orderColumns}
                         dataSource={orders}
                         loading={ordersQuery.isFetching}
-                        scroll={{ x: 1755 }}
+                        scroll={{ x: 1910 }}
                         size="small"
                         pagination={{ pageSize: 15, showSizeChanger: true }}
                         locale={{ emptyText: t('pages.shop.orders.empty') }}

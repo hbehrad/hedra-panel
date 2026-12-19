@@ -2852,7 +2852,22 @@
         "trial": "Free trial",
         "topup": "Wallet top-up",
         "stars": "Telegram Stars",
-        "gram": "GRAM"
+        "gram": "GRAM",
+        "approve": "Approve & deliver",
+        "approveConfirmTitle": "Approve and deliver order #{{id}}?",
+        "approveConfirmDescription": "The payment is confirmed and the service is delivered to the buyer. This action cannot be undone.",
+        "approveSuccess": "Order approved and delivered successfully.",
+        "approveError": "Unable to approve the order.",
+        "reject": "Reject receipt",
+        "rejectConfirmTitle": "Reject the receipt for order #{{id}}?",
+        "rejectConfirmDescription": "The order is rejected and the buyer is notified on Telegram. This action cannot be undone.",
+        "rejectSuccess": "Order receipt rejected.",
+        "rejectError": "Unable to reject the order.",
+        "deleteConfirmTitle": "Delete order #{{id}}?",
+        "deleteConfirmDescription": "This order is permanently removed from the panel. Orders that are processing or being delivered cannot be deleted.",
+        "deleteSuccess": "Order deleted successfully.",
+        "deleteError": "Unable to delete the order.",
+        "deleteInFlight": "Order is processing or being delivered and cannot be deleted."
       },
       "users": {
         "telegramId": "Telegram ID",

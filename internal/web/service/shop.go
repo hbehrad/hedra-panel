@@ -18,6 +18,7 @@ import (
 var (
 	ErrShopInsufficientBalance = errors.New("insufficient wallet balance")
 	ErrShopOrderNotPending     = errors.New("order is not awaiting this action")
+	ErrShopOrderInFlight       = errors.New("order cannot be deleted while it is being processed")
 	ErrShopNotOwner            = errors.New("client is not bound to this Telegram user")
 	ErrShopInvalidRenewal      = errors.New("client cannot be renewed by a ready plan")
 )
@@ -877,6 +878,42 @@ func (s *ShopService) RejectReceipt(orderID int) (*model.ShopOrder, bool, error)
 			Update("status", model.ShopSMSStatusRejected).Error
 	}
 	return &order, changed, err
+}
+
+// DeleteOrder permanently removes one order on an administrator's explicit
+// request. Processing/fulfilling rows are in flight and refused so a concurrent
+// delivery can never finish against a deleted order. A pending bank-SMS
+// receipt linked to the order is closed as rejected in the same transaction.
+func (s *ShopService) DeleteOrder(orderID int) (*model.ShopOrder, error) {
+	if orderID <= 0 {
+		return nil, errors.New("valid order id is required")
+	}
+	var order model.ShopOrder
+	err := s.db().Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, orderID).Error; err != nil {
+			return err
+		}
+		if order.Status == model.ShopStatusProcessing || order.Status == model.ShopStatusFulfilling || order.Status == "delivering" {
+			return ErrShopOrderInFlight
+		}
+		if err := tx.Model(&model.ShopSMSReceipt{}).
+			Where("order_id = ? AND status = ?", orderID, model.ShopSMSStatusPendingAdmin).
+			Update("status", model.ShopSMSStatusRejected).Error; err != nil {
+			return err
+		}
+		res := tx.Delete(&model.ShopOrder{}, orderID)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected != 1 {
+			return gorm.ErrRecordNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &order, nil
 }
 
 func invokeShopFulfillment(fulfill func(*model.ShopOrder) (bool, error), order *model.ShopOrder) (needRestart bool, err error) {

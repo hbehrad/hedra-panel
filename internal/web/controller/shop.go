@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
 )
 
 // ShopController exposes administrator-only shop configuration and commerce
@@ -23,6 +24,9 @@ func NewShopController(g *gin.RouterGroup) *ShopController {
 	g.POST("/plans", a.savePlan)
 	g.POST("/plans/delete/:id", a.deletePlan)
 	g.GET("/orders", a.listOrders)
+	g.POST("/orders/:id/approve", a.approveOrder)
+	g.POST("/orders/:id/reject", a.rejectOrder)
+	g.POST("/orders/:id/delete", a.deleteOrder)
 	g.GET("/users", a.listUsers)
 	g.POST("/users/balance", a.adjustBalance)
 	return a
@@ -92,6 +96,87 @@ func (a *ShopController) listOrders(c *gin.Context) {
 	}
 	orders, err := a.shop.ListOrders()
 	jsonObj(c, orders, err)
+}
+
+func shopOrderID(c *gin.Context) (int, bool) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		jsonObj(c, nil, errors.New("valid order id is required"))
+		return 0, false
+	}
+	return id, true
+}
+
+func (a *ShopController) approveOrder(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	id, ok := shopOrderID(c)
+	if !ok {
+		return
+	}
+	result, err := a.shop.ApproveReceipt(id)
+	if result != nil && result.NeedRestart {
+		(&service.XrayService{}).SetToNeedRestart()
+	}
+	if err != nil {
+		payload := gin.H{"delivered": false}
+		if result != nil && result.Order != nil {
+			payload["order"] = result.Order
+			payload["delivered"] = result.Delivered
+			go tgbot.NotifyShopOrderApprovalFailed(result.Order, err)
+		}
+		jsonObj(c, payload, err)
+		return
+	}
+	if result == nil || result.Order == nil {
+		jsonObj(c, nil, errors.New("order not found"))
+		return
+	}
+	if !result.Delivered {
+		jsonObj(c, gin.H{"order": result.Order, "delivered": false}, service.ErrShopOrderNotPending)
+		return
+	}
+	go tgbot.NotifyShopOrderApproved(result.Order)
+	jsonObj(c, gin.H{"order": result.Order, "delivered": true}, nil)
+}
+
+func (a *ShopController) rejectOrder(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	id, ok := shopOrderID(c)
+	if !ok {
+		return
+	}
+	order, changed, err := a.shop.RejectReceipt(id)
+	if err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	if !changed {
+		jsonObj(c, gin.H{"order": order, "rejected": false}, service.ErrShopOrderNotPending)
+		return
+	}
+	go tgbot.NotifyShopOrderRejected(order)
+	jsonObj(c, gin.H{"order": order, "rejected": true}, nil)
+}
+
+func (a *ShopController) deleteOrder(c *gin.Context) {
+	if !requireAdmin(c) {
+		return
+	}
+	id, ok := shopOrderID(c)
+	if !ok {
+		return
+	}
+	order, err := a.shop.DeleteOrder(id)
+	if err != nil {
+		jsonObj(c, nil, err)
+		return
+	}
+	go tgbot.NotifyShopOrderDeleted(order)
+	jsonObj(c, gin.H{"deleted": id, "order": order}, nil)
 }
 
 func (a *ShopController) listUsers(c *gin.Context) {
