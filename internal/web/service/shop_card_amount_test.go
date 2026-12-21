@@ -18,6 +18,12 @@ func TestRandomCardPayableAmountStaysBelowBase(t *testing.T) {
 	if got := randomCardPayableAmount(100_000, nil, func(int64) int64 { return 998 }); got != 99_001 {
 		t.Fatalf("maximum offset amount = %d, want 99001", got)
 	}
+	if got := randomCardPayableAmount(100_000, nil, func(int64) int64 { return 999 }); got != 99_000 {
+		t.Fatalf("1000 Toman offset amount = %d, want 99000", got)
+	}
+	if got := randomCardPayableAmount(100_000, map[int64]bool{99_999: true, 99_000: true}, func(int64) int64 { return 0 }); got < 99_000 || got >= 100_000 {
+		t.Fatalf("collision fallback exceeded the 1000 Toman cap: %d", got)
+	}
 
 	calls := 0
 	used := map[int64]bool{99_954: true}
@@ -40,6 +46,9 @@ func TestRandomCardPayableAmountStaysBelowBase(t *testing.T) {
 			}
 			if base > 1 && amount >= base {
 				t.Fatalf("base %d draw %d was not strictly downward: %d", base, draw, amount)
+			}
+			if base > 1 && base-amount > 1000 {
+				t.Fatalf("base %d draw %d discounted %d, more than 1000 Toman", base, draw, base-amount)
 			}
 		}
 	}

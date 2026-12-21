@@ -12,7 +12,7 @@ import (
 // stored on the order and used by the bank-SMS matcher, so a deposit can be
 // identified without guessing between same-priced orders.
 const (
-	shopCardMaxOffsetToman = int64(999)
+	shopCardMaxOffsetToman = int64(1000)
 	shopCardMinOffsetToman = int64(1)
 	shopCardRandomTries    = 64
 )
@@ -46,14 +46,15 @@ func randomCardPayableAmount(base int64, used map[int64]bool, nextInt64 func(int
 		}
 	}
 	// Every random draw collided (or the source misbehaved); scan downward
-	// deterministically so the amount still stays strictly below the base.
-	for offset := int64(1); offset < base; offset++ {
+	// deterministically but never exceed the capped discount, so a collision
+	// can never turn into a larger discount than the owner allowed.
+	for offset := int64(1); offset <= maxOffset; offset++ {
 		candidate := base - offset
 		if candidate > 0 && !used[candidate] {
 			return candidate
 		}
 	}
-	return base - 1
+	return base - maxOffset
 }
 
 // chooseCardPayableAmount generates a downward-adjusted amount and checks it
