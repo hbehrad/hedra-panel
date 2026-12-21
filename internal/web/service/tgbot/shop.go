@@ -234,7 +234,7 @@ func (t *Tgbot) screenShopWallet(chatID, userID int64, username, firstName strin
 // card number are wrapped in <code> so tapping either copies it in Telegram;
 // the instruction tells the buyer about both copy targets.
 func shopCardPaymentText(title string, amount int64, cardNumber, cardHolder, footer string) string {
-	body := fmt.Sprintf("%s\nمبلغ قابل پرداخت: <code>%d</code> تومان\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\n💡 با کلیک روی مبلغ، مبلغ کپی می‌شود و با کلیک روی شماره کارت، شماره کارت کپی می‌شود.",
+	body := fmt.Sprintf("%s\nمبلغ قابل پرداخت: <code>%d</code> تومان\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\n💡 با کلیک روی مبلغ، مبلغ کپی می‌شود و با کلیک روی شماره کارت، شماره کارت کپی می‌شود.\n⚠️ مبلغ را دقیقاً تا آخرین رقم واریز کنید؛ در غیر این صورت تأیید پرداخت به‌صورت خودکار انجام نمی‌شود و باید دستی بررسی شود.",
 		title, amount, html.EscapeString(cardNumber), html.EscapeString(cardHolder))
 	if footer != "" {
 		body += "\n\n" + footer

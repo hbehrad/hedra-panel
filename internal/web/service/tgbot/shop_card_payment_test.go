@@ -43,6 +43,8 @@ func assertCopyableCardPayment(t *testing.T, calls []apiCall, order *model.ShopO
 	for _, want := range []string{
 		"با کلیک روی مبلغ، مبلغ کپی می‌شود",
 		"با کلیک روی شماره کارت، شماره کارت کپی می‌شود",
+		"مبلغ را دقیقاً تا آخرین رقم واریز کنید",
+		"تأیید پرداخت به‌صورت خودکار انجام نمی‌شود",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("payment description is missing %q: %s", want, body)
