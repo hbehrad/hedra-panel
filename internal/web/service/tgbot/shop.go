@@ -230,6 +230,18 @@ func (t *Tgbot) screenShopWallet(chatID, userID int64, username, firstName strin
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
+// shopCardPaymentText builds the card-to-card payment screen. The amount and
+// card number are wrapped in <code> so tapping either copies it in Telegram;
+// the instruction tells the buyer about both copy targets.
+func shopCardPaymentText(title string, amount int64, cardNumber, cardHolder, footer string) string {
+	body := fmt.Sprintf("%s\nمبلغ قابل پرداخت: <code>%d</code> تومان\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\n💡 با کلیک روی مبلغ، مبلغ کپی می‌شود و با کلیک روی شماره کارت، شماره کارت کپی می‌شود.",
+		title, amount, html.EscapeString(cardNumber), html.EscapeString(cardHolder))
+	if footer != "" {
+		body += "\n\n" + footer
+	}
+	return body
+}
+
 func (t *Tgbot) startShopCardOrder(chatID int64, actor chatUser, request service.ShopOrderRequest) {
 	shops := &service.ShopService{}
 	config, err := shops.GetConfig()
@@ -244,8 +256,9 @@ func (t *Tgbot) startShopCardOrder(chatID int64, actor chatUser, request service
 		return
 	}
 	userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
-	body := fmt.Sprintf("🧾 <b>سفارش #%d</b>\nمبلغ قابل پرداخت: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.",
-		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+	body := shopCardPaymentText(fmt.Sprintf("🧾 <b>سفارش #%d</b>", order.Id),
+		order.AmountToman, config.CardNumber, config.CardHolder,
+		"پس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.")
 	t.cleanupShopMessages(chatID)
 	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 }
@@ -679,8 +692,9 @@ func (t *Tgbot) startShopCustomPayment(chatID int64, buyer telego.User, clientID
 	}
 	actor := chatUser{chatID: chatID, userID: buyer.ID}
 	userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
-	body := fmt.Sprintf("🧾 <b>سفارش افزایش حجم #%d</b>\nمبلغ قابل پرداخت: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.",
-		order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+	body := shopCardPaymentText(fmt.Sprintf("🧾 <b>سفارش افزایش حجم #%d</b>", order.Id),
+		order.AmountToman, config.CardNumber, config.CardHolder,
+		"پس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید.")
 	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 }
 

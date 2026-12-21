@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,6 +12,12 @@ import (
 )
 
 const vipadDepositSMS = "777.888.12192401.1+1,000,000\n09/27_08:11\nمانده: 55,578,065"
+
+// vipadSMSForToman builds a Vipad deposit SMS (amounts are in Rial) for an
+// exact Toman amount, matching the randomized card-order payable amount.
+func vipadSMSForToman(amountToman int64) string {
+	return fmt.Sprintf("777.888.12192401.1+%d\n09/27_08:11\nمانده: 55,578,065", amountToman*10)
+}
 
 func newSMSShop(t *testing.T, autoDeliver bool, unit string) (*ShopService, model.ShopPlan) {
 	t.Helper()
@@ -110,8 +117,12 @@ func TestSMSAmountToToman(t *testing.T) {
 func TestHandleBankSMSDeliversUniqueOrderOnce(t *testing.T) {
 	shops, plan := newSMSShop(t, true, "rial")
 	order := createCardOrderForSMS(t, shops, plan.Id, 501)
+	if order.AmountToman <= 0 || order.AmountToman >= 100_000 {
+		t.Fatalf("card order amount = %d, want a positive amount below 100000", order.AmountToman)
+	}
+	sms := vipadSMSForToman(order.AmountToman)
 
-	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	result, err := shops.HandleBankSMS(sms, "Vipad")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,11 +140,11 @@ func TestHandleBankSMSDeliversUniqueOrderOnce(t *testing.T) {
 	if err := database.GetDB().First(&receipt, result.Receipt.Id).Error; err != nil {
 		t.Fatal(err)
 	}
-	if receipt.Status != model.ShopSMSStatusDelivered || receipt.OrderId != order.Id || receipt.AmountToman != 100_000 || receipt.AmountRial != 1_000_000 || receipt.BalanceRial != 55_578_065 {
+	if receipt.Status != model.ShopSMSStatusDelivered || receipt.OrderId != order.Id || receipt.AmountToman != order.AmountToman || receipt.AmountRial != order.AmountToman*10 || receipt.BalanceRial != 55_578_065 {
 		t.Fatalf("receipt = %+v", receipt)
 	}
 
-	dup, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	dup, err := shops.HandleBankSMS(sms, "Vipad")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +164,14 @@ func TestHandleBankSMSAmbiguousNeedsAdminChoice(t *testing.T) {
 	shops, plan := newSMSShop(t, true, "rial")
 	first := createCardOrderForSMS(t, shops, plan.Id, 601)
 	second := createCardOrderForSMS(t, shops, plan.Id, 602)
+	// Force two pending orders to share one exact amount to exercise the
+	// ambiguous path; normal creation keeps them distinct.
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", second.Id).
+		UpdateColumn("amount_toman", first.AmountToman).Error; err != nil {
+		t.Fatal(err)
+	}
 
-	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	result, err := shops.HandleBankSMS(vipadSMSForToman(first.AmountToman), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +212,7 @@ func TestHandleBankSMSManualApprovalPath(t *testing.T) {
 	shops, plan := newSMSShop(t, false, "rial")
 	order := createCardOrderForSMS(t, shops, plan.Id, 701)
 
-	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	result, err := shops.HandleBankSMS(vipadSMSForToman(order.AmountToman), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +243,7 @@ func TestHandleBankSMSManualApprovalPath(t *testing.T) {
 func TestHandleBankSMSRejectMarksReceiptRejected(t *testing.T) {
 	shops, plan := newSMSShop(t, false, "rial")
 	order := createCardOrderForSMS(t, shops, plan.Id, 702)
-	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	result, err := shops.HandleBankSMS(vipadSMSForToman(order.AmountToman), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +269,7 @@ func TestHandleBankSMSIgnoresOrdersOutsideWindow(t *testing.T) {
 	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", order.Id).Update("created_at", old).Error; err != nil {
 		t.Fatal(err)
 	}
-	result, err := shops.HandleBankSMS(vipadDepositSMS, "")
+	result, err := shops.HandleBankSMS(vipadSMSForToman(order.AmountToman), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,12 +285,38 @@ func TestHandleBankSMSIgnoresOrdersOutsideWindow(t *testing.T) {
 func TestHandleBankSMSUsesConfiguredTomanUnit(t *testing.T) {
 	shops, plan := newSMSShop(t, true, "toman")
 	order := createCardOrderForSMS(t, shops, plan.Id, 901)
-	result, err := shops.HandleBankSMS("777.888.12192401.1+100,000\n09/27_08:11", "")
+	result, err := shops.HandleBankSMS(fmt.Sprintf("777.888.12192401.1+%d\n09/27_08:11", order.AmountToman), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Outcome != SMSOutcomeDelivered || result.Order.Id != order.Id || result.Receipt.AmountRial != 1_000_000 {
+	if result.Outcome != SMSOutcomeDelivered || result.Order.Id != order.Id || result.Receipt.AmountRial != order.AmountToman*10 {
 		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestHandleBankSMSRejectsBasePriceAndMatchesRandomCardAmount(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 902)
+	if order.AmountToman >= 100_000 {
+		t.Fatalf("card amount %d was not adjusted below the base price", order.AmountToman)
+	}
+	baseResult, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if baseResult.Outcome != SMSOutcomeUnmatched {
+		t.Fatalf("base-price SMS must not match randomized order: %+v", baseResult)
+	}
+	afterBase, err := shops.GetOrder(order.Id)
+	if err != nil || afterBase.Status != model.ShopStatusAwaitingReceipt || afterBase.PaidAt != 0 {
+		t.Fatalf("unmatched base SMS touched order: %+v, %v", afterBase, err)
+	}
+	exactResult, err := shops.HandleBankSMS(vipadSMSForToman(order.AmountToman), "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exactResult.Outcome != SMSOutcomeDelivered || exactResult.Order == nil || exactResult.Order.Id != order.Id {
+		t.Fatalf("exact randomized-amount SMS did not match: %+v", exactResult)
 	}
 }
 
@@ -379,7 +422,7 @@ func TestDuplicateCardOrderReplacesAwaitingUnpaidPrevious(t *testing.T) {
 	}
 
 	// The forwarded SMS now matches the single current order without ambiguity.
-	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	result, err := shops.HandleBankSMS(vipadSMSForToman(second.AmountToman), "Vipad")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,6 +485,9 @@ func TestDuplicateTopupOrderReplacesSameAmountPrevious(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if first.BasePriceToman != 50_000 || first.AmountToman <= 0 || first.AmountToman >= 50_000 {
+		t.Fatalf("first topup = base %d amount %d, want randomized below 50000", first.BasePriceToman, first.AmountToman)
+	}
 	otherAmount, err := shops.CreateTopupOrder(801, "buyer", "Buyer", 75_000)
 	if err != nil {
 		t.Fatal(err)
@@ -458,5 +504,8 @@ func TestDuplicateTopupOrderReplacesSameAmountPrevious(t *testing.T) {
 	}
 	if _, err := shops.GetOrder(second.Id); err != nil {
 		t.Fatalf("new topup missing: %v", err)
+	}
+	if second.BasePriceToman != 50_000 || second.AmountToman <= 0 || second.AmountToman >= 50_000 {
+		t.Fatalf("second topup = base %d amount %d, want randomized below 50000", second.BasePriceToman, second.AmountToman)
 	}
 }

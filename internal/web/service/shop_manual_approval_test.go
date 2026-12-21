@@ -16,20 +16,23 @@ func TestApproveOrderManuallyDeliversAwaitingReceiptOrder(t *testing.T) {
 	if order.Status != model.ShopStatusAwaitingReceipt || order.PaidAt != 0 {
 		t.Fatalf("new card order = %+v", order)
 	}
+	if order.BasePriceToman != 60_000 || order.AmountToman <= 0 || order.AmountToman >= 60_000 {
+		t.Fatalf("topup = base %d amount %d, want randomized below 60000", order.BasePriceToman, order.AmountToman)
+	}
 	result, err := shops.ApproveOrderManually(order.Id)
 	if err != nil || result == nil || !result.Delivered || result.Order.Status != model.ShopStatusCompleted {
 		t.Fatalf("manual approve = %+v, %v", result, err)
 	}
 	user, err := shops.GetUser(950)
-	if err != nil || user.BalanceToman != 60_000 {
-		t.Fatalf("buyer wallet = %+v, %v", user, err)
+	if err != nil || user.BalanceToman != order.AmountToman {
+		t.Fatalf("buyer wallet = %+v, want paid amount %d, err %v", user, order.AmountToman, err)
 	}
 	again, err := shops.ApproveOrderManually(order.Id)
 	if err != nil || again == nil || again.Delivered {
 		t.Fatalf("repeated manual approve = %+v, %v", again, err)
 	}
 	user, err = shops.GetUser(950)
-	if err != nil || user.BalanceToman != 60_000 {
+	if err != nil || user.BalanceToman != order.AmountToman {
 		t.Fatalf("repeated manual approval credited twice: %+v, %v", user, err)
 	}
 }

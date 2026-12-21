@@ -122,8 +122,9 @@ func (t *Tgbot) startShopTopupMethod(chatID int64, buyer telego.User, amount int
 	case model.ShopPaymentCard:
 		actor := chatUser{chatID: chatID, userID: buyer.ID}
 		userStateMgr.set(actor, shopReceiptState+strconv.Itoa(order.Id))
-		body := fmt.Sprintf("🧾 <b>سفارش شارژ کیف پول #%d</b>\nمبلغ: <b>%d تومان</b>\n\nشماره کارت:\n<code>%s</code>\nبه نام: %s\n\nپس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید. پس از تأیید مدیر، کیف پول شما شارژ می‌شود.",
-			order.Id, order.AmountToman, html.EscapeString(config.CardNumber), html.EscapeString(config.CardHolder))
+		body := shopCardPaymentText(fmt.Sprintf("🧾 <b>سفارش شارژ کیف پول #%d</b>", order.Id),
+			order.AmountToman, config.CardNumber, config.CardHolder,
+			"پس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید. پس از تأیید مدیر، کیف پول شما شارژ می‌شود.")
 		t.cleanupShopMessages(chatID)
 		t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 	case model.ShopPaymentStars:

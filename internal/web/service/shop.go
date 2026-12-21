@@ -577,7 +577,12 @@ func deleteAwaitingCardDuplicates(tx *gorm.DB, order *model.ShopOrder, beforeID 
 		Where("buyer_telegram_id = ? AND payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
 			order.BuyerTelegramID, model.ShopPaymentCard, model.ShopStatusAwaitingReceipt)
 	if order.Type == model.ShopOrderTypeTopup {
-		q = q.Where("type = ? AND amount_toman = ?", order.Type, order.AmountToman)
+		requested := order.BasePriceToman
+		if requested <= 0 {
+			requested = order.AmountToman
+		}
+		q = q.Where("type = ? AND (base_price_toman = ? OR (base_price_toman = 0 AND amount_toman = ?))",
+			order.Type, requested, requested)
 	} else {
 		q = q.Where("type = ? AND plan_id = ? AND client_id = ?", order.Type, order.PlanId, order.ClientId)
 	}
@@ -605,7 +610,11 @@ func (s *ShopService) CleanupSupersededCardOrders() (int64, error) {
 		q := s.db().Model(&model.ShopOrder{}).
 			Where("id > ? AND buyer_telegram_id = ? AND type = ?", old.Id, old.BuyerTelegramID, old.Type)
 		if old.Type == model.ShopOrderTypeTopup {
-			q = q.Where("amount_toman = ?", old.AmountToman)
+			requested := old.BasePriceToman
+			if requested <= 0 {
+				requested = old.AmountToman
+			}
+			q = q.Where("(base_price_toman = ? OR (base_price_toman = 0 AND amount_toman = ?))", requested, requested)
 		} else {
 			q = q.Where("plan_id = ? AND client_id = ?", old.PlanId, old.ClientId)
 		}
@@ -699,6 +708,11 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 			if _, err := deleteAwaitingCardDuplicates(tx, order, 0); err != nil {
 				return err
 			}
+			cardAmount, err := chooseCardPayableAmount(tx, quote.AmountToman)
+			if err != nil {
+				return err
+			}
+			order.AmountToman = cardAmount
 		}
 		if request.PaymentMethod == model.ShopPaymentWallet && order.AmountToman > 0 {
 			res := tx.Model(&model.ShopUser{}).

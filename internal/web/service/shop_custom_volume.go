@@ -139,6 +139,13 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 			return err
 		}
 		order.ShopUserId = user.Id
+		if paymentMethod == model.ShopPaymentCard {
+			cardAmount, err := chooseCardPayableAmount(tx, amount)
+			if err != nil {
+				return err
+			}
+			order.AmountToman = cardAmount
+		}
 		if paymentMethod == model.ShopPaymentWallet && amount > 0 {
 			res := tx.Model(&model.ShopUser{}).
 				Where("id = ? AND balance_toman >= ?", user.Id, amount).

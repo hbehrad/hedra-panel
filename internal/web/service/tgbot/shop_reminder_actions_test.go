@@ -119,8 +119,8 @@ func TestShopManualApproveCallbackRequiresConfirmationThenDelivers(t *testing.T)
 		t.Fatalf("manual approval did not complete order: %+v, %v", stored, err)
 	}
 	user, err := (&service.ShopService{}).GetUser(71)
-	if err != nil || user.BalanceToman != 90_000 {
-		t.Fatalf("manual approval did not credit buyer: %+v, %v", user, err)
+	if err != nil || user.BalanceToman != order.AmountToman {
+		t.Fatalf("manual approval did not credit buyer: %+v, want paid amount %d, err %v", user, order.AmountToman, err)
 	}
 	if len(buyerMessages(calls(), "71")) == 0 {
 		t.Fatal("manual approval did not notify the buyer")

@@ -38,6 +38,23 @@ func TestCustomVolumeQuoteAndWalletPurchase(t *testing.T) {
 	}
 }
 
+func TestCustomVolumeCardOrderUsesRandomDownwardAmount(t *testing.T) {
+	setupBulkDB(t)
+	expiry := time.Now().Add(10 * 24 * time.Hour).UnixMilli()
+	record := &model.ClientRecord{Email: "card-custom", TgID: 43, Enable: true, TotalGB: 2 * 1024, ExpiryTime: expiry}
+	if err := database.GetDB().Create(record).Error; err != nil {
+		t.Fatal(err)
+	}
+	shops := &ShopService{}
+	order, err := shops.CreateCustomVolumeOrder(43, "", "", record.Id, 3, model.ShopPaymentCard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if order.BasePriceToman != 15000 || order.AmountToman <= 0 || order.AmountToman >= 15000 {
+		t.Fatalf("custom card order = base %d amount %d, want randomized below 15000", order.BasePriceToman, order.AmountToman)
+	}
+}
+
 func TestCustomVolumeStartsThirtyDayWindowAndRevivesExpiredService(t *testing.T) {
 	now := time.Now().UnixMilli()
 	oldExpiry := now + 86400000

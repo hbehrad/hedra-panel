@@ -11,6 +11,9 @@ func TestWalletTopupCreditsExactlyOnceAfterReceiptApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if order.BasePriceToman != 50000 || order.AmountToman <= 0 || order.AmountToman >= 50000 {
+		t.Fatalf("topup = base %d amount %d, want randomized below 50000", order.BasePriceToman, order.AmountToman)
+	}
 	if _, _, err := shops.AttachReceipt(order.Id, order.BuyerTelegramID, "receipt-photo", order.BuyerTelegramID, 123); err != nil {
 		t.Fatal(err)
 	}
@@ -19,16 +22,16 @@ func TestWalletTopupCreditsExactlyOnceAfterReceiptApproval(t *testing.T) {
 		t.Fatalf("top-up approval failed: %+v, %v", result, err)
 	}
 	user, err := shops.GetUser(order.BuyerTelegramID)
-	if err != nil || user.BalanceToman != 50000 {
-		t.Fatalf("wallet balance = %d, want 50000 (err=%v)", user.BalanceToman, err)
+	if err != nil || user.BalanceToman != order.AmountToman {
+		t.Fatalf("wallet balance = %d, want paid amount %d (err=%v)", user.BalanceToman, order.AmountToman, err)
 	}
 	again, err := shops.ApproveReceipt(order.Id)
 	if err != nil || again == nil || again.Delivered {
 		t.Fatalf("repeated approval was not idempotent: %+v, %v", again, err)
 	}
 	user, _ = shops.GetUser(order.BuyerTelegramID)
-	if user.BalanceToman != 50000 {
-		t.Fatalf("second approval changed balance to %d", user.BalanceToman)
+	if user.BalanceToman != order.AmountToman {
+		t.Fatalf("second approval changed balance to %d, want %d", user.BalanceToman, order.AmountToman)
 	}
 }
 

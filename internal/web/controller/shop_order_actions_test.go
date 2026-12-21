@@ -59,8 +59,8 @@ func TestShopOrderApproveActionDeliversTopup(t *testing.T) {
 		t.Fatalf("approved order = %+v, %v", stored, err)
 	}
 	user, err := shops.GetUser(8101)
-	if err != nil || user.BalanceToman != 50_000 {
-		t.Fatalf("buyer wallet = %+v, %v", user, err)
+	if err != nil || user.BalanceToman != order.AmountToman {
+		t.Fatalf("buyer wallet = %+v, want paid amount %d, err %v", user, order.AmountToman, err)
 	}
 	if reply := callShopAction(t, router, path); reply["success"] != false {
 		t.Fatalf("second approve reply = %+v", reply)

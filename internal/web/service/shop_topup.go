@@ -36,6 +36,7 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 		BuyerUsername:   username,
 		BuyerFirstName:  firstName,
 		PlanName:        "Wallet top-up",
+		BasePriceToman:  amountToman,
 		AmountToman:     amountToman,
 		Type:            model.ShopOrderTypeTopup,
 		PaymentMethod:   paymentMethod,
@@ -62,6 +63,11 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 			if _, err := deleteAwaitingCardDuplicates(tx, order, 0); err != nil {
 				return err
 			}
+			cardAmount, err := chooseCardPayableAmount(tx, amountToman)
+			if err != nil {
+				return err
+			}
+			order.AmountToman = cardAmount
 		}
 		return tx.Create(order).Error
 	})

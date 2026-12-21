@@ -42,8 +42,8 @@ func TestShopApproveCallbackWithoutMessageApprovesTopup(t *testing.T) {
 		t.Fatalf("approved order = %+v, %v", stored, err)
 	}
 	user, err := shops.GetUser(55)
-	if err != nil || user.BalanceToman != 25000 {
-		t.Fatalf("buyer wallet = %+v, %v", user, err)
+	if err != nil || user.BalanceToman != order.AmountToman {
+		t.Fatalf("buyer wallet = %+v, want paid amount %d, err %v", user, order.AmountToman, err)
 	}
 	got := calls()
 	if countMethod(got, "answerCallbackQuery") == 0 {
