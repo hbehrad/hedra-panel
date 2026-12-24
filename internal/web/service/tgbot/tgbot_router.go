@@ -254,6 +254,14 @@ func (t *Tgbot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Upda
 				t.addClient(message.Chat.ID, draft, t.BuildClientDraftMessage(draft))
 			}
 		} else {
+			// A receipt photo/document must never be dropped just because the
+			// in-memory conversation state was lost (restart, expiry, or another
+			// button). Match it to the buyer's latest card order or forward it as
+			// an orphan receipt for the admins to review.
+			if len(message.Photo) > 0 || message.Document != nil {
+				t.handleShopReceipt(&message, actor, "")
+				return nil
+			}
 			if message.UsersShared != nil {
 				if checkAdmin(message.From.ID) {
 					for _, sharedUser := range message.UsersShared.Users {

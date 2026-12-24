@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -829,65 +830,326 @@ func (t *Tgbot) handleShopAddOld(message *telego.Message, actor chatUser) {
 	}
 }
 
+func shopReceiptFile(message *telego.Message) (fileID string, isPhoto bool) {
+	if message == nil {
+		return "", false
+	}
+	if len(message.Photo) > 0 {
+		return message.Photo[len(message.Photo)-1].FileID, true
+	}
+	if message.Document != nil {
+		return message.Document.FileID, false
+	}
+	return "", false
+}
+
+func shopOrderStatusLabel(status string) string {
+	switch status {
+	case model.ShopStatusAwaitingPayment:
+		return "در انتظار پرداخت"
+	case model.ShopStatusAwaitingReceipt:
+		return "در انتظار رسید"
+	case model.ShopStatusPendingReview:
+		return "در انتظار بررسی"
+	case model.ShopStatusProcessing:
+		return "در حال پردازش"
+	case model.ShopStatusFulfilling:
+		return "در حال تحویل"
+	case model.ShopStatusCompleted:
+		return "تکمیل‌شده"
+	case model.ShopStatusRejected:
+		return "ردشده"
+	case model.ShopStatusFailed:
+		return "ناموفق"
+	default:
+		if strings.TrimSpace(status) == "" {
+			return "—"
+		}
+		return html.EscapeString(status)
+	}
+}
+
+func shopOrderTypeLabel(orderType string) string {
+	switch orderType {
+	case model.ShopOrderTypePurchase:
+		return "خرید"
+	case model.ShopOrderTypeRenew:
+		return "تمدید / افزایش حجم"
+	case model.ShopOrderTypeTopup:
+		return "شارژ کیف پول"
+	case model.ShopOrderTypeTrial:
+		return "تست رایگان"
+	default:
+		if strings.TrimSpace(orderType) == "" {
+			return "—"
+		}
+		return html.EscapeString(orderType)
+	}
+}
+
 func (t *Tgbot) handleShopReceipt(message *telego.Message, actor chatUser, state string) {
-	orderID, err := strconv.Atoi(strings.TrimPrefix(state, shopReceiptState))
-	if err != nil || orderID <= 0 || message.From == nil {
+	requestedID, _ := strconv.Atoi(strings.TrimPrefix(state, shopReceiptState))
+	if message.From == nil {
 		userStateMgr.clear(actor)
 		return
 	}
-	fileID := ""
-	if len(message.Photo) > 0 {
-		fileID = message.Photo[len(message.Photo)-1].FileID
-	} else if message.Document != nil {
-		fileID = message.Document.FileID
-	}
+	fileID, isPhoto := shopReceiptFile(message)
 	if fileID == "" {
 		t.sendNotice(message.Chat.ID, "لطفاً رسید را به صورت عکس یا فایل ارسال کنید.")
 		return
 	}
 	shops := &service.ShopService{}
-	order, changed, err := shops.AttachReceipt(orderID, message.From.ID, fileID, message.Chat.ID, message.MessageID)
+	var order *model.ShopOrder
+	var attachErr error
+	changed := false
+	tryOrder := func(id int) bool {
+		if id <= 0 {
+			return false
+		}
+		got, didChange, err := shops.AttachReceipt(id, message.From.ID, fileID, message.Chat.ID, message.MessageID)
+		switch {
+		case err == nil:
+			order, changed, attachErr = got, didChange, nil
+			return true
+		case errors.Is(err, service.ErrShopOrderNotPending):
+			// The buyer owns this card order but it is already closed: still
+			// hand the photo to the admins so they can review the payment.
+			if got != nil && got.Id > 0 {
+				order, changed, attachErr = got, false, err
+				return true
+			}
+			return false
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			return false
+		default:
+			logger.Warningf("Failed to attach receipt to shop order %d: %v", id, err)
+			return false
+		}
+	}
+
+	found := tryOrder(requestedID)
+	if !found {
+		// The in-memory conversation state is lost on restart, after an hour,
+		// or when the buyer taps another button. Match the buyer's latest card
+		// order instead of silently dropping the receipt photo.
+		latest, err := shops.LatestCardOrderForReceipt(message.From.ID, time.Now().UnixMilli())
+		if err == nil && latest != nil && latest.Id > 0 {
+			found = tryOrder(latest.Id)
+		} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			logger.Warning("Failed to find a card order for a receipt:", err)
+		}
+	}
 	userStateMgr.clear(actor)
-	if err != nil {
-		t.sendNotice(message.Chat.ID, "ثبت رسید ناموفق بود: "+html.EscapeString(err.Error()))
+
+	if !found {
+		// Even without a matching order the photo must reach the admins: they
+		// can identify the buyer from the caption and review it manually.
+		sent := t.forwardShopReceipt(nil, message, fileID, isPhoto, "")
+		if sent > 0 {
+			t.sendNotice(message.Chat.ID, "رسید دریافت شد و برای مدیر ارسال گردید. سفارش مرتبطی پیدا نشد؛ مدیر به‌صورت دستی بررسی می‌کند.")
+		} else {
+			logger.Warningf("Shop receipt from buyer %d could not be delivered to any admin", message.From.ID)
+			t.sendNotice(message.Chat.ID, "رسید دریافت شد اما ارسال آن به مدیر در این لحظه ناموفق بود. لطفاً کمی بعد دوباره ارسال کنید.")
+		}
 		return
 	}
-	if !changed {
+
+	if attachErr == nil && !changed {
 		t.sendNotice(message.Chat.ID, "رسید این سفارش قبلاً ثبت شده است.")
 		return
 	}
-	t.forwardShopReceipt(order, message)
+	if errors.Is(attachErr, service.ErrShopOrderNotPending) &&
+		order.ReceiptFileID == fileID && order.ReceiptMessageID == message.MessageID {
+		t.sendNotice(message.Chat.ID, fmt.Sprintf("رسید این سفارش قبلاً ثبت شده است. وضعیت فعلی: %s.", shopOrderStatusLabel(order.Status)))
+		return
+	}
+
+	note := ""
+	if errors.Is(attachErr, service.ErrShopOrderNotPending) {
+		note = fmt.Sprintf("⚠️ این سفارش دیگر در انتظار رسید نیست (وضعیت: %s)؛ رسید خریدار فقط برای اطلاع مدیر ارسال شد.", shopOrderStatusLabel(order.Status))
+	} else if order.SmsReceiptId > 0 {
+		note = "ℹ️ این سفارش از طریق پیامک بانکی تأیید شده بود؛ عکس رسید ارسالی خریدار نیز برای بررسی پیوست شد."
+	}
+	sent := t.forwardShopReceipt(order, message, fileID, isPhoto, note)
+	if sent == 0 {
+		logger.Errorf("Shop receipt was recorded for order %d but could not be delivered to any admin", order.Id)
+		t.sendNotice(message.Chat.ID, fmt.Sprintf("رسید سفارش #%d ثبت شد، اما ارسال آن به مدیر در این لحظه ناموفق بود. سفارش در فهرست بررسی مدیر قرار دارد.", order.Id))
+		return
+	}
+	if errors.Is(attachErr, service.ErrShopOrderNotPending) {
+		t.sendNotice(message.Chat.ID, fmt.Sprintf("رسید سفارش #%d برای مدیر ارسال شد. وضعیت فعلی سفارش: %s.", order.Id, shopOrderStatusLabel(order.Status)))
+		return
+	}
 	t.sendNotice(message.Chat.ID, fmt.Sprintf("رسید سفارش #%d ثبت شد و برای مدیر ارسال گردید. نتیجه بررسی اطلاع داده می‌شود.", order.Id))
 }
 
-func (t *Tgbot) forwardShopReceipt(order *model.ShopOrder, source *telego.Message) {
-	bot := liveBot()
-	if bot == nil || order == nil {
-		return
+func shopReceiptCaption(order *model.ShopOrder, source *telego.Message, note string) string {
+	if order == nil {
+		buyer := "خریدار"
+		buyerID := int64(0)
+		if source != nil && source.From != nil {
+			if name := strings.TrimSpace(source.From.FirstName); name != "" {
+				buyer = html.EscapeString(name)
+			}
+			buyerID = source.From.ID
+		}
+		return fmt.Sprintf("🧾 رسید بدون سفارش مرتبط\nخریدار: %s (%d)\nعکس یا فایل رسید از خریدار دریافت شد.", buyer, buyerID)
 	}
-	caption := fmt.Sprintf("🧾 رسید سفارش #%d\nخریدار: %s (%d)\nپلن: %s\nنوع: %s\nمبلغ: %d تومان\nتخفیف: %d%%",
-		order.Id, html.EscapeString(order.BuyerFirstName), order.BuyerTelegramID,
-		html.EscapeString(order.PlanName), order.Type, order.AmountToman, order.DiscountPercent)
-	markup := tu.InlineKeyboard(tu.InlineKeyboardRow(
+	buyer := strings.TrimSpace(html.EscapeString(order.BuyerFirstName))
+	if buyer == "" {
+		buyer = "—"
+	}
+	plan := strings.TrimSpace(html.EscapeString(order.PlanName))
+	if plan == "" {
+		plan = "—"
+	}
+	caption := fmt.Sprintf("🧾 رسید سفارش #%d\nخریدار: %s (%d)\nپلن: %s\nنوع: %s\nمبلغ: %d تومان\nتخفیف: %d%%\nوضعیت: %s",
+		order.Id, buyer, order.BuyerTelegramID, plan, shopOrderTypeLabel(order.Type),
+		order.AmountToman, order.DiscountPercent, shopOrderStatusLabel(order.Status))
+	if note != "" {
+		caption += "\n" + note
+	}
+	return caption
+}
+
+func shopReceiptReplyMarkup(order *model.ShopOrder) telego.ReplyMarkup {
+	if order == nil || order.Status != model.ShopStatusPendingReview {
+		return nil
+	}
+	return tu.InlineKeyboard(tu.InlineKeyboardRow(
 		tu.InlineKeyboardButton("✅ تأیید و تحویل").WithCallbackData(fmt.Sprintf("shop_approve:%d", order.Id)),
 		tu.InlineKeyboardButton("❌ رد رسید").WithCallbackData(fmt.Sprintf("shop_reject:%d", order.Id)),
 	))
-	for _, adminID := range adminSnapshot() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+}
+
+// sendShopReceiptToAdmin delivers the actual receipt to one administrator.
+// Sending by file_id is tried first because it does not depend on the buyer's
+// message staying in their chat; then CopyMessage, then a text alert so the
+// review buttons are never lost silently.
+type receiptAdminTarget struct {
+	chatID   int64
+	threadID int
+}
+
+// receiptAdminTargets returns the configured admins for receipt delivery. The
+// in-memory list is written when the bot starts; if it is empty (for example a
+// settings change that has not restarted this instance yet) read the same
+// tgBotChatId setting directly so a receipt is never silently dropped.
+func (t *Tgbot) receiptAdminTargets() []receiptAdminTarget {
+	tgBotMutex.Lock()
+	ids := slices.Clone(adminIds)
+	topics := make(map[int64]int, len(adminTopics))
+	for chatID, topic := range adminTopics {
+		topics[chatID] = topic
+	}
+	tgBotMutex.Unlock()
+	if len(ids) == 0 {
+		raw, err := t.settingService.GetTgBotChatId()
+		if err != nil || strings.TrimSpace(raw) == "" {
+			return nil
+		}
+		parsed, parsedTopics, err := parseAdminChats(raw)
+		if err != nil {
+			logger.Warningf("Failed to parse tgBotChatId for receipt delivery: %v", err)
+			return nil
+		}
+		ids = parsed
+		if len(topics) == 0 {
+			topics = parsedTopics
+		}
+	}
+	targets := make([]receiptAdminTarget, 0, len(ids))
+	for _, chatID := range ids {
+		targets = append(targets, receiptAdminTarget{chatID: chatID, threadID: topics[chatID]})
+	}
+	return targets
+}
+
+func sendShopReceiptToAdmin(bot *telego.Bot, adminID int64, threadID int, source *telego.Message, fileID string, isPhoto bool, caption string, markup telego.ReplyMarkup) int {
+	if isPhoto {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		sent, err := bot.SendPhoto(ctx, &telego.SendPhotoParams{
+			ChatID: tu.ID(adminID), MessageThreadID: threadID,
+			Photo: tu.FileFromID(fileID), Caption: caption, ParseMode: "HTML", ReplyMarkup: markup,
+		})
+		cancel()
+		if err == nil && sent != nil {
+			return sent.MessageID
+		}
+		logger.Warningf("Failed to send shop receipt photo to admin %d: %v", adminID, err)
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		sent, err := bot.SendDocument(ctx, &telego.SendDocumentParams{
+			ChatID: tu.ID(adminID), MessageThreadID: threadID,
+			Document: tu.FileFromID(fileID), Caption: caption, ParseMode: "HTML", ReplyMarkup: markup,
+		})
+		cancel()
+		if err == nil && sent != nil {
+			return sent.MessageID
+		}
+		logger.Warningf("Failed to send shop receipt document to admin %d: %v", adminID, err)
+	}
+
+	if source != nil && source.Chat.ID != 0 && source.MessageID > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		sent, err := bot.CopyMessage(ctx, &telego.CopyMessageParams{
-			ChatID: tu.ID(adminID), MessageThreadID: adminTopic(adminID),
+			ChatID: tu.ID(adminID), MessageThreadID: threadID,
 			FromChatID: tu.ID(source.Chat.ID), MessageID: source.MessageID,
 			Caption: caption, ParseMode: "HTML", ReplyMarkup: markup,
 		})
 		cancel()
-		if err != nil {
-			logger.Warning("Failed to forward shop receipt to admin ", adminID, ": ", err)
+		if err == nil && sent != nil {
+			return sent.MessageID
+		}
+		logger.Warningf("Failed to copy shop receipt to admin %d: %v", adminID, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	sent, err := bot.SendMessage(ctx, &telego.SendMessageParams{
+		ChatID: tu.ID(adminID), MessageThreadID: threadID,
+		Text:      caption + "\n\n⚠️ ارسال عکس یا فایل رسید در این لحظه ممکن نشد؛ لطفاً رسید را در چت خریدار بررسی کنید.",
+		ParseMode: "HTML", ReplyMarkup: markup,
+	})
+	cancel()
+	if err == nil && sent != nil {
+		return sent.MessageID
+	}
+	logger.Errorf("Failed to deliver shop receipt alert to admin %d: %v", adminID, err)
+	return 0
+}
+
+func (t *Tgbot) forwardShopReceipt(order *model.ShopOrder, source *telego.Message, fileID string, isPhoto bool, note string) int {
+	bot := liveBot()
+	if bot == nil || source == nil {
+		logger.Warning("Cannot forward a shop receipt: Telegram bot is not connected")
+		return 0
+	}
+	admins := t.receiptAdminTargets()
+	if len(admins) == 0 {
+		orderID := 0
+		if order != nil {
+			orderID = order.Id
+		}
+		logger.Warningf("Cannot forward shop receipt for order %d: no admin chat is configured", orderID)
+		return 0
+	}
+	caption := shopReceiptCaption(order, source, note)
+	markup := shopReceiptReplyMarkup(order)
+	sentCount := 0
+	for _, admin := range admins {
+		messageID := sendShopReceiptToAdmin(bot, admin.chatID, admin.threadID, source, fileID, isPhoto, caption, markup)
+		if messageID <= 0 {
 			continue
 		}
-		if sent != nil {
-			t.trackOrderMessage(order.Id, adminID, sent.MessageID, "receipt_review")
+		if order != nil && order.Id > 0 {
+			t.trackOrderMessage(order.Id, admin.chatID, messageID, "receipt_review")
 		}
+		sentCount++
 	}
+	if sentCount == 0 {
+		logger.Errorf("Failed to forward shop receipt to all %d configured admin chats", len(admins))
+	}
+	return sentCount
 }
 
 // clearShopReviewMarkup removes the approve/reject buttons after a decision.

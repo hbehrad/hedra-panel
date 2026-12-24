@@ -736,8 +736,11 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 	return order, nil
 }
 
-// AttachReceipt moves only the buyer's own awaiting order into review. File IDs
-// and message IDs are metadata only; price and fulfillment come from the order.
+// AttachReceipt records the latest receipt on the buyer's own card order. An
+// awaiting order moves into review; an order already in review (for example one
+// an SMS confirmed before the buyer sent the photo) keeps its status but still
+// stores and reports the new receipt. A closed order returns ErrShopOrderNotPending
+// with the order filled in so the caller can still show the receipt to an admin.
 func (s *ShopService) AttachReceipt(orderID int, buyerTelegramID int64, fileID string, chatID int64, messageID int) (*model.ShopOrder, bool, error) {
 	if strings.TrimSpace(fileID) == "" || messageID <= 0 {
 		return nil, false, errors.New("a receipt photo or document is required")
@@ -752,19 +755,23 @@ func (s *ShopService) AttachReceipt(orderID int, buyerTelegramID int64, fileID s
 		if order.PaymentMethod != model.ShopPaymentCard {
 			return errors.New("only card orders accept receipts")
 		}
-		if order.Status == model.ShopStatusPendingReview {
-			return nil
-		}
-		if order.Status != model.ShopStatusAwaitingReceipt {
+		if order.Status != model.ShopStatusAwaitingReceipt && order.Status != model.ShopStatusPendingReview {
 			return ErrShopOrderNotPending
 		}
-		res := tx.Model(&model.ShopOrder{}).
-			Where("id = ? AND status = ?", order.Id, model.ShopStatusAwaitingReceipt).
-			Updates(map[string]any{
-				"status": model.ShopStatusPendingReview, "receipt_file_id": fileID,
-				"receipt_chat_id": chatID, "receipt_message_id": messageID,
-				"updated_at": time.Now().UnixMilli(),
-			})
+		if order.Status == model.ShopStatusPendingReview &&
+			order.ReceiptFileID == fileID && order.ReceiptChatID == chatID && order.ReceiptMessageID == messageID {
+			return nil
+		}
+		updates := map[string]any{
+			"receipt_file_id": fileID, "receipt_chat_id": chatID,
+			"receipt_message_id": messageID, "updated_at": time.Now().UnixMilli(),
+		}
+		query := tx.Model(&model.ShopOrder{}).Where("id = ?", order.Id)
+		if order.Status == model.ShopStatusAwaitingReceipt {
+			updates["status"] = model.ShopStatusPendingReview
+			query = query.Where("status = ?", model.ShopStatusAwaitingReceipt)
+		}
+		res := query.Updates(updates)
 		if res.Error != nil {
 			return res.Error
 		}
@@ -772,13 +779,43 @@ func (s *ShopService) AttachReceipt(orderID int, buyerTelegramID int64, fileID s
 			return ErrShopOrderNotPending
 		}
 		changed = true
-		order.Status = model.ShopStatusPendingReview
+		if order.Status == model.ShopStatusAwaitingReceipt {
+			order.Status = model.ShopStatusPendingReview
+		}
 		order.ReceiptFileID = fileID
 		order.ReceiptChatID = chatID
 		order.ReceiptMessageID = messageID
 		return nil
 	})
 	return &order, changed, err
+}
+
+// LatestCardOrderForReceipt finds the card order a receipt most likely belongs
+// to when the bot lost its in-memory conversation state (for example after a
+// restart or a long delay). Open card orders win; otherwise the buyer's latest
+// card order in the last 72 hours is returned so an admin still sees a receipt
+// for an order that SMS already confirmed or that was closed recently.
+func (s *ShopService) LatestCardOrderForReceipt(buyerTelegramID int64, now int64) (*model.ShopOrder, error) {
+	db := s.db()
+	var order model.ShopOrder
+	err := db.Where("buyer_telegram_id = ? AND payment_method = ? AND status IN ?",
+		buyerTelegramID, model.ShopPaymentCard,
+		[]string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview}).
+		Order("id DESC").First(&order).Error
+	if err == nil {
+		return &order, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	since := now - int64((72 * time.Hour).Milliseconds())
+	err = db.Where("buyer_telegram_id = ? AND payment_method = ? AND (created_at >= ? OR paid_at >= ?)",
+		buyerTelegramID, model.ShopPaymentCard, since, since).
+		Order("id DESC").First(&order).Error
+	if err != nil {
+		return nil, err
+	}
+	return &order, nil
 }
 
 // FulfillOrder claims a paid wallet order exactly once before calling external

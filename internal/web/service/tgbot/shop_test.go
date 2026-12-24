@@ -122,27 +122,39 @@ func TestShopReceiptUsesExistingBotAndForwardsOnce(t *testing.T) {
 	if err != nil || stored.Status != model.ShopStatusPendingReview || stored.ReceiptFileID != "receipt-file" {
 		t.Fatalf("stored receipt = %+v, %v", stored, err)
 	}
-	copies := 0
+	sent := 0
 	for _, call := range calls() {
-		if call.Method == "copyMessage" {
-			copies++
-			if call.Payload["chat_id"] != float64(31337) && call.Payload["chat_id"] != "31337" {
-				t.Fatalf("receipt sent to unexpected admin: %+v", call.Payload)
-			}
+		if call.Method != "sendPhoto" {
+			continue
 		}
+		if fmt.Sprint(call.Payload["chat_id"]) != "31337" {
+			t.Fatalf("receipt sent to unexpected admin: %+v", call.Payload)
+		}
+		if fmt.Sprint(call.Payload["photo"]) != "receipt-file" {
+			t.Fatalf("receipt photo missing from admin message: %+v", call.Payload)
+		}
+		raw := fmt.Sprint(call.Payload)
+		if !strings.Contains(raw, fmt.Sprintf("shop_approve:%d", order.Id)) || !strings.Contains(raw, fmt.Sprintf("shop_reject:%d", order.Id)) {
+			t.Fatalf("receipt is missing the approve/reject buttons: %s", raw)
+		}
+		sent++
 	}
-	if copies != 1 {
-		t.Fatalf("copyMessage calls = %d, calls=%+v", copies, calls())
+	if sent != 1 {
+		t.Fatalf("admin receipt messages = %d, want 1, calls=%+v", sent, calls())
+	}
+	rows, err := shops.ListOrderMessages(order.Id)
+	if err != nil || len(rows) != 1 || rows[0].Kind != "receipt_review" || rows[0].ChatId != 31337 {
+		t.Fatalf("tracked receipt message = %+v, %v", rows, err)
 	}
 
 	tb.handleShopReceipt(message, actor, state)
-	copies = 0
+	resent := 0
 	for _, call := range calls() {
-		if call.Method == "copyMessage" {
-			copies++
+		if call.Method == "sendPhoto" && fmt.Sprint(call.Payload["chat_id"]) == "31337" {
+			resent++
 		}
 	}
-	if copies != 1 {
+	if resent != sent {
 		t.Fatalf("same receipt was forwarded again: %+v", calls())
 	}
 }
