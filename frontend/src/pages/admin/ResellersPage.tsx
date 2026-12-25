@@ -285,7 +285,7 @@ export default function ResellersPage() {
         width={600}
         centered
         styles={{
-          wrap: { maxHeight: '100vh', overflow: 'hidden' },
+          wrapper: { maxHeight: '100vh', overflow: 'hidden' },
           body: {
             maxHeight: 'calc(100vh - 160px)',
             overflowY: 'auto',

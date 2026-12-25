@@ -10,6 +10,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/util/crypto"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 
 	"gorm.io/gorm"
 )
@@ -234,85 +235,9 @@ func (s *ResellerService) AllowedGroupIds(resellerId int) ([]int, error) {
 	return ids, nil
 }
 
-// ResellerScope is the resolved permission set of a reseller request.
-//
-// The inbound group is the unit of permission: a reseller owns a set of
-// groups, those groups own a set of inbounds, and a client belongs to the
-// reseller as soon as it is attached to one of those inbounds. Everything the
-// reseller may read or write is derived from that chain, so a guard never has
-// to re-implement the "may this reseller touch this row?" question.
-type ResellerScope struct {
-	// ResellerID is the id of the logged-in reseller.
-	ResellerID int
-	// GroupIDs are the inbound groups the super-admin assigned to the reseller.
-	GroupIDs []int
-	// InboundIDs are the inbounds reachable through those groups.
-	InboundIDs []int
-	// ClientGroups are the client-name group tags (e.g. "hxhd") the reseller
-	// may see and assign. Clients tagged with one of these also belong to
-	// the reseller even if they are not on the reseller's inbounds.
-	ClientGroups []string
-}
-
-// HasGroup reports whether the reseller owns the given inbound group.
-func (s *ResellerScope) HasGroup(id int) bool {
-	if s == nil {
-		return false
-	}
-	for _, g := range s.GroupIDs {
-		if g == id {
-			return true
-		}
-	}
-	return false
-}
-
-// HasInbound reports whether the reseller may touch the given inbound.
-func (s *ResellerScope) HasInbound(id int) bool {
-	if s == nil {
-		return false
-	}
-	for _, ib := range s.InboundIDs {
-		if ib == id {
-			return true
-		}
-	}
-	return false
-}
-
-// HasAllInbounds reports whether every id in the list is inside the scope.
-func (s *ResellerScope) HasAllInbounds(ids []int) bool {
-	for _, id := range ids {
-		if !s.HasInbound(id) {
-			return false
-		}
-	}
-	return true
-}
-
-// GroupSet returns the owned group ids as a lookup set.
-func (s *ResellerScope) GroupSet() map[int]struct{} {
-	out := make(map[int]struct{}, len(s.GroupIDs))
-	if s == nil {
-		return out
-	}
-	for _, g := range s.GroupIDs {
-		out[g] = struct{}{}
-	}
-	return out
-}
-
-// InboundSet returns the reachable inbound ids as a lookup set.
-func (s *ResellerScope) InboundSet() map[int]struct{} {
-	out := make(map[int]struct{}, len(s.InboundIDs))
-	if s == nil {
-		return out
-	}
-	for _, ib := range s.InboundIDs {
-		out[ib] = struct{}{}
-	}
-	return out
-}
+// ResellerScope is shared with the middleware package, which resolves the
+// session scope before handlers run.
+type ResellerScope = middleware.ResellerScope
 
 // Scope resolves the reseller's whole permission set in one go: the inbound
 // groups the super-admin assigned to it and the inbounds those groups own.
@@ -340,19 +265,6 @@ func (s *ResellerService) Scope(resellerId int) (*ResellerScope, error) {
 		InboundIDs:   inbounds,
 		ClientGroups: clientGroups,
 	}, nil
-}
-
-// HasClientGroup reports whether the reseller may use the given client-name group tag.
-func (s *ResellerScope) HasClientGroup(name string) bool {
-	if s == nil {
-		return false
-	}
-	for _, g := range s.ClientGroups {
-		if g == name {
-			return true
-		}
-	}
-	return false
 }
 
 // AllowedClientEmails returns the emails of every client the reseller may see.

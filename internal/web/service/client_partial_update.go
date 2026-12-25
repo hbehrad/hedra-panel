@@ -16,16 +16,8 @@ func (s *ClientService) UpdateByEmailJSON(inboundSvc *InboundService, email stri
 	if err := json.Unmarshal(body, &req); err != nil {
 		return false, err
 	}
-	if email == "" {
-		return false, common.NewError("client email is required")
-	}
-	rec, err := s.GetRecordByEmail(nil, email)
-	if err != nil {
-		return false, err
-	}
 	keys := clientPayloadKeys(body)
-	fillAbsentClientFields(rec, &req.Client, &req.LimitHwid, keys)
-	needRestart, err := s.update(inboundSvc, rec.Id, req.Client, req.LimitHwid, !keys.has("flow"), inboundFilter)
+	needRestart, err := s.UpdateByEmailClient(inboundSvc, email, req.Client, req.LimitHwid, keys.names, inboundFilter...)
 	if err != nil {
 		return needRestart, err
 	}
@@ -37,6 +29,10 @@ func (s *ClientService) UpdateByEmailJSON(inboundSvc *InboundService, email stri
 		if groupErr != nil {
 			return needRestart, groupErr
 		}
+		rec, recErr := s.GetRecordByEmail(nil, email)
+		if recErr != nil {
+			return needRestart, recErr
+		}
 		nr, linkErr := inboundSvc.SetClientInboundGroup(rec.Id, groupID)
 		needRestart = needRestart || nr
 		if linkErr != nil {
@@ -44,6 +40,20 @@ func (s *ClientService) UpdateByEmailJSON(inboundSvc *InboundService, email stri
 		}
 	}
 	return needRestart, nil
+}
+
+// UpdateByEmailClient applies a pre-decoded partial client update using explicit present keys.
+func (s *ClientService) UpdateByEmailClient(inboundSvc *InboundService, email string, updated model.Client, limitHwid int, presentKeys []string, inboundFilter ...int) (bool, error) {
+	if email == "" {
+		return false, common.NewError("client email is required")
+	}
+	rec, err := s.GetRecordByEmail(nil, email)
+	if err != nil {
+		return false, err
+	}
+	keys := payloadKeys{names: presentKeys}
+	fillAbsentClientFields(rec, &updated, &limitHwid, keys)
+	return s.update(inboundSvc, rec.Id, updated, limitHwid, !keys.has("flow"), inboundFilter)
 }
 
 // clientGroupIdFromBody reads the inbound-group id a client body names. The

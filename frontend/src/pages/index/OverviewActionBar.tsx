@@ -19,6 +19,7 @@ import {
 import { formatPanelVersion } from '@/lib/panel-version';
 import { activateOnKey } from '@/utils/a11y';
 import type { Status } from '@/models/status';
+import OverviewRangeSelect, { type OverviewRange } from './OverviewRangeSelect';
 
 interface OverviewActionBarProps {
   status: Status;
@@ -28,6 +29,8 @@ interface OverviewActionBarProps {
   panelVersion: string;
   latestVersion: string;
   updateAvailable: boolean;
+  historyRange: OverviewRange;
+  onHistoryRangeChange: (range: OverviewRange) => void;
   onStopXray: () => void | Promise<void>;
   onRestartXray: () => void;
   onOpenLogs: () => void;
@@ -66,6 +69,8 @@ export default function OverviewActionBar({
   panelVersion,
   latestVersion,
   updateAvailable,
+  historyRange,
+  onHistoryRangeChange,
   onStopXray,
   onRestartXray,
   onOpenLogs,
@@ -87,106 +92,94 @@ export default function OverviewActionBar({
 
   const actionGroups: BarAction[][] = isReseller
     ? [
-        // Resellers only get read-only actions: system history and Xray metrics.
+        // Resellers only get read-only actions here; Xray metrics live in the
+        // range control on the right, which is read-only as well.
         [
           {
             key: 'history',
             icon: <AreaChartOutlined aria-hidden />,
             text: t('pages.index.systemHistoryTitle'),
             onClick: onOpenSystemHistory,
-          },
-          {
-            key: 'metrics',
-            icon: <ArrowUpOutlined aria-hidden />,
-            text: t('pages.index.xrayMetricsTitle'),
-            onClick: onOpenXrayMetrics,
           },
         ],
       ]
     : [
-        [
-          {
-            key: 'restart',
-            icon: isStopped ? <PlayCircleOutlined aria-hidden /> : <ReloadOutlined aria-hidden />,
-            text: t(isStopped ? 'pages.index.startXray' : 'pages.index.restartXray'),
-            onClick: onRestartXray,
-            primary: true,
-          },
-          {
-            key: 'stop',
-            icon: <PoweroffOutlined aria-hidden />,
-            text: t('pages.index.stopXray'),
-            danger: true,
-            disabled: isStopped,
-            hint: isStopped ? t('pages.index.stopXrayDisabledHint') : undefined,
-            onClick: () =>
-              modal.confirm({
-                title: t('pages.index.stopXrayConfirmTitle'),
-                content: t('pages.index.stopXrayConfirmContent'),
-                okText: t('pages.index.stopXrayConfirmOk'),
-                okType: 'danger',
-                cancelText: t('cancel'),
-                focusable: { autoFocusButton: 'cancel' },
-                onOk: onStopXray,
-              }),
-          },
-        ],
-        [
-          {
-            key: 'logs',
-            icon: <BarsOutlined aria-hidden />,
-            text: t('pages.index.logs'),
-            onClick: onOpenLogs,
-          },
-          ...(accessLogEnable
-            ? [
-                {
-                  key: 'accessLogs',
-                  icon: <FileTextOutlined aria-hidden />,
-                  text: t('pages.index.accessLogs'),
-                  onClick: onOpenXrayLogs,
-                },
-              ]
-            : []),
-          ...(status.amneziawg.configured
-            ? [
-                {
-                  key: 'amneziawgLogs',
-                  icon: <ApiOutlined aria-hidden />,
-                  text: t('pages.index.amneziawgLogs'),
-                  onClick: onOpenAmneziaWGLogs,
-                },
-              ]
-            : []),
-          {
-            key: 'config',
-            icon: <ControlOutlined aria-hidden />,
-            text: t('pages.index.config'),
-            onClick: onOpenConfig,
-          },
-          {
-            key: 'backup',
-            icon: <CloudServerOutlined aria-hidden />,
-            text: t('pages.index.backupTitle'),
-            onClick: onOpenBackup,
-          },
-        ],
-        [
-          {
-            key: 'history',
-            icon: <AreaChartOutlined aria-hidden />,
-            text: t('pages.index.systemHistoryTitle'),
-            onClick: onOpenSystemHistory,
-          },
-          {
-            key: 'metrics',
-            icon: <ArrowUpOutlined aria-hidden />,
-            text: t('pages.index.xrayMetricsTitle'),
-            onClick: onOpenXrayMetrics,
-          },
-        ],
-      ];
-
+    [
+      {
+        key: 'restart',
+        icon: isStopped ? <PlayCircleOutlined aria-hidden /> : <ReloadOutlined aria-hidden />,
+        text: t(isStopped ? 'pages.index.startXray' : 'pages.index.restartXray'),
+        onClick: onRestartXray,
+        primary: true,
+      },
+      {
+        key: 'stop',
+        icon: <PoweroffOutlined aria-hidden />,
+        text: t('pages.index.stopXray'),
+        danger: true,
+        disabled: isStopped,
+        hint: isStopped ? t('pages.index.stopXrayDisabledHint') : undefined,
+        onClick: () =>
+          modal.confirm({
+            title: t('pages.index.stopXrayConfirmTitle'),
+            content: t('pages.index.stopXrayConfirmContent'),
+            okText: t('pages.index.stopXrayConfirmOk'),
+            okType: 'danger',
+            cancelText: t('cancel'),
+            focusable: { autoFocusButton: 'cancel' },
+            onOk: onStopXray,
+          }),
+      },
+    ],
+    [
+      {
+        key: 'logs',
+        icon: <BarsOutlined aria-hidden />,
+        text: t('pages.index.logs'),
+        onClick: onOpenLogs,
+      },
+      ...(accessLogEnable
+        ? [
+            {
+              key: 'accessLogs',
+              icon: <FileTextOutlined aria-hidden />,
+              text: t('pages.index.accessLogs'),
+              onClick: onOpenXrayLogs,
+            },
+          ]
+        : []),
+      ...(status.amneziawg.configured
+        ? [
+            {
+              key: 'amneziawgLogs',
+              icon: <ApiOutlined aria-hidden />,
+              text: t('pages.index.amneziawgLogs'),
+              onClick: onOpenAmneziaWGLogs,
+            },
+          ]
+        : []),
+      {
+        key: 'config',
+        icon: <ControlOutlined aria-hidden />,
+        text: t('pages.index.config'),
+        onClick: onOpenConfig,
+      },
+      {
+        key: 'backup',
+        icon: <CloudServerOutlined aria-hidden />,
+        text: t('pages.index.backupTitle'),
+        onClick: onOpenBackup,
+      },
+    ],
+    [
+      {
+        key: 'history',
+        icon: <AreaChartOutlined aria-hidden />,
+        text: t('pages.index.systemHistoryTitle'),
+        onClick: onOpenSystemHistory,
+      },
+    ],
+  ];
   const statePill = (
     <span className="ov-state" data-state={status.xray.state}>
       <span className="ov-state-dot" style={{ color: status.xray.color }} />
@@ -263,6 +256,18 @@ export default function OverviewActionBar({
             ))}
           </Fragment>
         ))}
+        <div className="ov-bar-range">
+          <Button
+            type="text"
+            size={size}
+            icon={<ArrowUpOutlined aria-hidden />}
+            aria-label={t('pages.index.xrayMetricsTitle')}
+            onClick={onOpenXrayMetrics}
+          >
+            {isMobile ? undefined : t('pages.index.xrayMetricsTitle')}
+          </Button>
+          <OverviewRangeSelect value={historyRange} onChange={onHistoryRangeChange} />
+        </div>
       </div>
     </div>
   );

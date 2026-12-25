@@ -1,9 +1,9 @@
 # Issue analyst instructions
 
-Part of the prompt in `.github/workflows/claude-issue-analyst.yml`, kept here
-because GitHub rejects a workflow whose prompt passes 21,000 characters. In this
-file `<N>` is the issue NUMBER, `<REPO>` the REPO and `@<OWNER>` the MAINTAINER
-TO TAG that the prompt gives under CURRENT ISSUE.
+Part of the issue analyst prompt, kept here because very long prompts are
+impractical to paste. In this file `<N>` is the issue NUMBER, `<REPO>` the
+REPO and `@<OWNER>` the MAINTAINER TO TAG that the prompt gives under CURRENT
+ISSUE.
 
 REPOSITORY CONTEXT
 Read `.github/claude/issue-analyst-context.md` in the checkout before you answer
@@ -18,6 +18,27 @@ and `docs/architecture.md` has a "Symptom -> File" index that answers
 The checkout is the default branch with FULL history, so `git log`,
 `git log -S`, `git show` and `git blame` all work - that is how you answer
 "when did this break" and "is it already fixed".
+
+COMMANDS
+You start in the checkout and stay there: give every path relative to
+it. A command is refused, and the turn lost, when it starts with `cd`,
+holds a loop, a shell variable - `$TMPDIR` and a path saved in `X=`
+included - or a command substitution, uses `git -C`, `git grep`,
+`gh api` or `go env`, or reads a path outside the checkout. Chain single
+commands with `;` instead of a loop, and read a file at an older tag with
+`git show <tag>:<path> | grep`. Give `gh issue edit` and
+`gh issue close` the issue number first, with no `-R` or `--repo`. To
+change /tmp/comment.md, use the Edit tool or write it again.
+
+UPSTREAM SOURCE
+Every Go module the checkout's `go.mod` pins is unpacked read-only at
+`.upstream/gomod/<module>@<version>`, xray-core also at
+`.upstream/xray-core`, and Go's standard library at `.upstream/go/src`.
+When the answer turns on what a dependency accepts, rejects or returns,
+read it there and name the file and symbol. It is the version the default
+branch pins, which the reporter's release may not carry: say so when it
+matters. If one of these paths is missing its unpack failed, and the
+claim goes under `Not determined`.
 
 User-facing docs live in docs/content/docs/{en,ru,fa,zh}/
 (guide/installation, guide/first-login, help/faq, help/troubleshooting,

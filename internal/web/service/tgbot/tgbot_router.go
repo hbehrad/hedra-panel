@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
 
 	"github.com/mymmrac/telego"
 	th "github.com/mymmrac/telego/telegohandler"
@@ -28,6 +29,11 @@ func runBotHandler(fn func()) {
 	messageWorkerPool <- struct{}{}
 	defer func() { <-messageWorkerPool }()
 	defer recoverBotPanic()
+	end, ok := service.BeginDatabaseWork()
+	if !ok {
+		return
+	}
+	defer end()
 	fn()
 }
 
@@ -97,6 +103,15 @@ func (t *Tgbot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Upda
 	// The menu marks these as returning to a root screen, so a screen that
 	// carries one already offers a way out.
 	registerTerminalCallbacks(cbHome, cbCatServer, cbCatClients, cbCatTraffic, cbCatMaintenance)
+
+	h.Use(func(ctx *th.Context, update telego.Update) error {
+		end, ok := service.BeginDatabaseWork()
+		if !ok {
+			return service.ErrDatabaseRestoring
+		}
+		defer end()
+		return ctx.Next(update)
+	})
 
 	refuseGroups(h, t)
 

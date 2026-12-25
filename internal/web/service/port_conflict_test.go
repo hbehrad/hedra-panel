@@ -2,7 +2,6 @@ package service
 
 import (
 	"net"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -11,6 +10,7 @@ import (
 	"github.com/op/go-logging"
 
 	"github.com/mhsanaei/3x-ui/v3/internal/amneziawgnet"
+	"github.com/mhsanaei/3x-ui/v3/internal/config"
 	"github.com/mhsanaei/3x-ui/v3/internal/database"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/dbtest"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
@@ -30,7 +30,26 @@ func setupConflictDB(t *testing.T) {
 
 	dbDir := t.TempDir()
 	t.Setenv("XUI_DB_FOLDER", dbDir)
-	dbtest.InitDB(t, filepath.Join(dbDir, "x-ui.db"))
+	restoreSessionDrop := snapshotSessionDropState(t)
+	t.Cleanup(restoreSessionDrop)
+	dbtest.InitDB(t, config.GetDBPath())
+}
+
+// snapshotSessionDropState keeps a test's cutoff requests inside that test.
+func snapshotSessionDropState(t *testing.T) func() {
+	t.Helper()
+	sessionDropMu.Lock()
+	pending, process := pendingXraySessionDrop.Load(), pendingDropProcess.Load()
+	requested, covered := sessionDropRequestedGen.Load(), sessionDropCoveredGen.Load()
+	sessionDropMu.Unlock()
+	return func() {
+		sessionDropMu.Lock()
+		pendingXraySessionDrop.Store(pending)
+		pendingDropProcess.Store(process)
+		sessionDropRequestedGen.Store(requested)
+		sessionDropCoveredGen.Store(covered)
+		sessionDropMu.Unlock()
+	}
 }
 
 func seedInboundConflict(t *testing.T, tag, listen string, port int, protocol model.Protocol, streamSettings, settings string) {

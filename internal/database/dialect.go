@@ -43,6 +43,14 @@ func JSONArrayContainsText(column, valueExpr string) string {
 	)
 }
 
+// JSONValueText renders a JSON value expression as JSON text.
+func JSONValueText(expr string) string {
+	if IsPostgres() {
+		return fmt.Sprintf("(%s)::text", expr)
+	}
+	return expr
+}
+
 func GreatestExpr(a, b string) string {
 	if IsPostgres() {
 		return fmt.Sprintf("GREATEST(%s::bigint, %s::bigint)", a, b)
