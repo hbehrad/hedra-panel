@@ -304,11 +304,25 @@ func (s *ShopService) setSMSReceiptStatus(id int, status, note string, orderID i
 	}
 }
 
+// smsRoundedAmountToleranceToman is how far a deposit may be from a single
+// open card order's payable amount when the buyer rounded the transfer. It is
+// only used when exactly one open order is that close and none matches exactly.
+const smsRoundedAmountToleranceToman = int64(1000)
+
+func absTomanDistance(a, b int64) int64 {
+	if a >= b {
+		return a - b
+	}
+	return b - a
+}
+
 // HandleBankSMS is the entry point for one forwarded bank SMS. It records every
 // message first (the hash makes replays harmless), then matches the amount to
-// recent card orders. A unique match is delivered only when the owner enabled
-// auto-delivery; otherwise it waits for an admin tap. Several same-amount orders
-// are never guessed between.
+// recent card orders. An exact match wins; when there is no exact match and
+// only one open order is within 1000 Toman (rounded transfer), that order is
+// used. Several orders are never guessed between: only an exact match may be
+// auto-confirmed, otherwise the admin chooses or the deposit stays unmatched.
+// Delivery still follows the owner's auto-delivery setting.
 func (s *ShopService) HandleBankSMS(rawText, sender string) (*SMSDepositResult, error) {
 	config, err := s.GetConfig()
 	if err != nil {
@@ -373,36 +387,60 @@ func (s *ShopService) HandleBankSMS(rawText, sender string) (*SMSDepositResult, 
 		logger.Warning("shop sms: failed to clean superseded card orders:", cleanupErr)
 	}
 	cutoff := time.Now().Add(-time.Duration(config.SmsWindowHours) * time.Hour).UnixMilli()
-	candidates := make([]model.ShopOrder, 0, 2)
+	candidates := make([]model.ShopOrder, 0, 4)
 	err = s.db().
-		Where("payment_method = ? AND status IN ? AND amount_toman = ? AND paid_at = 0 AND created_at >= ?",
+		Where("payment_method = ? AND status IN ? AND amount_toman BETWEEN ? AND ? AND paid_at = 0 AND created_at >= ?",
 			model.ShopPaymentCard,
 			[]string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview},
-			amountToman, cutoff).
+			amountToman-smsRoundedAmountToleranceToman, amountToman+smsRoundedAmountToleranceToman, cutoff).
 		Order("id asc").Limit(50).Find(&candidates).Error
 	if err != nil {
 		s.setSMSReceiptStatus(receipt.Id, model.ShopSMSStatusFailed, err.Error(), 0)
 		return nil, err
 	}
 
-	if len(candidates) == 0 {
+	exact := make([]model.ShopOrder, 0, len(candidates))
+	near := make([]model.ShopOrder, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.AmountToman == amountToman {
+			exact = append(exact, candidate)
+		} else {
+			near = append(near, candidate)
+		}
+	}
+	ambiguous := func(orders []model.ShopOrder, reason string) (*SMSDepositResult, error) {
+		ids := make([]string, 0, len(orders))
+		for _, candidate := range orders {
+			ids = append(ids, strconv.Itoa(candidate.Id))
+		}
+		receipt.Status = model.ShopSMSStatusAmbiguous
+		receipt.Note = reason + ": " + strings.Join(ids, ",")
+		s.setSMSReceiptStatus(receipt.Id, receipt.Status, receipt.Note, 0)
+		return &SMSDepositResult{Receipt: receipt, Outcome: SMSOutcomeAmbiguous, Candidates: orders}, nil
+	}
+
+	var order model.ShopOrder
+	matchNote := ""
+	switch {
+	case len(exact) > 1:
+		return ambiguous(exact, "several pending card orders share this exact amount")
+	case len(exact) == 1:
+		order = exact[0]
+	case len(near) == 1:
+		// The buyer rounded a unique open order's amount; allowance is capped
+		// at 1000 Toman and never applied when several orders are plausible.
+		order = near[0]
+		matchNote = fmt.Sprintf("rounded deposit matched the unique open order within %d Toman: order amount %d",
+			smsRoundedAmountToleranceToman, order.AmountToman)
+	case len(near) > 1:
+		return ambiguous(near, fmt.Sprintf("several pending card orders are within %d Toman and none matches exactly",
+			smsRoundedAmountToleranceToman))
+	default:
 		receipt.Status = model.ShopSMSStatusUnmatched
 		receipt.Note = fmt.Sprintf("no pending card order matched %d Toman", amountToman)
 		s.setSMSReceiptStatus(receipt.Id, receipt.Status, receipt.Note, 0)
 		return &SMSDepositResult{Receipt: receipt, Outcome: SMSOutcomeUnmatched}, nil
 	}
-	if len(candidates) > 1 {
-		ids := make([]string, 0, len(candidates))
-		for _, candidate := range candidates {
-			ids = append(ids, strconv.Itoa(candidate.Id))
-		}
-		receipt.Status = model.ShopSMSStatusAmbiguous
-		receipt.Note = "several pending card orders share this amount: " + strings.Join(ids, ",")
-		s.setSMSReceiptStatus(receipt.Id, receipt.Status, receipt.Note, 0)
-		return &SMSDepositResult{Receipt: receipt, Outcome: SMSOutcomeAmbiguous, Candidates: candidates}, nil
-	}
-
-	order := candidates[0]
 	if config.SmsAutoDeliver {
 		result, fulfillErr := s.confirmCardSMSOrder(order.Id, receipt.Id)
 		if fulfillErr != nil {
@@ -431,7 +469,10 @@ func (s *ShopService) HandleBankSMS(rawText, sender string) (*SMSDepositResult, 
 		}
 		receipt.Status = model.ShopSMSStatusDelivered
 		receipt.OrderId = order.Id
-		s.setSMSReceiptStatus(receipt.Id, receipt.Status, "", order.Id)
+		if matchNote != "" {
+			receipt.Note = matchNote
+		}
+		s.setSMSReceiptStatus(receipt.Id, receipt.Status, matchNote, order.Id)
 		return &SMSDepositResult{
 			Receipt: receipt, Order: result.Order, Fulfillment: result, Outcome: SMSOutcomeDelivered,
 		}, nil
@@ -452,7 +493,10 @@ func (s *ShopService) HandleBankSMS(rawText, sender string) (*SMSDepositResult, 
 	}
 	receipt.Status = model.ShopSMSStatusPendingAdmin
 	receipt.OrderId = updated.Id
-	s.setSMSReceiptStatus(receipt.Id, receipt.Status, "", updated.Id)
+	if matchNote != "" {
+		receipt.Note = matchNote
+	}
+	s.setSMSReceiptStatus(receipt.Id, receipt.Status, matchNote, updated.Id)
 	return &SMSDepositResult{Receipt: receipt, Order: updated, Outcome: SMSOutcomePendingAdmin}, nil
 }
 
@@ -551,7 +595,7 @@ func (s *ShopService) AssignSMSReceipt(receiptID, orderID int) (*ShopFulfillment
 		if order.PaymentMethod != model.ShopPaymentCard {
 			return errors.New("the selected order is not a card order")
 		}
-		if order.AmountToman != receipt.AmountToman {
+		if absTomanDistance(order.AmountToman, receipt.AmountToman) > smsRoundedAmountToleranceToman {
 			return errors.New("the order amount does not match the deposit")
 		}
 		if order.PaidAt != 0 {

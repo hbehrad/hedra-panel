@@ -50,15 +50,16 @@ func NotifyBankSMS(result *service.SMSDepositResult) {
 		lines := make([]string, 0, len(result.Candidates))
 		buttons := make([][]telego.InlineKeyboardButton, 0, len(result.Candidates))
 		for _, candidate := range result.Candidates {
-			lines = append(lines, fmt.Sprintf("• #%d — %s — %s",
-				candidate.Id, escapeSMSField(candidate.BuyerFirstName), escapeSMSField(candidate.PlanName)))
+			lines = append(lines, fmt.Sprintf("• #%d — %s — %s — %d تومان",
+				candidate.Id, escapeSMSField(candidate.BuyerFirstName),
+				escapeSMSField(candidate.PlanName), candidate.AmountToman))
 			buttons = append(buttons, tu.InlineKeyboardRow(
 				tu.InlineKeyboardButton(fmt.Sprintf("✅ سفارش #%d", candidate.Id)).
 					WithCallbackData(fmt.Sprintf("shop_smsok:%d:%d", receipt.Id, candidate.Id)),
 			))
 		}
 		text := fmt.Sprintf(
-			"⚠️ واریز پیامکی بین چند سفارش هم‌مبلغ مشترک است\nمبلغ: <b>%d تومان</b>\nپیگیری بانکی: <code>%s</code>\n\n%s\n\nسفارش درست را انتخاب کنید تا تحویل شود:",
+			"⚠️ واریز پیامکی به چند سفارش باز نزدیک است\nمبلغ: <b>%d تومان</b>\nپیگیری بانکی: <code>%s</code>\n\n%s\n\nسفارش درست را انتخاب کنید تا تحویل شود:",
 			amount, reference, strings.Join(lines, "\n"))
 		tb.SendMsgToTgbotAdmins(text, tu.InlineKeyboard(buttons...))
 	case service.SMSOutcomeUnmatched:

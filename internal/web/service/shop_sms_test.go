@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -294,29 +295,127 @@ func TestHandleBankSMSUsesConfiguredTomanUnit(t *testing.T) {
 	}
 }
 
-func TestHandleBankSMSRejectsBasePriceAndMatchesRandomCardAmount(t *testing.T) {
+func TestHandleBankSMSUniqueRoundedAmountWithinTolerance(t *testing.T) {
 	shops, plan := newSMSShop(t, true, "rial")
 	order := createCardOrderForSMS(t, shops, plan.Id, 902)
-	if order.AmountToman >= 100_000 {
-		t.Fatalf("card amount %d was not adjusted below the base price", order.AmountToman)
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", order.Id).
+		UpdateColumn("amount_toman", 99_000).Error; err != nil {
+		t.Fatal(err)
 	}
-	baseResult, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	// The buyer rounded the payable amount to 100,000 Toman; the only open
+	// order is exactly 1000 Toman away, so it may be auto-confirmed.
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if baseResult.Outcome != SMSOutcomeUnmatched {
-		t.Fatalf("base-price SMS must not match randomized order: %+v", baseResult)
+	if result.Outcome != SMSOutcomeDelivered || result.Order == nil || result.Order.Id != order.Id {
+		t.Fatalf("rounded unique order did not match: %+v", result)
 	}
-	afterBase, err := shops.GetOrder(order.Id)
-	if err != nil || afterBase.Status != model.ShopStatusAwaitingReceipt || afterBase.PaidAt != 0 {
-		t.Fatalf("unmatched base SMS touched order: %+v, %v", afterBase, err)
+	reloaded, err := shops.GetOrder(order.Id)
+	if err != nil || reloaded.Status != model.ShopStatusCompleted || reloaded.SmsReceiptId != result.Receipt.Id {
+		t.Fatalf("order after rounded SMS = %+v, %v", reloaded, err)
 	}
-	exactResult, err := shops.HandleBankSMS(vipadSMSForToman(order.AmountToman), "Vipad")
+	if result.Receipt.AmountToman != 100_000 || result.Receipt.AmountRial != 1_000_000 {
+		t.Fatalf("receipt = %+v", result.Receipt)
+	}
+	var stored model.ShopSMSReceipt
+	if err := database.GetDB().First(&stored, result.Receipt.Id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != model.ShopSMSStatusDelivered || stored.OrderId != order.Id || !strings.Contains(stored.Note, "rounded deposit") {
+		t.Fatalf("stored rounded receipt = %+v", stored)
+	}
+}
+
+func TestHandleBankSMSUniqueRoundedAmountBeyondToleranceStaysUnmatched(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	order := createCardOrderForSMS(t, shops, plan.Id, 903)
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", order.Id).
+		UpdateColumn("amount_toman", 98_999).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if exactResult.Outcome != SMSOutcomeDelivered || exactResult.Order == nil || exactResult.Order.Id != order.Id {
-		t.Fatalf("exact randomized-amount SMS did not match: %+v", exactResult)
+	if result.Outcome != SMSOutcomeUnmatched {
+		t.Fatalf("1001 Toman away must stay unmatched: %+v", result)
+	}
+	after, err := shops.GetOrder(order.Id)
+	if err != nil || after.Status != model.ShopStatusAwaitingReceipt || after.PaidAt != 0 {
+		t.Fatalf("out-of-tolerance order was touched: %+v, %v", after, err)
+	}
+}
+
+func TestHandleBankSMSExactMatchWinsAmongSeveralOpenOrders(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	near := createCardOrderForSMS(t, shops, plan.Id, 904)
+	exact := createCardOrderForSMS(t, shops, plan.Id, 905)
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", near.Id).
+		UpdateColumn("amount_toman", 99_400).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", exact.Id).
+		UpdateColumn("amount_toman", 99_700).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Payment exactly matches one of the two open orders: that exact order is
+	// confirmed even though the other is also within the rounding tolerance.
+	result, err := shops.HandleBankSMS(vipadSMSForToman(99_700), "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeDelivered || result.Order == nil || result.Order.Id != exact.Id {
+		t.Fatalf("exact order did not win: %+v", result)
+	}
+	nearAfter, err := shops.GetOrder(near.Id)
+	if err != nil || nearAfter.Status != model.ShopStatusAwaitingReceipt || nearAfter.PaidAt != 0 {
+		t.Fatalf("near order was changed instead of exact order: %+v, %v", nearAfter, err)
+	}
+}
+
+func TestHandleBankSMSAmbiguousRoundedOrdersAreNotAutoConfirmed(t *testing.T) {
+	shops, plan := newSMSShop(t, true, "rial")
+	first := createCardOrderForSMS(t, shops, plan.Id, 906)
+	second := createCardOrderForSMS(t, shops, plan.Id, 907)
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", first.Id).
+		UpdateColumn("amount_toman", 99_400).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.GetDB().Model(&model.ShopOrder{}).Where("id = ?", second.Id).
+		UpdateColumn("amount_toman", 99_700).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Two open orders are within 1000 Toman of the rounded payment and neither
+	// matches exactly: the panel must not guess and confirm either order.
+	result, err := shops.HandleBankSMS(vipadDepositSMS, "Vipad")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Outcome != SMSOutcomeAmbiguous || len(result.Candidates) != 2 {
+		t.Fatalf("ambiguous rounded result = %+v", result)
+	}
+	for _, id := range []int{first.Id, second.Id} {
+		order, err := shops.GetOrder(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if order.Status != model.ShopStatusAwaitingReceipt || order.PaidAt != 0 {
+			t.Fatalf("rounded ambiguous SMS must not touch order %d: %+v", id, order)
+		}
+	}
+	// If the admin explicitly picks a nearby candidate, that manual assignment
+	// still works within the same 1000 Toman tolerance.
+	assigned, err := shops.AssignSMSReceipt(result.Receipt.Id, second.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !assigned.Delivered || assigned.Order.Id != second.Id {
+		t.Fatalf("assigned = %+v", assigned)
+	}
+	firstAfter, _ := shops.GetOrder(first.Id)
+	if firstAfter.Status != model.ShopStatusAwaitingReceipt || firstAfter.PaidAt != 0 {
+		t.Fatalf("unselected rounded order was changed: %+v", firstAfter)
 	}
 }
 
