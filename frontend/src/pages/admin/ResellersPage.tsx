@@ -9,18 +9,23 @@ import {
   InputNumber,
   Modal,
   Select,
+  Space,
+  Spin,
   Switch,
   Table,
   Tag,
   message,
 } from 'antd';
+import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { HttpUtil } from '@/utils';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import AppSidebar from '@/layouts/AppSidebar';
 import { selectTagRender } from '@/components/form';
 import type { InboundGroup } from '@/schemas/inbound';
+import './ResellersPage.css';
 
 interface Reseller {
   id: number;
@@ -38,6 +43,7 @@ const JSON_HEADERS = { headers: { 'Content-Type': 'application/json' } } as cons
 
 export default function ResellersPage() {
   const { t } = useTranslation();
+  const { isMobile } = useMediaQuery(991);
   const uid = useId();
   const [messageApi, messageContextHolder] = message.useMessage();
   const queryClient = useQueryClient();
@@ -182,9 +188,9 @@ export default function ResellersPage() {
     }
   };
 
-  const columns = [
+  const columns: ColumnsType<Reseller> = [
     { title: t('pages.admin.name'), dataIndex: 'username', key: 'username' },
-    { title: t('pages.admin.desc'), dataIndex: 'note', key: 'note' },
+    { title: t('pages.admin.desc'), dataIndex: 'note', key: 'note', responsive: ['xl'] },
     {
       title: t('pages.admin.groups'),
       key: 'groups',
@@ -224,6 +230,7 @@ export default function ResellersPage() {
       title: t('pages.admin.createdAt'),
       dataIndex: 'createdAt',
       key: 'createdAt',
+      responsive: ['xl'],
       render: (ts: number) => new Date(ts).toLocaleString(),
     },
     {
@@ -252,6 +259,8 @@ export default function ResellersPage() {
             <div
               style={{
                 display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 marginBottom: 16,
@@ -262,13 +271,68 @@ export default function ResellersPage() {
                 {t('pages.admin.createReseller')}
               </Button>
             </div>
-            <Table
-              columns={columns}
-              dataSource={resellers}
-              rowKey="id"
-              loading={loading}
-              pagination={{ pageSize: 20 }}
-            />
+            {!isMobile ? (
+              <Table
+                columns={columns}
+                dataSource={resellers}
+                rowKey="id"
+                loading={loading}
+                size="small"
+                scroll={{ x: 'max-content' }}
+                pagination={{ pageSize: 20 }}
+              />
+            ) : (
+              <Spin aria-live="off" spinning={loading}>
+                <div className="reseller-cards">
+                  {resellers.length === 0 ? (
+                    <div className="reseller-cards-empty">{t('noData')}</div>
+                  ) : (
+                    resellers.map((r) => (
+                      <div className="reseller-card" key={r.id}>
+                        <div className="reseller-card-head">
+                          <span className="reseller-card-name">{r.username}</span>
+                          <Tag color={r.enable ? 'success' : 'error'}>
+                            {r.enable ? t('enable') : t('pages.admin.disable')}
+                          </Tag>
+                          <Tag color="gold">{r.discountPercent || 0}%</Tag>
+                        </div>
+                        {r.note && <div className="reseller-card-note">{r.note}</div>}
+                        <div className="reseller-card-tags">
+                          {r.groupIds.map((gid) => (
+                            <Tag key={gid} color="blue">
+                              {groups.find((g) => g.id === gid)?.name || gid}
+                            </Tag>
+                          ))}
+                          {(r.clientGroups || []).map((cg) => (
+                            <Tag key={`cg-${cg}`} color="purple">
+                              {cg}
+                            </Tag>
+                          ))}
+                        </div>
+                        <div className="reseller-card-foot">
+                          <span className="reseller-card-date">
+                            {t('pages.admin.createdAt')}: {new Date(r.createdAt).toLocaleString()}
+                          </span>
+                          <Space size={4}>
+                            <Button type="link" size="small" onClick={() => openEdit(r)}>
+                              {t('edit')}
+                            </Button>
+                            <Button
+                              type="link"
+                              danger
+                              size="small"
+                              onClick={() => handleDelete(r.id)}
+                            >
+                              {t('delete')}
+                            </Button>
+                          </Space>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Spin>
+            )}
           </Card>
         </Layout.Content>
       </Layout>

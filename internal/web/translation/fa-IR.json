@@ -3030,7 +3030,7 @@
       "disabled": "غیرفعال",
       "toman": "تومان",
       "gb": "گیگابایت",
-      "daysValue": "{{value}} روز",
+      "daysValue": "{value} روز",
       "dates": "ایجاد / به‌روزرسانی",
       "updatedAt": "به‌روزرسانی",
       "tabs": {
@@ -3056,7 +3056,7 @@
         "deleted": "پلن با موفقیت حذف شد.",
         "deleteError": "امکان حذف پلن وجود ندارد.",
         "deleteConfirmTitle": "این پلن حذف شود؟",
-        "deleteConfirmDescription": "پلن «{{name}}» حذف شود؟ این عمل قابل بازگشت نیست.",
+        "deleteConfirmDescription": "پلن «{name}» حذف شود؟ این عمل قابل بازگشت نیست.",
         "empty": "هنوز پلنی برای فروشگاه ایجاد نشده است.",
         "descriptionLabel": "توضیحات",
         "isTrial": "تست رایگان",
@@ -3104,16 +3104,16 @@
         "stars": "ستاره تلگرام",
         "gram": "گرام (GRAM)",
         "approve": "تأیید و تحویل",
-        "approveConfirmTitle": "سفارش #{{id}} تأیید و تحویل شود؟",
+        "approveConfirmTitle": "سفارش #{id} تأیید و تحویل شود؟",
         "approveConfirmDescription": "پرداخت این سفارش تأیید و سرویس برای خریدار تحویل داده می‌شود. این عمل قابل بازگشت نیست.",
         "approveSuccess": "سفارش تأیید و تحویل شد.",
         "approveError": "امکان تأیید سفارش وجود ندارد.",
         "reject": "رد رسید",
-        "rejectConfirmTitle": "رسید سفارش #{{id}} رد شود؟",
+        "rejectConfirmTitle": "رسید سفارش #{id} رد شود؟",
         "rejectConfirmDescription": "این سفارش رد می‌شود و خریدار در تلگرام مطلع می‌شود. این عمل قابل بازگشت نیست.",
         "rejectSuccess": "رسید سفارش رد شد.",
         "rejectError": "امکان رد سفارش وجود ندارد.",
-        "deleteConfirmTitle": "سفارش #{{id}} حذف شود؟",
+        "deleteConfirmTitle": "سفارش #{id} حذف شود؟",
         "deleteConfirmDescription": "این سفارش برای همیشه از پنل حذف می‌شود. سفارش‌های در حال پردازش یا تحویل قابل حذف نیستند.",
         "deleteSuccess": "سفارش با موفقیت حذف شد.",
         "deleteError": "امکان حذف سفارش وجود ندارد.",
@@ -3179,9 +3179,9 @@
         "externalPayments": "پرداخت‌های خارجی"
       },
       "validation": {
-        "required": "{{field}} الزامی است.",
-        "nonNegative": "{{field}} نباید کمتر از صفر باشد.",
-        "positive": "{{field}} باید بزرگ‌تر از صفر باشد.",
+        "required": "{field} الزامی است.",
+        "nonNegative": "{field} نباید کمتر از صفر باشد.",
+        "positive": "{field} باید بزرگ‌تر از صفر باشد.",
         "signedNonZeroInteger": "یک مقدار صحیح و غیرصفر بر حسب تومان وارد کنید."
       }
     }

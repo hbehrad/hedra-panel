@@ -28,6 +28,13 @@
   .ant-layout-content,
   .content-shell {
     background: transparent;
+    min-width: 0;
+  }
+
+  .content-shell,
+  .content-area {
+    max-width: 100%;
+    min-width: 0;
   }
 }
 

@@ -15,6 +15,7 @@ import {
   Row,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tabs,
@@ -40,8 +41,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import AppSidebar from '@/layouts/AppSidebar';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { HttpUtil } from '@/utils';
 import type { InboundGroup } from '@/schemas/inbound';
+import './ShopPage.css';
 
 const BYTES_PER_GB = 1024 ** 3;
 const JSON_OPTIONS = {
@@ -367,6 +370,7 @@ function QueryErrorAlert({ error, onRetry }: { error: unknown; onRetry: () => vo
 
 export default function ShopPage() {
   const { t, i18n } = useTranslation();
+  const { isMobile } = useMediaQuery(991);
   const [messageApi, messageContextHolder] = message.useMessage();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<ShopTab>('plans');
@@ -643,19 +647,198 @@ export default function ShopPage() {
     });
   };
 
+  const durationText = (value: unknown) => {
+    const numeric = finiteNumber(value);
+    return numeric === null
+      ? EMPTY_DASH
+      : t('pages.shop.daysValue', { value: decimalFormatter.format(numeric) });
+  };
+
+  const renderPlanSwitch = (plan: ShopPlan) => (
+    <Switch
+      checked={Boolean(plan.enable)}
+      loading={savePlanMutation.isPending && savePlanMutation.variables?.id === plan.id}
+      disabled={savePlanMutation.isPending}
+      aria-label={t(plan.enable ? 'pages.shop.enabled' : 'pages.shop.disabled')}
+      onChange={(checked) => togglePlan(plan, checked)}
+    />
+  );
+
+  const renderPlanActions = (plan: ShopPlan) => (
+    <Space size={0}>
+      <Button
+        type="link"
+        size="small"
+        icon={<EditOutlined aria-hidden />}
+        aria-label={t('pages.shop.edit')}
+        onClick={() => openEditPlan(plan)}
+      />
+      <Popconfirm
+        title={t('pages.shop.plans.deleteConfirmTitle')}
+        description={t('pages.shop.plans.deleteConfirmDescription', { name: plan.name })}
+        okText={t('pages.shop.delete')}
+        cancelText={t('pages.shop.cancel')}
+        okButtonProps={{ danger: true }}
+        onConfirm={() => deletePlanMutation.mutate(plan.id)}
+      >
+        <Button
+          type="link"
+          size="small"
+          danger
+          icon={<DeleteOutlined aria-hidden />}
+          aria-label={t('pages.shop.delete')}
+          loading={deletePlanMutation.isPending && deletePlanMutation.variables === plan.id}
+        />
+      </Popconfirm>
+    </Space>
+  );
+
+  const renderKindTag = (order: ShopOrder) => {
+    const value = order.type ?? order.kind;
+    const kind = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (kind === 'purchase') return <Tag color="blue">{t('pages.shop.orders.purchase')}</Tag>;
+    if (kind === 'renew') return <Tag color="cyan">{t('pages.shop.orders.renew')}</Tag>;
+    if (kind === 'trial') return <Tag color="green">{t('pages.shop.orders.trial')}</Tag>;
+    if (kind === 'topup') return <Tag color="gold">{t('pages.shop.orders.topup')}</Tag>;
+    return displayText(value);
+  };
+
+  const renderPaymentTag = (value: unknown) => {
+    const method = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (method === 'wallet') return <Tag color="gold">{t('pages.shop.orders.wallet')}</Tag>;
+    if (method === 'card') return <Tag color="geekblue">{t('pages.shop.orders.card')}</Tag>;
+    if (method === 'stars') return <Tag color="purple">{t('pages.shop.orders.stars')}</Tag>;
+    if (method === 'gram') return <Tag color="cyan">{t('pages.shop.orders.gram')}</Tag>;
+    return displayText(value);
+  };
+
+  const renderStatusTag = (value: unknown) => {
+    const status = normalizedStatus(value);
+    if (!status) return <Tag>{t('pages.shop.orders.statusUnknown')}</Tag>;
+    const translationKey = STATUS_TRANSLATIONS[status];
+    return (
+      <Tag color={STATUS_COLORS[status] ?? 'default'}>
+        {translationKey ? t(translationKey) : displayText(value)}
+      </Tag>
+    );
+  };
+
+  const renderOrderActions = (order: ShopOrder) => {
+    const numericId = finiteNumber(order.id);
+    if (numericId === null || numericId <= 0) return EMPTY_DASH;
+    const id = Math.trunc(numericId);
+    const busy = orderActionMutation.isPending;
+    const currentAction =
+      busy && orderActionMutation.variables?.id === id
+        ? orderActionMutation.variables.action
+        : null;
+    const approve = canApproveOrder(order);
+    const reject = canRejectOrder(order);
+    const remove = canDeleteOrder(order);
+    return (
+      <Space size={0}>
+        {approve && (
+          <Popconfirm
+            title={t('pages.shop.orders.approveConfirmTitle', { id })}
+            description={t('pages.shop.orders.approveConfirmDescription')}
+            okText={t('pages.shop.orders.approve')}
+            cancelText={t('pages.shop.cancel')}
+            onConfirm={() => orderActionMutation.mutate({ id, action: 'approve' })}
+            disabled={busy}
+          >
+            <Button
+              type="link"
+              size="small"
+              icon={<CheckOutlined aria-hidden />}
+              title={t('pages.shop.orders.approve')}
+              aria-label={t('pages.shop.orders.approve')}
+              loading={currentAction === 'approve'}
+              disabled={busy}
+            />
+          </Popconfirm>
+        )}
+        {reject && (
+          <Popconfirm
+            title={t('pages.shop.orders.rejectConfirmTitle', { id })}
+            description={t('pages.shop.orders.rejectConfirmDescription')}
+            okText={t('pages.shop.orders.reject')}
+            cancelText={t('pages.shop.cancel')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => orderActionMutation.mutate({ id, action: 'reject' })}
+            disabled={busy}
+          >
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<CloseOutlined aria-hidden />}
+              title={t('pages.shop.orders.reject')}
+              aria-label={t('pages.shop.orders.reject')}
+              loading={currentAction === 'reject'}
+              disabled={busy}
+            />
+          </Popconfirm>
+        )}
+        {remove ? (
+          <Popconfirm
+            title={t('pages.shop.orders.deleteConfirmTitle', { id })}
+            description={t('pages.shop.orders.deleteConfirmDescription')}
+            okText={t('pages.shop.delete')}
+            cancelText={t('pages.shop.cancel')}
+            okButtonProps={{ danger: true }}
+            onConfirm={() => orderActionMutation.mutate({ id, action: 'delete' })}
+            disabled={busy}
+          >
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<DeleteOutlined aria-hidden />}
+              title={t('pages.shop.delete')}
+              aria-label={t('pages.shop.delete')}
+              loading={currentAction === 'delete'}
+              disabled={busy}
+            />
+          </Popconfirm>
+        ) : (
+          <Button
+            type="link"
+            size="small"
+            danger
+            icon={<DeleteOutlined aria-hidden />}
+            title={t('pages.shop.orders.deleteInFlight')}
+            aria-label={t('pages.shop.orders.deleteInFlight')}
+            disabled
+          />
+        )}
+      </Space>
+    );
+  };
+
+  const renderUserActions = (user: ShopUser) => (
+    <Button
+      size="small"
+      icon={<WalletOutlined aria-hidden />}
+      onClick={() => setSelectedUser(user)}
+    >
+      {t('pages.shop.users.adjustBalance')}
+    </Button>
+  );
+
   const planColumns: ColumnsType<ShopPlan> = [
     {
       title: t('pages.shop.plans.name'),
       dataIndex: 'name',
       key: 'name',
-      width: 180,
+      width: 140,
       render: (value: unknown) => <Typography.Text strong>{displayText(value)}</Typography.Text>,
     },
     {
       title: t('pages.shop.plans.descriptionLabel'),
       dataIndex: 'description',
       key: 'description',
-      width: 220,
+      width: 140,
+      responsive: ['xxl'],
       ellipsis: true,
       render: displayText,
     },
@@ -663,14 +846,15 @@ export default function ShopPage() {
       title: t('pages.shop.plans.trafficGB'),
       dataIndex: 'trafficBytes',
       key: 'trafficBytes',
-      width: 120,
+      width: 88,
       render: traffic,
     },
     {
       title: t('pages.shop.plans.durationDays'),
       dataIndex: 'durationDays',
       key: 'durationDays',
-      width: 120,
+      width: 82,
+      responsive: ['lg'],
       render: (value: unknown) => {
         const numeric = finiteNumber(value);
         return numeric === null
@@ -682,14 +866,15 @@ export default function ShopPage() {
       title: t('pages.shop.plans.priceToman'),
       dataIndex: 'priceToman',
       key: 'priceToman',
-      width: 150,
+      width: 110,
       render: money,
     },
     {
       title: t('pages.shop.plans.inboundGroup'),
       dataIndex: 'groupId',
       key: 'groupId',
-      width: 160,
+      width: 110,
+      responsive: ['xl'],
       render: (value: number) => (
         <Tag color="blue">{groups.find((group) => group.id === value)?.name ?? `#${value}`}</Tag>
       ),
@@ -698,7 +883,8 @@ export default function ShopPage() {
       title: t('pages.shop.plans.clientGroup'),
       dataIndex: 'clientGroup',
       key: 'clientGroup',
-      width: 150,
+      width: 96,
+      responsive: ['xl'],
       render: (value: unknown) => {
         const text = displayText(value);
         return text === EMPTY_DASH ? text : <Tag color="purple">{text}</Tag>;
@@ -707,7 +893,8 @@ export default function ShopPage() {
     {
       title: t('pages.shop.orders.kind'),
       key: 'isTrial',
-      width: 110,
+      width: 72,
+      responsive: ['xl'],
       render: (_, plan) =>
         plan.isTrial ? (
           <Tag color="green">{t('pages.shop.orders.trial')}</Tag>
@@ -719,14 +906,16 @@ export default function ShopPage() {
       title: t('pages.shop.plans.premiumEmoji'),
       dataIndex: 'premiumEmoji',
       key: 'premiumEmoji',
-      width: 100,
+      width: 55,
+      responsive: ['xxl'],
       render: displayText,
     },
     {
       title: t('pages.shop.plans.sortOrder'),
       dataIndex: 'sortOrder',
       key: 'sortOrder',
-      width: 95,
+      width: 60,
+      responsive: ['xxl'],
       sorter: (a, b) => a.sortOrder - b.sortOrder,
       defaultSortOrder: 'ascend',
     },
@@ -734,35 +923,30 @@ export default function ShopPage() {
       title: t('pages.shop.plans.limitIp'),
       dataIndex: 'limitIp',
       key: 'limitIp',
-      width: 100,
+      width: 65,
+      responsive: ['xxl'],
       render: (value: number) => (value > 0 ? value : t('pages.shop.plans.unlimited')),
     },
     {
       title: t('pages.shop.plans.limitHwid'),
       dataIndex: 'limitHwid',
       key: 'limitHwid',
-      width: 110,
+      width: 70,
+      responsive: ['xxl'],
       render: (value: number) => (value > 0 ? value : t('pages.shop.plans.unlimited')),
     },
     {
       title: t('pages.shop.enabled'),
       dataIndex: 'enable',
       key: 'enable',
-      width: 105,
-      render: (value: boolean, plan) => (
-        <Switch
-          checked={Boolean(value)}
-          loading={savePlanMutation.isPending && savePlanMutation.variables?.id === plan.id}
-          disabled={savePlanMutation.isPending}
-          aria-label={t(value ? 'pages.shop.enabled' : 'pages.shop.disabled')}
-          onChange={(checked) => togglePlan(plan, checked)}
-        />
-      ),
+      width: 68,
+      render: (_, plan) => renderPlanSwitch(plan),
     },
     {
       title: t('pages.shop.dates'),
       key: 'dates',
-      width: 215,
+      width: 135,
+      responsive: ['xxl'],
       render: (_, plan) => (
         <Space direction="vertical" size={0}>
           <Typography.Text>{date(plan.createdAt)}</Typography.Text>
@@ -775,36 +959,9 @@ export default function ShopPage() {
     {
       title: t('pages.shop.actions'),
       key: 'actions',
-      width: 125,
+      width: 82,
       fixed: 'right',
-      render: (_, plan) => (
-        <Space size={0}>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined aria-hidden />}
-            aria-label={t('pages.shop.edit')}
-            onClick={() => openEditPlan(plan)}
-          />
-          <Popconfirm
-            title={t('pages.shop.plans.deleteConfirmTitle')}
-            description={t('pages.shop.plans.deleteConfirmDescription', { name: plan.name })}
-            okText={t('pages.shop.delete')}
-            cancelText={t('pages.shop.cancel')}
-            okButtonProps={{ danger: true }}
-            onConfirm={() => deletePlanMutation.mutate(plan.id)}
-          >
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<DeleteOutlined aria-hidden />}
-              aria-label={t('pages.shop.delete')}
-              loading={deletePlanMutation.isPending && deletePlanMutation.variables === plan.id}
-            />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, plan) => renderPlanActions(plan),
     },
   ];
 
@@ -813,13 +970,13 @@ export default function ShopPage() {
       title: t('pages.shop.orders.orderId'),
       dataIndex: 'id',
       key: 'id',
-      width: 85,
+      width: 58,
       render: displayText,
     },
     {
       title: t('pages.shop.orders.buyer'),
       key: 'buyer',
-      width: 180,
+      width: 128,
       render: (_, order) => (
         <Space direction="vertical" size={0}>
           <Typography.Text>
@@ -836,35 +993,30 @@ export default function ShopPage() {
       title: t('pages.shop.orders.plan'),
       dataIndex: 'planName',
       key: 'planName',
-      width: 150,
+      width: 96,
+      responsive: ['lg'],
       render: displayText,
     },
     {
       title: t('pages.shop.orders.client'),
       dataIndex: 'clientEmail',
       key: 'clientEmail',
-      width: 190,
+      width: 112,
+      responsive: ['xl'],
       ellipsis: true,
       render: displayText,
     },
     {
       title: t('pages.shop.orders.kind'),
       key: 'kind',
-      width: 115,
-      render: (_, order) => {
-        const value = order.type ?? order.kind;
-        const kind = typeof value === 'string' ? value.trim().toLowerCase() : '';
-        if (kind === 'purchase') return <Tag color="blue">{t('pages.shop.orders.purchase')}</Tag>;
-        if (kind === 'renew') return <Tag color="cyan">{t('pages.shop.orders.renew')}</Tag>;
-        if (kind === 'trial') return <Tag color="green">{t('pages.shop.orders.trial')}</Tag>;
-        if (kind === 'topup') return <Tag color="gold">{t('pages.shop.orders.topup')}</Tag>;
-        return displayText(value);
-      },
+      width: 68,
+      responsive: ['xl'],
+      render: (_, order) => renderKindTag(order),
     },
     {
       title: t('pages.shop.orders.amount'),
       key: 'amount',
-      width: 175,
+      width: 105,
       render: (_, order) => {
         const discount = finiteNumber(order.discountPercent);
         return (
@@ -882,36 +1034,22 @@ export default function ShopPage() {
       title: t('pages.shop.orders.paymentMethod'),
       dataIndex: 'paymentMethod',
       key: 'paymentMethod',
-      width: 125,
-      render: (value: unknown) => {
-        const method = typeof value === 'string' ? value.trim().toLowerCase() : '';
-        if (method === 'wallet') return <Tag color="gold">{t('pages.shop.orders.wallet')}</Tag>;
-        if (method === 'card') return <Tag color="geekblue">{t('pages.shop.orders.card')}</Tag>;
-        if (method === 'stars') return <Tag color="purple">{t('pages.shop.orders.stars')}</Tag>;
-        if (method === 'gram') return <Tag color="cyan">{t('pages.shop.orders.gram')}</Tag>;
-        return displayText(value);
-      },
+      width: 85,
+      responsive: ['md'],
+      render: renderPaymentTag,
     },
     {
       title: t('pages.shop.orders.status'),
       dataIndex: 'status',
       key: 'status',
-      width: 140,
-      render: (value: unknown) => {
-        const status = normalizedStatus(value);
-        if (!status) return <Tag>{t('pages.shop.orders.statusUnknown')}</Tag>;
-        const translationKey = STATUS_TRANSLATIONS[status];
-        return (
-          <Tag color={STATUS_COLORS[status] ?? 'default'}>
-            {translationKey ? t(translationKey) : displayText(value)}
-          </Tag>
-        );
-      },
+      width: 100,
+      render: renderStatusTag,
     },
     {
       title: t('pages.shop.dates'),
       key: 'dates',
-      width: 215,
+      width: 150,
+      responsive: ['xxl'],
       render: (_, order) => (
         <Space direction="vertical" size={0}>
           <Typography.Text>{date(order.createdAt)}</Typography.Text>
@@ -925,7 +1063,8 @@ export default function ShopPage() {
       title: t('pages.shop.orders.error'),
       dataIndex: 'error',
       key: 'error',
-      width: 230,
+      width: 160,
+      responsive: ['xxl'],
       render: (value: unknown) => {
         const text = displayText(value);
         return text === EMPTY_DASH ? (
@@ -940,99 +1079,9 @@ export default function ShopPage() {
     {
       title: t('pages.shop.actions'),
       key: 'actions',
-      width: 145,
+      width: 100,
       fixed: 'right',
-      render: (_, order) => {
-        const numericId = finiteNumber(order.id);
-        if (numericId === null || numericId <= 0) return EMPTY_DASH;
-        const id = Math.trunc(numericId);
-        const busy = orderActionMutation.isPending;
-        const currentAction =
-          busy && orderActionMutation.variables?.id === id
-            ? orderActionMutation.variables.action
-            : null;
-        const approve = canApproveOrder(order);
-        const reject = canRejectOrder(order);
-        const remove = canDeleteOrder(order);
-        return (
-          <Space size={0}>
-            {approve && (
-              <Popconfirm
-                title={t('pages.shop.orders.approveConfirmTitle', { id })}
-                description={t('pages.shop.orders.approveConfirmDescription')}
-                okText={t('pages.shop.orders.approve')}
-                cancelText={t('pages.shop.cancel')}
-                onConfirm={() => orderActionMutation.mutate({ id, action: 'approve' })}
-                disabled={busy}
-              >
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<CheckOutlined aria-hidden />}
-                  title={t('pages.shop.orders.approve')}
-                  aria-label={t('pages.shop.orders.approve')}
-                  loading={currentAction === 'approve'}
-                  disabled={busy}
-                />
-              </Popconfirm>
-            )}
-            {reject && (
-              <Popconfirm
-                title={t('pages.shop.orders.rejectConfirmTitle', { id })}
-                description={t('pages.shop.orders.rejectConfirmDescription')}
-                okText={t('pages.shop.orders.reject')}
-                cancelText={t('pages.shop.cancel')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => orderActionMutation.mutate({ id, action: 'reject' })}
-                disabled={busy}
-              >
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  icon={<CloseOutlined aria-hidden />}
-                  title={t('pages.shop.orders.reject')}
-                  aria-label={t('pages.shop.orders.reject')}
-                  loading={currentAction === 'reject'}
-                  disabled={busy}
-                />
-              </Popconfirm>
-            )}
-            {remove ? (
-              <Popconfirm
-                title={t('pages.shop.orders.deleteConfirmTitle', { id })}
-                description={t('pages.shop.orders.deleteConfirmDescription')}
-                okText={t('pages.shop.delete')}
-                cancelText={t('pages.shop.cancel')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => orderActionMutation.mutate({ id, action: 'delete' })}
-                disabled={busy}
-              >
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined aria-hidden />}
-                  title={t('pages.shop.delete')}
-                  aria-label={t('pages.shop.delete')}
-                  loading={currentAction === 'delete'}
-                  disabled={busy}
-                />
-              </Popconfirm>
-            ) : (
-              <Button
-                type="link"
-                size="small"
-                danger
-                icon={<DeleteOutlined aria-hidden />}
-                title={t('pages.shop.orders.deleteInFlight')}
-                aria-label={t('pages.shop.orders.deleteInFlight')}
-                disabled
-              />
-            )}
-          </Space>
-        );
-      },
+      render: (_, order) => renderOrderActions(order),
     },
   ];
 
@@ -1041,7 +1090,7 @@ export default function ShopPage() {
       title: t('pages.shop.users.telegramId'),
       dataIndex: 'telegramId',
       key: 'telegramId',
-      width: 160,
+      width: 135,
       render: (value: number) => (
         <Typography.Text copyable={{ text: String(value) }}>{displayText(value)}</Typography.Text>
       ),
@@ -1049,7 +1098,7 @@ export default function ShopPage() {
     {
       title: t('pages.shop.users.user'),
       key: 'user',
-      width: 220,
+      width: 165,
       render: (_, user) => (
         <Space direction="vertical" size={0}>
           <Typography.Text strong>{displayText(user.firstName)}</Typography.Text>
@@ -1061,7 +1110,7 @@ export default function ShopPage() {
       title: t('pages.shop.users.wallet'),
       dataIndex: 'balanceToman',
       key: 'balanceToman',
-      width: 180,
+      width: 120,
       render: (value: unknown) => {
         const numeric = finiteNumber(value);
         return (
@@ -1074,7 +1123,8 @@ export default function ShopPage() {
     {
       title: t('pages.shop.dates'),
       key: 'dates',
-      width: 215,
+      width: 150,
+      responsive: ['xl'],
       render: (_, user) => (
         <Space direction="vertical" size={0}>
           <Typography.Text>{date(user.createdAt)}</Typography.Text>
@@ -1087,17 +1137,9 @@ export default function ShopPage() {
     {
       title: t('pages.shop.actions'),
       key: 'actions',
-      width: 165,
+      width: 130,
       fixed: 'right',
-      render: (_, user) => (
-        <Button
-          size="small"
-          icon={<WalletOutlined aria-hidden />}
-          onClick={() => setSelectedUser(user)}
-        >
-          {t('pages.shop.users.adjustBalance')}
-        </Button>
-      ),
+      render: (_, user) => renderUserActions(user),
     },
   ];
 
@@ -1208,15 +1250,71 @@ export default function ShopPage() {
                         error={groupsQuery.error}
                         onRetry={() => void groupsQuery.refetch()}
                       />
-                      <Table<ShopPlan>
-                        rowKey="id"
-                        columns={planColumns}
-                        dataSource={plans}
-                        loading={plansQuery.isFetching}
-                        scroll={{ x: 1640 }}
-                        pagination={{ pageSize: 10, showSizeChanger: true }}
-                        locale={{ emptyText: t('pages.shop.plans.empty') }}
-                      />
+                      {isMobile ? (
+                        <Spin aria-live="off" spinning={plansQuery.isFetching}>
+                          <div className="shop-cards">
+                            {plans.length === 0 ? (
+                              <div className="shop-cards-empty">{t('pages.shop.plans.empty')}</div>
+                            ) : (
+                              plans.map((plan) => {
+                                const group = groups.find((item) => item.id === plan.groupId);
+                                return (
+                                  <div className="shop-card" key={plan.id}>
+                                    <div className="shop-card-head">
+                                      <span className="shop-card-title">
+                                        {displayText(plan.name)}
+                                      </span>
+                                      {renderPlanSwitch(plan)}
+                                    </div>
+                                    {plan.description && (
+                                      <div className="shop-card-note">
+                                        {displayText(plan.description)}
+                                      </div>
+                                    )}
+                                    <div className="shop-card-meta">
+                                      <span>
+                                        {t('pages.shop.plans.trafficGB')}:{' '}
+                                        {traffic(plan.trafficBytes)}
+                                      </span>
+                                      <span>
+                                        {t('pages.shop.plans.durationDays')}:{' '}
+                                        {durationText(plan.durationDays)}
+                                      </span>
+                                      <span>
+                                        {t('pages.shop.plans.priceToman')}: {money(plan.priceToman)}
+                                      </span>
+                                    </div>
+                                    {(group || plan.clientGroup) && (
+                                      <div className="shop-card-tags">
+                                        {group && <Tag color="blue">{group.name}</Tag>}
+                                        {plan.clientGroup && (
+                                          <Tag color="purple">{plan.clientGroup}</Tag>
+                                        )}
+                                      </div>
+                                    )}
+                                    <div className="shop-card-foot">
+                                      <span className="shop-card-date">
+                                        {t('pages.shop.dates')}: {date(plan.createdAt)}
+                                      </span>
+                                      {renderPlanActions(plan)}
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </Spin>
+                      ) : (
+                        <Table<ShopPlan>
+                          rowKey="id"
+                          columns={planColumns}
+                          dataSource={plans}
+                          loading={plansQuery.isFetching}
+                          scroll={{ x: 'max-content' }}
+                          pagination={{ pageSize: 10, showSizeChanger: true }}
+                          locale={{ emptyText: t('pages.shop.plans.empty') }}
+                        />
+                      )}
                     </>
                   ),
                 },
@@ -1234,16 +1332,82 @@ export default function ShopPage() {
                         error={ordersQuery.error}
                         onRetry={() => void ordersQuery.refetch()}
                       />
-                      <Table<ShopOrder>
-                        rowKey="id"
-                        columns={orderColumns}
-                        dataSource={orders}
-                        loading={ordersQuery.isFetching}
-                        scroll={{ x: 1910 }}
-                        size="small"
-                        pagination={{ pageSize: 15, showSizeChanger: true }}
-                        locale={{ emptyText: t('pages.shop.orders.empty') }}
-                      />
+                      {isMobile ? (
+                        <Spin aria-live="off" spinning={ordersQuery.isFetching}>
+                          <div className="shop-cards">
+                            {orders.length === 0 ? (
+                              <div className="shop-cards-empty">{t('pages.shop.orders.empty')}</div>
+                            ) : (
+                              orders.map((order) => {
+                                const discount = finiteNumber(order.discountPercent);
+                                return (
+                                  <div className="shop-card" key={String(order.id)}>
+                                    <div className="shop-card-head">
+                                      <span className="shop-card-title">
+                                        {t('pages.shop.orders.orderId')}: {displayText(order.id)}
+                                      </span>
+                                      {renderStatusTag(order.status)}
+                                    </div>
+                                    <div className="shop-card-meta">
+                                      <span>
+                                        {t('pages.shop.orders.buyer')}:{' '}
+                                        {displayUsername(order.buyerUsername ?? order.username)} (
+                                        {displayText(order.buyerTelegramId ?? order.telegramId)})
+                                      </span>
+                                      <span>
+                                        {t('pages.shop.orders.plan')}: {displayText(order.planName)}
+                                      </span>
+                                      {order.clientEmail && (
+                                        <span>
+                                          {t('pages.shop.orders.client')}:{' '}
+                                          {displayText(order.clientEmail)}
+                                        </span>
+                                      )}
+                                      <span>
+                                        {t('pages.shop.orders.amount')}: {money(order.amountToman)}{' '}
+                                        · {t('pages.shop.orders.discount')}:{' '}
+                                        {discount === null
+                                          ? EMPTY_DASH
+                                          : `${decimalFormatter.format(discount)}%`}
+                                      </span>
+                                      <span>
+                                        {t('pages.shop.orders.paymentMethod')}:{' '}
+                                        {renderPaymentTag(order.paymentMethod)}
+                                      </span>
+                                      <span>
+                                        {t('pages.shop.dates')}: {date(order.createdAt)}
+                                      </span>
+                                    </div>
+                                    <div className="shop-card-tags">{renderKindTag(order)}</div>
+                                    {order.error && (
+                                      <div className="shop-card-note shop-card-error">
+                                        {displayText(order.error)}
+                                      </div>
+                                    )}
+                                    <div className="shop-card-foot">
+                                      <span className="shop-card-date">
+                                        {t('pages.shop.updatedAt')}: {date(order.updatedAt)}
+                                      </span>
+                                      {renderOrderActions(order)}
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+                          </div>
+                        </Spin>
+                      ) : (
+                        <Table<ShopOrder>
+                          rowKey="id"
+                          columns={orderColumns}
+                          dataSource={orders}
+                          loading={ordersQuery.isFetching}
+                          scroll={{ x: 'max-content' }}
+                          size="small"
+                          pagination={{ pageSize: 15, showSizeChanger: true }}
+                          locale={{ emptyText: t('pages.shop.orders.empty') }}
+                        />
+                      )}
                     </>
                   ),
                 },
@@ -1261,15 +1425,56 @@ export default function ShopPage() {
                         error={usersQuery.error}
                         onRetry={() => void usersQuery.refetch()}
                       />
-                      <Table<ShopUser>
-                        rowKey="id"
-                        columns={userColumns}
-                        dataSource={users}
-                        loading={usersQuery.isFetching}
-                        scroll={{ x: 940 }}
-                        pagination={{ pageSize: 15, showSizeChanger: true }}
-                        locale={{ emptyText: t('pages.shop.users.empty') }}
-                      />
+                      {isMobile ? (
+                        <Spin aria-live="off" spinning={usersQuery.isFetching}>
+                          <div className="shop-cards">
+                            {users.length === 0 ? (
+                              <div className="shop-cards-empty">{t('pages.shop.users.empty')}</div>
+                            ) : (
+                              users.map((user) => (
+                                <div className="shop-card" key={user.id}>
+                                  <div className="shop-card-head">
+                                    <span className="shop-card-title">
+                                      {displayText(user.firstName)}
+                                    </span>
+                                    <Typography.Text>
+                                      {t('pages.shop.users.telegramId')}:{' '}
+                                      {displayText(user.telegramId)}
+                                    </Typography.Text>
+                                  </div>
+                                  <div className="shop-card-meta">
+                                    <span>
+                                      {t('pages.shop.users.user')}: {displayUsername(user.username)}
+                                    </span>
+                                    <span>
+                                      {t('pages.shop.users.wallet')}: {money(user.balanceToman)}
+                                    </span>
+                                    <span>
+                                      {t('pages.shop.dates')}: {date(user.createdAt)}
+                                    </span>
+                                  </div>
+                                  <div className="shop-card-foot">
+                                    <span className="shop-card-date">
+                                      {t('pages.shop.updatedAt')}: {date(user.updatedAt)}
+                                    </span>
+                                    {renderUserActions(user)}
+                                  </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </Spin>
+                      ) : (
+                        <Table<ShopUser>
+                          rowKey="id"
+                          columns={userColumns}
+                          dataSource={users}
+                          loading={usersQuery.isFetching}
+                          scroll={{ x: 'max-content' }}
+                          pagination={{ pageSize: 15, showSizeChanger: true }}
+                          locale={{ emptyText: t('pages.shop.users.empty') }}
+                        />
+                      )}
                     </>
                   ),
                 },
@@ -1456,11 +1661,7 @@ export default function ShopPage() {
                             label={t('pages.shop.settings.gramWallet')}
                             extra={t('pages.shop.settings.gramWalletHelp')}
                           >
-                            <Input
-                              maxLength={67}
-                              autoComplete="off"
-                              placeholder="UQ..."
-                            />
+                            <Input maxLength={67} autoComplete="off" placeholder="UQ..." />
                           </Form.Item>
                           <Form.Item
                             name="gramApiKey"
