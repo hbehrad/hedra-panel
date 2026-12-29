@@ -88,6 +88,66 @@ read_install_input() {
     fi
 }
 
+# New installs get this PostgreSQL major from the official PGDG repository;
+# distros or CPU architectures PGDG does not build for fall back to the
+# distribution's own package. Keep in sync with PG_TARGET_MAJOR in x-ui.sh.
+PG_TARGET_MAJOR="${PG_TARGET_MAJOR:-18}"
+
+pg_has_debian_cluster() {
+    command -v pg_lsclusters >/dev/null 2>&1 && [[ -n "$(pg_lsclusters -h 2>/dev/null)" ]]
+}
+
+# Installs postgresql-${PG_TARGET_MAJOR} from apt.postgresql.org. On failure it
+# removes the repository it added, so an unsupported release cannot break later
+# apt-get update runs.
+pg_apt_install_pgdg_server() {
+    local list added_lists=()
+    for list in /etc/apt/sources.list.d/pgdg.list /etc/apt/sources.list.d/pgdg.sources; do
+        [[ -e "${list}" ]] || added_lists+=("${list}")
+    done
+    if DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql-common ca-certificates gnupg >&2 \
+        && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >&2 \
+        && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "postgresql-${PG_TARGET_MAJOR}" >&2; then
+        return 0
+    fi
+    for list in "${added_lists[@]}"; do
+        rm -f "${list}"
+    done
+    apt-get update -qq >&2 || true
+    warn "PostgreSQL ${PG_TARGET_MAJOR} is not available for this system; installing the distribution's PostgreSQL instead."
+    return 1
+}
+
+# RHEL-family initdb writes pg_hba.conf host rules with ident auth, which
+# compares the OS username against the Postgres role and always rejects the
+# randomly generated panel role over TCP (#5806). Prepend password-auth rules
+# scoped to the panel database; first match wins, and md5 also accepts
+# scram-sha-256-stored verifiers, so this works on every supported distro.
+pg_ensure_hba_password_auth() {
+    local pg_db="$1"
+    local hba_file
+    hba_file=$(runuser -u postgres -- psql -tAc 'SHOW hba_file' 2>/dev/null | tr -d '[:space:]')
+    [[ -n "${hba_file}" && -f "${hba_file}" ]] || return 0
+    grep -Eq "^host[[:space:]]+${pg_db}[[:space:]]" "${hba_file}" && return 0
+    local tmp
+    tmp=$(mktemp) || return 1
+    {
+        echo "# Added by 3x-ui: allow password logins for the panel database."
+        echo "host    ${pg_db}    all    127.0.0.1/32    md5"
+        echo "host    ${pg_db}    all    ::1/128         md5"
+        cat "${hba_file}"
+    } > "${tmp}" || {
+        rm -f "${tmp}"
+        return 1
+    }
+    cat "${tmp}" > "${hba_file}" || {
+        rm -f "${tmp}"
+        return 1
+    }
+    rm -f "${tmp}"
+    runuser -u postgres -- psql -tAc 'SELECT pg_reload_conf()' >/dev/null 2>&1 || true
+}
+
 # Installs PostgreSQL on this host and creates a dedicated panel role/database.
 # Progress belongs on stderr: stdout is the DSN captured by configure_database.
 install_postgres_local() {
@@ -97,9 +157,13 @@ install_postgres_local() {
     fi
     case "${os_id}" in
         ubuntu | debian | armbian)
-            # install_deps has just refreshed apt's indexes; do not download them
-            # a second time while the operator is waiting at database setup.
-            apt-get install -y -qq postgresql >&2 || return 1
+            # Prefer the current PGDG major (Ubuntu 24.04 ships PostgreSQL 16)
+            # unless this host already has a cluster we should reuse untouched.
+            if ! pg_has_debian_cluster; then
+                if ! pg_apt_install_pgdg_server; then
+                    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >&2 || return 1
+                fi
+            fi
             ;;
         *)
             warn "Automatic PostgreSQL installation is supported on Debian/Ubuntu; choose an existing server instead"
@@ -113,9 +177,10 @@ install_postgres_local() {
         return 1
     fi
 
-    # A fresh package can need a few seconds to initialise its first cluster.
+    # A fresh package can need a few seconds to initialise and start its first
+    # cluster before local connections succeed.
     local i ready=false
-    for i in {1..15}; do
+    for i in {1..30}; do
         if runuser -u postgres -- psql -tAc 'SELECT 1' >/dev/null 2>&1; then
             ready=true
             break
@@ -145,6 +210,9 @@ install_postgres_local() {
         runuser -u postgres -- psql -c "CREATE DATABASE ${pg_db} OWNER ${pg_user};" >&2 || return 1
     fi
     runuser -u postgres -- psql -c "ALTER USER ${pg_user} WITH PASSWORD '${pg_pass}';" >&2 || return 1
+
+    pg_ensure_hba_password_auth "${pg_db}" \
+        || warn "Could not update pg_hba.conf; PostgreSQL may reject the panel's TCP login (ident auth)."
 
     # Verify the exact TCP login the panel will use before saving its DSN.
     if ! PGPASSWORD="${pg_pass}" psql -h 127.0.0.1 -p 5432 -U "${pg_user}" -d "${pg_db}" \

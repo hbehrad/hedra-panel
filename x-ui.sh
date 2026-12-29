@@ -4039,8 +4039,10 @@ pg_install_local() {
     case "${release}" in
         ubuntu | debian | armbian)
             apt-get update >&2 || return 1
-            if pg_has_debian_cluster || ! pg_apt_install_pgdg_server; then
-                apt-get install -y -q postgresql >&2 || return 1
+            if ! pg_has_debian_cluster; then
+                if ! pg_apt_install_pgdg_server; then
+                    apt-get install -y -q postgresql >&2 || return 1
+                fi
             fi
             ;;
         fedora | amzn | virtuozzo | rhel | almalinux | rocky | ol | centos)
@@ -4088,11 +4090,18 @@ pg_install_local() {
         systemctl enable --now "${pg_service}" >&2 || return 1
     fi
 
-    local i
-    for i in 1 2 3 4 5; do
-        sudo -u postgres psql -tAc 'SELECT 1' > /dev/null 2>&1 && break
+    local i ready=false
+    for i in {1..30}; do
+        if sudo -u postgres psql -tAc 'SELECT 1' > /dev/null 2>&1; then
+            ready=true
+            break
+        fi
         sleep 1
     done
+    if [[ "${ready}" != true ]]; then
+        echo -e "${red}PostgreSQL did not accept local connections; check its service log.${plain}" >&2
+        return 1
+    fi
 
     local existing_owner=""
     existing_owner=$(sudo -u postgres psql -tAc \
@@ -4124,40 +4133,43 @@ pg_install_local() {
     return 0
 }
 
-# Installs the PostgreSQL client tools (pg_dump/pg_restore) used by in-panel backup.
-pg_ensure_client() {
-    if command -v pg_dump > /dev/null 2>&1 && command -v pg_restore > /dev/null 2>&1; then
+# Prints the locally installed PostgreSQL server major, if one can be found.
+pg_server_major() {
+    local info version_file ver
+    info="$(pg_cluster_info)"
+    if [[ -n "$info" ]]; then
+        echo "${info%% *}"
         return 0
     fi
-    echo -e "${yellow}Installing PostgreSQL client tools (pg_dump/pg_restore)...${plain}" >&2
-    case "${release}" in
-        ubuntu | debian | armbian)
-            apt-get update >&2 && apt-get install -y -q postgresql-client >&2 || return 1
-            ;;
-        fedora | amzn | virtuozzo | rhel | almalinux | rocky | ol)
-            dnf install -y -q postgresql >&2 || return 1
-            ;;
-        centos)
-            if [[ "${VERSION_ID}" =~ ^7 ]]; then
-                yum install -y postgresql >&2 || return 1
-            else
-                dnf install -y -q postgresql >&2 || return 1
+    for version_file in /var/lib/pgsql/data/PG_VERSION "/var/lib/pgsql/${PG_TARGET_MAJOR}/data/PG_VERSION"; do
+        if [[ -r "${version_file}" ]]; then
+            ver=$(tr -d '[:space:]' < "${version_file}" 2> /dev/null)
+            if [[ "${ver}" =~ ^[0-9]+$ ]]; then
+                echo "${ver}"
+                return 0
             fi
-            ;;
-        arch | manjaro | parch)
-            pacman -Sy --noconfirm postgresql >&2 || return 1
-            ;;
-        opensuse-tumbleweed | opensuse-leap)
-            zypper -q install -y postgresql >&2 || return 1
-            ;;
-        alpine)
-            apk add --no-cache postgresql-client >&2 || return 1
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-    command -v pg_dump > /dev/null 2>&1 && command -v pg_restore > /dev/null 2>&1
+        fi
+    done
+    return 1
+}
+
+# Installs the PostgreSQL client tools (pg_dump/pg_restore) used by in-panel
+# backup/restore. Newer client tools can both back up an older local server and
+# read dumps from newer servers (e.g. a PostgreSQL 18 backup restored onto a
+# host whose local server is still 16), so target at least PG_TARGET_MAJOR.
+pg_ensure_client() {
+    local want have
+    want=$(pg_server_major 2> /dev/null || true)
+    [[ -n "${want}" ]] || want="${PG_TARGET_MAJOR}"
+    if [[ "${want}" -lt "${PG_TARGET_MAJOR}" ]]; then
+        want="${PG_TARGET_MAJOR}"
+    fi
+    have=$(pg_client_major)
+    if [[ -n "${have}" && "${have}" -ge "${want}" ]]; then
+        return 0
+    fi
+    echo -e "${yellow}Installing PostgreSQL ${want} client tools (pg_dump/pg_restore)...${plain}" >&2
+    pg_upgrade_client "${want}"
 }
 
 # Prints the major version of the installed pg_restore, or nothing when absent.
@@ -4240,11 +4252,23 @@ pg_upgrade_client() {
     esac
     hash -r 2> /dev/null
     have=$(pg_client_major)
-    if [[ -n "$want" && ( -z "$have" || "$have" -lt "$want" ) && -x "/usr/pgsql-${want}/bin/pg_restore" ]]; then
-        ln -sf "/usr/pgsql-${want}/bin/pg_dump" /usr/local/bin/pg_dump
-        ln -sf "/usr/pgsql-${want}/bin/pg_restore" /usr/local/bin/pg_restore
-        hash -r 2> /dev/null
-        have=$(pg_client_major)
+    if [[ -n "$want" && ( -z "$have" || "$have" -lt "$want" ) ]]; then
+        # On Debian/Ubuntu, /usr/bin/pg_restore is pg_wrapper, which chooses
+        # the existing cluster's version even after a newer client package is
+        # installed. Link the requested binaries ahead of it on PATH so the
+        # panel finds the newer tools; EL keeps them under /usr/pgsql-<ver>.
+        local dir
+        for dir in "/usr/lib/postgresql/${want}/bin" "/usr/pgsql-${want}/bin"; do
+            if [[ -x "${dir}/pg_dump" && -x "${dir}/pg_restore" ]]; then
+                mkdir -p /usr/local/bin
+                ln -sf "${dir}/pg_dump" /usr/local/bin/pg_dump
+                ln -sf "${dir}/pg_restore" /usr/local/bin/pg_restore
+                [[ -x "${dir}/psql" ]] && ln -sf "${dir}/psql" /usr/local/bin/psql
+                hash -r 2> /dev/null
+                have=$(pg_client_major)
+                break
+            fi
+        done
     fi
     if [[ -z "$have" ]]; then
         LOGE "pg_dump/pg_restore are still unavailable after installation."

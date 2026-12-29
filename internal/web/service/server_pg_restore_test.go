@@ -1,6 +1,11 @@
 package service
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestPgRestoreReadFailureError(t *testing.T) {
 	cases := []struct {
@@ -71,5 +76,57 @@ func TestParsePgToolVersion(t *testing.T) {
 				t.Errorf("parsePgToolVersion(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestStripPgRestoreTransactionTimeout(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "restore.sql")
+	// A COPY payload line with the same text must survive, and long lines must
+	// not hit a scanner limit.
+	longRow := strings.Repeat("x", 200000)
+	input := strings.Join([]string{
+		"-- PostgreSQL database dump",
+		`\restrict token`,
+		"SET statement_timeout = 0;",
+		"SET transaction_timeout = 0;",
+		"SET transaction_timeout TO '0';",
+		"SET client_encoding = 'UTF8';",
+		"COPY public.settings (id, value) FROM stdin;",
+		"1\tSET transaction_timeout = 0;",
+		`\.`,
+		"SET  TRANSACTION_TIMEOUT = 0;",
+		"COPY public.long_rows (value) FROM stdin;",
+		longRow,
+		`\.`,
+		`\unrestrict token`,
+		"",
+	}, "\n")
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := stripPgRestoreTransactionTimeout(path); err != nil {
+		t.Fatalf("stripPgRestoreTransactionTimeout: %v", err)
+	}
+	gotBytes, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{
+		"-- PostgreSQL database dump",
+		`\restrict token`,
+		"SET statement_timeout = 0;",
+		"SET client_encoding = 'UTF8';",
+		"COPY public.settings (id, value) FROM stdin;",
+		"1\tSET transaction_timeout = 0;",
+		`\.`,
+		"COPY public.long_rows (value) FROM stdin;",
+		longRow,
+		`\.`,
+		`\unrestrict token`,
+		"",
+	}, "\n")
+	if string(gotBytes) != want {
+		t.Errorf("sanitized restore SQL differs\ngot:\n%s\nwant:\n%s", gotBytes, want)
 	}
 }

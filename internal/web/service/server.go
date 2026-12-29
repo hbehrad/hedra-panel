@@ -2308,6 +2308,89 @@ func supportsRestrictedPgRestore(version string) bool {
 	return major > 18 || (known && minor >= required)
 }
 
+var pgRestoreTransactionTimeoutLine = regexp.MustCompile(`(?i)^\s*SET\s+transaction_timeout\s*(?:=|TO)\s*[^;]*;\s*$`)
+
+// stripPgRestoreTransactionTimeout removes pg_dump's SET transaction_timeout
+// statement. PostgreSQL 17+ emits it, but PostgreSQL 16 and older servers
+// reject the unknown parameter; zero (the dump value) only disables a timeout,
+// so dropping the line is safe on every server version. COPY payload lines are
+// left untouched.
+func stripPgRestoreTransactionTimeout(path string) error {
+	in, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".pg-restore-scrub-*")
+	if err != nil {
+		_ = in.Close()
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+	}
+	reader := bufio.NewReader(in)
+	writer := bufio.NewWriter(tmp)
+	inCopy := false
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			trimmed := strings.TrimSpace(strings.TrimRight(string(line), "\r\n"))
+			writeLine := true
+			if inCopy {
+				if trimmed == `\.` {
+					inCopy = false
+				}
+			} else if strings.HasPrefix(strings.ToUpper(trimmed), "COPY ") && strings.HasSuffix(strings.ToUpper(trimmed), "FROM STDIN;") {
+				inCopy = true
+			} else if pgRestoreTransactionTimeoutLine.MatchString(trimmed) {
+				writeLine = false
+			}
+			if writeLine {
+				if _, err := writer.Write(line); err != nil {
+					_ = in.Close()
+					cleanup()
+					return err
+				}
+			}
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				break
+			}
+			_ = in.Close()
+			cleanup()
+			return readErr
+		}
+	}
+	if err := writer.Flush(); err != nil {
+		_ = in.Close()
+		cleanup()
+		return err
+	}
+	if err := in.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		// Windows cannot replace an existing file with Rename.
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			_ = os.Remove(tmpPath)
+			return err
+		}
+		if retryErr := os.Rename(tmpPath, path); retryErr != nil {
+			_ = os.Remove(tmpPath)
+			return retryErr
+		}
+	}
+	return nil
+}
+
 func checkRestrictedRestoreSQL(path string) error {
 	file, err := os.Open(path)
 	if err != nil {
@@ -2487,6 +2570,9 @@ func (s *ServerService) restorePostgresDump(ctx context.Context, file multipart.
 			return fmt.Errorf("render PostgreSQL restore: %w", contextErr)
 		}
 		return fmt.Errorf("render PostgreSQL restore: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	if err := stripPgRestoreTransactionTimeout(sqlFile.Name()); err != nil {
+		return fmt.Errorf("prepare PostgreSQL restore: %w", err)
 	}
 	if err := checkRestrictedRestoreSQL(sqlFile.Name()); err != nil {
 		return err
