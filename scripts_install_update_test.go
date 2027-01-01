@@ -443,12 +443,20 @@ fake_curl() {
             sha256sum "${out%.sha256}" > "$out"
             printf 200 ;;
         *)
+            local out=""
+            local prev=""
+            local a
+            for a in "$@"; do
+                [[ "$prev" == "-o" ]] && out="$a"
+                prev="$a"
+            done
             case "$TEST_MODE" in
-                corrupt) printf 'not-a-valid-gzip-archive' > "$2" ;;
-                interrupted) printf partial > "$2"; wait_for_interrupt ;;
-                missing_bin) tar -czf "$2" -C "$TEST_ROOT/empty" x-ui ;;
-                *) tar -czf "$2" -C "$TEST_ROOT/release" x-ui ;;
-            esac ;;
+                corrupt) printf 'not-a-valid-gzip-archive' > "$out" ;;
+                interrupted) printf partial > "$out"; wait_for_interrupt ;;
+                missing_bin) tar -czf "$out" -C "$TEST_ROOT/empty" x-ui ;;
+                *) tar -czf "$out" -C "$TEST_ROOT/release" x-ui ;;
+            esac
+            printf 200 ;;
     esac
 }
 ` + waitForStagingInterrupt + updateBody + `

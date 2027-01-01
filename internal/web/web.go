@@ -867,10 +867,47 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		}
 	})
 
+	// startBalebot (re)starts the Bale receiver from the current settings and
+	// reports why it could not start. Shared by the settings reload, the test
+	// endpoint and the boot path so all three surface the same failures.
+	startBalebot := func() error {
+		enabled, err := s.settingService.GetBaleBotEnabled()
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			if s.balebotService.IsRunning() {
+				s.balebotService.Stop()
+			}
+			if s.bus != nil {
+				s.bus.Unsubscribe("bale-notifier")
+			}
+			return nil
+		}
+		// Start() stops any previous receiver first, so it is safe whether or
+		// not the bot is already running.
+		bot := s.balebotService.NewBalebot()
+		if startErr := bot.Start(i18nFS); startErr != nil {
+			return startErr
+		}
+		if s.bus != nil {
+			s.bus.Subscribe("bale-notifier", s.balebotService.HandleEvent)
+		}
+		return nil
+	}
+
 	// Wire Bale test function to controller
 	controller.SetTestBaleFunc(func() error {
 		if !s.balebotService.IsRunning() {
-			return fmt.Errorf("bale bot is not running (check token and chat ID)")
+			// The bot may be enabled but never came up (boot failure, settings
+			// saved before the receiver existed, …). Try to start it now so the
+			// admin sees the real reason instead of a generic "not running".
+			if startErr := startBalebot(); startErr != nil {
+				return fmt.Errorf("bale bot could not start: %w", startErr)
+			}
+			if !s.balebotService.IsRunning() {
+				return fmt.Errorf("bale bot is not running (check token and chat ID)")
+			}
 		}
 		if err := s.balebotService.TestConnection(); err != nil {
 			return fmt.Errorf("bale API test failed: %w", err)
@@ -893,24 +930,8 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 	})
 
 	controller.SetReloadBalebotFunc(func() {
-		enabled, err := s.settingService.GetBaleBotEnabled()
-		if err != nil || !enabled {
-			if s.balebotService.IsRunning() {
-				s.balebotService.Stop()
-			}
-			if s.bus != nil {
-				s.bus.Unsubscribe("bale-notifier")
-			}
-			return
-		}
-		// Start() stops any previous receiver first, so it is safe whether or not the bot is already running.
-		bot := s.balebotService.NewBalebot()
-		if startErr := bot.Start(i18nFS); startErr != nil {
+		if startErr := startBalebot(); startErr != nil {
 			logger.Warning("reload Bale bot failed:", startErr)
-			return
-		}
-		if s.bus != nil {
-			s.bus.Subscribe("bale-notifier", s.balebotService.HandleEvent)
 		}
 	})
 
@@ -926,13 +947,11 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		}
 	}
 
+	// Bale is independent from Telegram: gate it on its own enable flag, not
+	// on the Telegram one, and log why it failed to come up at boot.
 	if startTgBot {
-		isBalebotEnabled, err := s.settingService.GetBaleBotEnabled()
-		if (err == nil) && isBalebotEnabled {
-			bot := s.balebotService.NewBalebot()
-			_ = bot.Start(i18nFS)
-			// Subscribe Bale notifications for event bus
-			s.bus.Subscribe("bale-notifier", s.balebotService.HandleEvent)
+		if startErr := startBalebot(); startErr != nil {
+			logger.Warning("Bale bot failed to start at boot:", startErr)
 		}
 	}
 

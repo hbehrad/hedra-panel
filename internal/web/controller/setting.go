@@ -162,6 +162,8 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	oldBaleChatId, _ := a.settingService.GetBaleBotChatId()
 	oldBaleAPIServer, _ := a.settingService.GetBaleBotAPIServer()
 	oldBaleProxy, _ := a.settingService.GetBaleBotProxy()
+	oldBaleWebhookUrl, _ := a.settingService.GetBaleWebhookURL()
+	oldBaleLang, _ := a.settingService.GetBaleLang()
 	oldDiscordEnable, _ := a.settingService.GetDiscordBotEnable()
 	oldDiscordToken, _ := a.settingService.GetDiscordBotToken()
 	oldDiscordChannelId, _ := a.settingService.GetDiscordChannelId()
@@ -212,7 +214,12 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 		}
 	}
 	if err == nil && reloadBalebotFunc != nil {
+		// The webhook URL switches the receiver between polling and webhook
+		// mode, and the language rebuilds the Bale localizer, so both need a
+		// reload even while the bot stays enabled.
 		baleChanged := oldBaleEnable != allSetting.BaleBotEnable ||
+			oldBaleWebhookUrl != allSetting.BaleWebhookUrl ||
+			oldBaleLang != allSetting.BaleLang ||
 			(allSetting.BaleBotEnable && (oldBaleToken != allSetting.BaleBotToken ||
 				oldBaleChatId != allSetting.BaleBotChatId ||
 				oldBaleAPIServer != allSetting.BaleBotAPIServer ||
@@ -483,8 +490,10 @@ func (a *SettingController) testBaleBot(c *gin.Context) {
 		return
 	}
 	if testBaleFunc != nil {
+		// formatMsgEnvelope appends the error text to the message; do not
+		// repeat it here or the admin sees it twice.
 		if err := testBaleFunc(); err != nil {
-			jsonMsg(c, I18nWeb(c, "pages.settings.baleTestFailed")+": "+err.Error(), err)
+			jsonMsg(c, I18nWeb(c, "pages.settings.baleTestFailed"), err)
 			return
 		}
 		jsonMsg(c, I18nWeb(c, "pages.settings.baleTestSuccess"), nil)
@@ -507,7 +516,7 @@ func (a *SettingController) baleBotCapabilities(c *gin.Context) {
 	}
 	caps, err := baleCapsFunc()
 	if err != nil {
-		jsonMsg(c, I18nWeb(c, "pages.settings.baleTestFailed")+": "+err.Error(), err)
+		jsonMsg(c, I18nWeb(c, "pages.settings.baleTestFailed"), err)
 		return
 	}
 	jsonObj(c, caps, nil)

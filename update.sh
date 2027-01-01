@@ -609,7 +609,13 @@ update_x-ui() {
     # release that simply does not ship a binary for this arch/tag (404) is reported
     # as exactly that, instead of the misleading "your server can't reach GitHub".
     # 000 means the request itself never completed (DNS/connect/proxy failure).
-    http_code=$("${curl_cmd[@]}" -sSL --retry 3 --retry-delay 3 --connect-timeout 15 -o "${archive}" -w '%{http_code}' "${release_archive_url}" 2> /dev/null)
+    # The status goes to a file, not a command substitution: curl must stay a
+    # direct foreground command so signals (systemd stop, Ctrl-C) interrupt the
+    # download promptly instead of waiting for the subshell to finish.
+    http_code_file="${stage_dir}/.http_code"
+    "${curl_cmd[@]}" -sSL --retry 3 --retry-delay 3 --connect-timeout 15 -o "${archive}" -w '%{http_code}' "${release_archive_url}" > "${http_code_file}" 2> /dev/null
+    http_code="$(cat "${http_code_file}" 2> /dev/null)"
+    rm -f "${http_code_file}"
     if [[ "${http_code}" != "200" ]]; then
         rm -f "${archive}"
         if [[ "${http_code}" == "404" ]]; then

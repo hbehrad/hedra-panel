@@ -3,9 +3,9 @@ package balebot
 import (
 	"context"
 	"crypto/rand"
-	"embed"
 	"fmt"
 	"html"
+	"io/fs"
 	"math/big"
 	"net"
 	"net/url"
@@ -318,7 +318,7 @@ func (t *Balebot) setCachedServerStats(stats string) {
 }
 
 // Start initializes and starts the Bale bot with the provided translation files.
-func (t *Balebot) Start(i18nFS embed.FS) error {
+func (t *Balebot) Start(i18nFS fs.FS) error {
 	// The Bale localizer is independent from the Telegram and web localizers:
 	// it only (re)builds the Bale bundle localizer and never mutates theirs.
 	err := locale.InitBaleLocalizerFromFS(i18nFS, &t.settingService)
@@ -338,11 +338,15 @@ func (t *Balebot) Start(i18nFS embed.FS) error {
 
 	t.SetHostname()
 
-	// Get Bale bot token
+	// Get Bale bot token. An empty token used to return a silent nil error,
+	// leaving the bot "not running" with no clue why; fail loudly instead so
+	// the reload/test path can surface it.
 	baleToken, err := t.settingService.GetBaleBotToken()
-	if err != nil || baleToken == "" {
-		logger.Warning("Failed to get Bale bot token:", err)
+	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(baleToken) == "" {
+		return common.NewError("bale bot token is not configured")
 	}
 
 	// Get Bale bot chat ID(s)

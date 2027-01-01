@@ -470,7 +470,15 @@ fake_curl() {
     case "$*" in
         *.sha256) printf 404 ;;
         */x-ui.rc) printf 'new unit\n' > "$2" ;;
-        *) tar -czf "$2" -C "$TEST_ROOT/release" x-ui ;;
+        *)
+            out=""
+            prev=""
+            for a in "$@"; do
+                [[ "$prev" == "-o" ]] && out="$a"
+                prev="$a"
+            done
+            tar -czf "$out" -C "$TEST_ROOT/release" x-ui
+            printf 200 ;;
     esac
 }
 `
