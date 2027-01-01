@@ -181,6 +181,13 @@ func (s *InboundService) migrationRequirements(tx *gorm.DB) (err error) {
 						}
 					}
 				}
+				if _, ok := c["baleId"]; ok {
+					if baleIdStr, ok2 := c["baleId"].(string); ok2 {
+						if baleIdInt64, err := strconv.ParseInt(strings.ReplaceAll(baleIdStr, " ", ""), 10, 64); err == nil {
+							c["baleId"] = baleIdInt64
+						}
+					}
+				}
 
 				// Remove "flow": "xtls-rprx-direct"
 				if _, ok := c["flow"]; ok {

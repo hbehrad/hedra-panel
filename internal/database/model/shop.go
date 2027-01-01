@@ -1,10 +1,26 @@
 package model
 
+import "gorm.io/gorm"
+
+const (
+	ShopPlatformTelegram = "telegram"
+	ShopPlatformBale     = "bale"
+)
+
+// NormalizeShopPlatform keeps legacy rows/tests (empty platform) on Telegram.
+func NormalizeShopPlatform(platform string) string {
+	if platform == ShopPlatformBale {
+		return ShopPlatformBale
+	}
+	return ShopPlatformTelegram
+}
+
 // ShopPlan is an administrator-defined, ready-to-sell service specification.
 // TrafficBytes is stored as bytes (despite the legacy TotalGB field name used by
 // clients) and PriceToman is an integer amount in Toman.
 type ShopPlan struct {
 	Id           int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Platform     string `json:"platform" gorm:"column:platform;default:'telegram';not null;index"`
 	Name         string `json:"name" gorm:"not null"`
 	Description  string `json:"description" gorm:"default:''"`
 	TrafficBytes int64  `json:"trafficBytes" gorm:"not null"`
@@ -24,11 +40,17 @@ type ShopPlan struct {
 
 func (ShopPlan) TableName() string { return "shop_plans" }
 
+func (p *ShopPlan) BeforeCreate(tx *gorm.DB) error {
+	p.Platform = NormalizeShopPlatform(p.Platform)
+	return nil
+}
+
 // ShopUser is a Telegram customer's wallet. TelegramID is the identity used by
 // the bot; no panel username/password or second bot identity is involved.
 type ShopUser struct {
 	Id           int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	TelegramID   int64  `json:"telegramId" gorm:"column:telegram_id;uniqueIndex;not null"`
+	Platform     string `json:"platform" gorm:"column:platform;default:'telegram';not null;uniqueIndex:idx_shop_users_platform_telegram_id,priority:1"`
+	TelegramID   int64  `json:"telegramId" gorm:"column:telegram_id;not null;uniqueIndex:idx_shop_users_platform_telegram_id,priority:2"`
 	Username     string `json:"username" gorm:"default:''"`
 	FirstName    string `json:"firstName" gorm:"column:first_name;default:''"`
 	BalanceToman int64  `json:"balanceToman" gorm:"column:balance_toman;not null;default:0"`
@@ -37,6 +59,11 @@ type ShopUser struct {
 }
 
 func (ShopUser) TableName() string { return "shop_users" }
+
+func (u *ShopUser) BeforeCreate(tx *gorm.DB) error {
+	u.Platform = NormalizeShopPlatform(u.Platform)
+	return nil
+}
 
 const (
 	ShopOrderTypePurchase = "purchase"
@@ -66,6 +93,7 @@ const (
 // plan edits can never change the amount or service that was sold.
 type ShopOrder struct {
 	Id               int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Platform         string `json:"platform" gorm:"column:platform;default:'telegram';not null;index"`
 	ShopUserId       int    `json:"shopUserId" gorm:"column:shop_user_id;index"`
 	BuyerTelegramID  int64  `json:"buyerTelegramId" gorm:"column:buyer_telegram_id;index;not null"`
 	BuyerUsername    string `json:"buyerUsername" gorm:"column:buyer_username;default:''"`
@@ -124,6 +152,11 @@ type ShopOrder struct {
 
 func (ShopOrder) TableName() string { return "shop_orders" }
 
+func (o *ShopOrder) BeforeCreate(tx *gorm.DB) error {
+	o.Platform = NormalizeShopPlatform(o.Platform)
+	return nil
+}
+
 // ShopPaymentClaim is the exactly-once ledger for a provider-confirmed payment.
 // The unique order row stops duplicate delivery and the provider charge row
 // stops one external charge from ever being attached to two orders.
@@ -144,6 +177,7 @@ func (ShopPaymentClaim) TableName() string { return "shop_payment_claims" }
 // retry cleanup after a crash or an unreachable Telegram API.
 type ShopOrderMessage struct {
 	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Platform  string `json:"platform" gorm:"column:platform;default:'telegram';not null;index"`
 	OrderId   int    `json:"orderId" gorm:"column:order_id;uniqueIndex:idx_shop_order_message_target,priority:1;not null"`
 	ChatId    int64  `json:"chatId" gorm:"column:chat_id;uniqueIndex:idx_shop_order_message_target,priority:2;not null"`
 	MessageId int    `json:"messageId" gorm:"column:message_id;uniqueIndex:idx_shop_order_message_target,priority:3;not null"`
@@ -153,6 +187,11 @@ type ShopOrderMessage struct {
 }
 
 func (ShopOrderMessage) TableName() string { return "shop_order_messages" }
+
+func (m *ShopOrderMessage) BeforeCreate(tx *gorm.DB) error {
+	m.Platform = NormalizeShopPlatform(m.Platform)
+	return nil
+}
 
 const (
 	ShopSMSStatusProcessing   = "processing"
@@ -190,7 +229,8 @@ func (ShopSMSReceipt) TableName() string { return "shop_sms_receipts" }
 // or plans edited, but a Telegram ID can never receive a second free trial.
 type ShopTrialClaim struct {
 	Id          int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	TelegramID  int64  `json:"telegramId" gorm:"column:telegram_id;uniqueIndex;not null"`
+	Platform    string `json:"platform" gorm:"column:platform;default:'telegram';not null;uniqueIndex:idx_shop_trial_claims_platform_telegram_id,priority:1"`
+	TelegramID  int64  `json:"telegramId" gorm:"column:telegram_id;not null;uniqueIndex:idx_shop_trial_claims_platform_telegram_id,priority:2"`
 	OrderId     int    `json:"orderId" gorm:"column:order_id;index"`
 	ClientId    int    `json:"clientId" gorm:"column:client_id;index"`
 	ClientEmail string `json:"clientEmail" gorm:"column:client_email"`
@@ -198,3 +238,8 @@ type ShopTrialClaim struct {
 }
 
 func (ShopTrialClaim) TableName() string { return "shop_trial_claims" }
+
+func (c *ShopTrialClaim) BeforeCreate(tx *gorm.DB) error {
+	c.Platform = NormalizeShopPlatform(c.Platform)
+	return nil
+}

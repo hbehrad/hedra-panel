@@ -3,11 +3,12 @@ package controller
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/shopnotify"
 )
 
 // ShopController exposes administrator-only shop configuration and commerce
@@ -61,8 +62,36 @@ func (a *ShopController) listPlans(c *gin.Context) {
 	if !requireAdmin(c) {
 		return
 	}
-	plans, err := a.shop.ListPlans()
+	var (
+		plans []model.ShopPlan
+		err   error
+	)
+	if platform, ok := shopPlatformParam(c); ok {
+		plans, err = shopForPlatform(a.shop, platform).ListPlans()
+	} else {
+		plans, err = a.shop.ListAllPlans()
+	}
 	jsonObj(c, plans, err)
+}
+
+// shopPlatformParam reads the optional ?platform= filter. The second result is
+// false when no (valid) platform was requested, meaning "every platform".
+func shopPlatformParam(c *gin.Context) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(c.Query("platform"))) {
+	case model.ShopPlatformTelegram:
+		return model.ShopPlatformTelegram, true
+	case model.ShopPlatformBale:
+		return model.ShopPlatformBale, true
+	default:
+		return "", false
+	}
+}
+
+// shopForPlatform returns a copy of the shop service scoped to one platform.
+func shopForPlatform(base service.ShopService, platform string) *service.ShopService {
+	svc := base
+	svc.Platform = model.NormalizeShopPlatform(platform)
+	return &svc
 }
 
 func (a *ShopController) savePlan(c *gin.Context) {
@@ -94,7 +123,15 @@ func (a *ShopController) listOrders(c *gin.Context) {
 	if !requireAdmin(c) {
 		return
 	}
-	orders, err := a.shop.ListOrders()
+	var (
+		orders []model.ShopOrder
+		err    error
+	)
+	if platform, ok := shopPlatformParam(c); ok {
+		orders, err = shopForPlatform(a.shop, platform).ListOrders()
+	} else {
+		orders, err = a.shop.ListAllOrders()
+	}
 	jsonObj(c, orders, err)
 }
 
@@ -125,9 +162,9 @@ func (a *ShopController) approveOrder(c *gin.Context) {
 			payload["order"] = result.Order
 			payload["delivered"] = result.Delivered
 			if result.Order.Status != model.ShopStatusPendingReview && result.Order.Status != model.ShopStatusAwaitingReceipt {
-				go tgbot.CleanupShopOrderMessages(result.Order.Id)
+				shopnotify.CleanupShopOrderMessages(result.Order)
 			}
-			go tgbot.NotifyShopOrderApprovalFailed(result.Order, err)
+			shopnotify.NotifyShopOrderApprovalFailed(result.Order, err)
 		}
 		jsonObj(c, payload, err)
 		return
@@ -137,12 +174,12 @@ func (a *ShopController) approveOrder(c *gin.Context) {
 		return
 	}
 	if !result.Delivered {
-		go tgbot.CleanupShopOrderMessages(result.Order.Id)
+		shopnotify.CleanupShopOrderMessages(result.Order)
 		jsonObj(c, gin.H{"order": result.Order, "delivered": false}, service.ErrShopOrderNotPending)
 		return
 	}
-	go tgbot.CleanupShopOrderMessages(result.Order.Id)
-	go tgbot.NotifyShopOrderApproved(result.Order)
+	shopnotify.CleanupShopOrderMessages(result.Order)
+	shopnotify.NotifyShopOrderApproved(result.Order)
 	jsonObj(c, gin.H{"order": result.Order, "delivered": true}, nil)
 }
 
@@ -159,12 +196,12 @@ func (a *ShopController) rejectOrder(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
-	go tgbot.CleanupShopOrderMessages(order.Id)
+	shopnotify.CleanupShopOrderMessages(order)
 	if !changed {
 		jsonObj(c, gin.H{"order": order, "rejected": false}, service.ErrShopOrderNotPending)
 		return
 	}
-	go tgbot.NotifyShopOrderRejected(order)
+	shopnotify.NotifyShopOrderRejected(order)
 	jsonObj(c, gin.H{"order": order, "rejected": true}, nil)
 }
 
@@ -181,8 +218,8 @@ func (a *ShopController) deleteOrder(c *gin.Context) {
 		jsonObj(c, nil, err)
 		return
 	}
-	go tgbot.CleanupShopOrderMessages(order.Id)
-	go tgbot.NotifyShopOrderDeleted(order)
+	shopnotify.CleanupShopOrderMessages(order)
+	shopnotify.NotifyShopOrderDeleted(order)
 	jsonObj(c, gin.H{"deleted": id, "order": order}, nil)
 }
 
@@ -190,7 +227,15 @@ func (a *ShopController) listUsers(c *gin.Context) {
 	if !requireAdmin(c) {
 		return
 	}
-	users, err := a.shop.ListUsers()
+	var (
+		users []model.ShopUser
+		err   error
+	)
+	if platform, ok := shopPlatformParam(c); ok {
+		users, err = shopForPlatform(a.shop, platform).ListUsers()
+	} else {
+		users, err = a.shop.ListAllUsers()
+	}
 	jsonObj(c, users, err)
 }
 
@@ -199,13 +244,18 @@ func (a *ShopController) adjustBalance(c *gin.Context) {
 		return
 	}
 	var body struct {
-		TelegramID  int64 `json:"telegramId"`
-		AmountToman int64 `json:"amountToman"`
+		Platform    string `json:"platform"`
+		TelegramID  int64  `json:"telegramId"`
+		AmountToman int64  `json:"amountToman"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonObj(c, nil, err)
 		return
 	}
-	user, err := a.shop.AdjustWallet(body.TelegramID, body.AmountToman)
+	svc := &a.shop
+	if body.Platform != "" {
+		svc = shopForPlatform(a.shop, body.Platform)
+	}
+	user, err := svc.AdjustWallet(body.TelegramID, body.AmountToman)
 	jsonObj(c, user, err)
 }

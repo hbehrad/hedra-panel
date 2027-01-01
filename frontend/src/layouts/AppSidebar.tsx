@@ -21,6 +21,7 @@ import {
   MoonOutlined,
   PushpinFilled,
   PushpinOutlined,
+  SendOutlined,
   ReadOutlined,
   SafetyOutlined,
   SearchOutlined,
@@ -250,6 +251,11 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
         key: '/settings#telegram',
         icon: <TelegramFilled aria-hidden />,
         label: t('pages.settings.TGBotSettings'),
+      },
+      {
+        key: '/settings#bale',
+        icon: <SendOutlined aria-hidden />,
+        label: t('pages.settings.baleBotTitle'),
       },
       {
         key: '/settings#email',

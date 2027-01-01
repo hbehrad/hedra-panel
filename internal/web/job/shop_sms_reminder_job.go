@@ -5,7 +5,7 @@ import (
 
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/shopnotify"
 )
 
 // ShopSMSReminderJob reminds admins about card orders that still have no
@@ -20,7 +20,7 @@ func NewShopSMSReminderJob() *ShopSMSReminderJob { return new(ShopSMSReminderJob
 func (j *ShopSMSReminderJob) Run() {
 	// Retry Telegram cleanup even when SMS reminders are off: a panel delete can
 	// happen while the bot is offline, and those order messages must still go.
-	tgbot.CleanupOrphanShopOrderMessages(50)
+	shopnotify.CleanupOrphanShopOrderMessages(50)
 	config, err := j.shopService.GetConfig()
 	if err != nil {
 		logger.Warning("shop sms reminder: failed to load shop config:", err)
@@ -49,7 +49,7 @@ func (j *ShopSMSReminderJob) Run() {
 	}
 	for i := range orders {
 		order := &orders[i]
-		tgbot.NotifyShopOrderReminder(order)
+		shopnotify.NotifyShopOrderReminder(order)
 		if err := j.shopService.MarkCardOrderReminded(order.Id, now); err != nil {
 			logger.Warningf("shop sms reminder: order %d: %v", order.Id, err)
 		}

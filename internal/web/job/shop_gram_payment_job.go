@@ -7,7 +7,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/database/model"
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/shopnotify"
 )
 
 // ShopGramPaymentJob checks the shop's TON wallet for direct GRAM transfers.
@@ -58,9 +58,9 @@ func (j *ShopGramPaymentJob) Run() {
 			(&service.XrayService{}).SetToNeedRestart()
 		}
 		if result.Delivered {
-			tgbot.NotifyShopPaid(result.Order)
+			shopnotify.NotifyShopPaid(result.Order)
 		} else if result.Order.Status == model.ShopStatusFailed {
-			tgbot.NotifyShopPaymentFailed(result.Order)
+			shopnotify.NotifyShopPaymentFailed(result.Order)
 		}
 	}
 }

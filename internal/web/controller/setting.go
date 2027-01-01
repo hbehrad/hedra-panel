@@ -40,6 +40,7 @@ type updateSettingForm struct {
 	entity.AllSetting
 	TwoFactorCode         string `json:"twoFactorCode" form:"twoFactorCode"`
 	ClearTgBotToken       bool   `json:"clearTgBotToken" form:"clearTgBotToken"`
+	ClearBaleBotToken     bool   `json:"clearBaleBotToken" form:"clearBaleBotToken"`
 	ClearLdapPassword     bool   `json:"clearLdapPassword" form:"clearLdapPassword"`
 	ClearSmtpPassword     bool   `json:"clearSmtpPassword" form:"clearSmtpPassword"`
 	ClearDiscordBotToken  bool   `json:"clearDiscordBotToken" form:"clearDiscordBotToken"`
@@ -98,6 +99,8 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	admin.POST("/testSmtp", a.testSmtp)
 	admin.POST("/testTgBot", a.testTgBot)
 	admin.POST("/tgBotCapabilities", a.tgBotCapabilities)
+	admin.POST("/testBaleBot", a.testBaleBot)
+	admin.POST("/baleBotCapabilities", a.baleBotCapabilities)
 	admin.POST("/testDiscord", a.testDiscord)
 	admin.POST("/testWechat", a.testWechat)
 }
@@ -154,6 +157,11 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	oldTgChatId, _ := a.settingService.GetTgBotChatId()
 	oldTgAPIServer, _ := a.settingService.GetTgBotAPIServer()
 	oldTgProxy, _ := a.settingService.GetTgBotProxy()
+	oldBaleEnable, _ := a.settingService.GetBaleBotEnabled()
+	oldBaleToken, _ := a.settingService.GetBaleBotToken()
+	oldBaleChatId, _ := a.settingService.GetBaleBotChatId()
+	oldBaleAPIServer, _ := a.settingService.GetBaleBotAPIServer()
+	oldBaleProxy, _ := a.settingService.GetBaleBotProxy()
 	oldDiscordEnable, _ := a.settingService.GetDiscordBotEnable()
 	oldDiscordToken, _ := a.settingService.GetDiscordBotToken()
 	oldDiscordChannelId, _ := a.settingService.GetDiscordChannelId()
@@ -172,6 +180,7 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 	}
 	err := a.settingService.UpdateAllSetting(allSetting, service.SecretClears{
 		TgBotToken:       form.ClearTgBotToken,
+		BaleBotToken:     form.ClearBaleBotToken,
 		LdapPassword:     form.ClearLdapPassword,
 		SmtpPassword:     form.ClearSmtpPassword,
 		DiscordBotToken:  form.ClearDiscordBotToken,
@@ -200,6 +209,16 @@ func (a *SettingController) updateSetting(c *gin.Context) {
 				oldTgProxy != allSetting.TgBotProxy))
 		if tgChanged {
 			reloadTgbotFunc()
+		}
+	}
+	if err == nil && reloadBalebotFunc != nil {
+		baleChanged := oldBaleEnable != allSetting.BaleBotEnable ||
+			(allSetting.BaleBotEnable && (oldBaleToken != allSetting.BaleBotToken ||
+				oldBaleChatId != allSetting.BaleBotChatId ||
+				oldBaleAPIServer != allSetting.BaleBotAPIServer ||
+				oldBaleProxy != allSetting.BaleBotProxy))
+		if baleChanged {
+			reloadBalebotFunc()
 		}
 	}
 	if err == nil && reloadDiscordFunc != nil {
@@ -441,6 +460,58 @@ func SetTestTgFunc(fn func() error) { testTgFunc = fn }
 var reloadTgbotFunc func()
 
 func SetReloadTgbotFunc(fn func()) { reloadTgbotFunc = fn }
+
+// reloadBalebotFunc is wired from the web layer; importing balebot here would be a circular dependency.
+var reloadBalebotFunc func()
+
+func SetReloadBalebotFunc(fn func()) { reloadBalebotFunc = fn }
+
+// testBaleFunc is set from the web layer to test Bale sending without circular imports.
+var testBaleFunc func() error
+
+func SetTestBaleFunc(fn func() error) { testBaleFunc = fn }
+
+// baleCapsFunc is wired from the web layer.
+var baleCapsFunc func() (TgBotCapabilities, error)
+
+func SetBaleBotCapsFunc(fn func() (TgBotCapabilities, error)) { baleCapsFunc = fn }
+
+func (a *SettingController) testBaleBot(c *gin.Context) {
+	enabled, err := a.settingService.GetBaleBotEnabled()
+	if err != nil || !enabled {
+		jsonMsg(c, I18nWeb(c, "pages.settings.baleBotNotEnabled"), errors.New("bale bot disabled"))
+		return
+	}
+	if testBaleFunc != nil {
+		if err := testBaleFunc(); err != nil {
+			jsonMsg(c, I18nWeb(c, "pages.settings.baleTestFailed")+": "+err.Error(), err)
+			return
+		}
+		jsonMsg(c, I18nWeb(c, "pages.settings.baleTestSuccess"), nil)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.baleBotNotRunning"), errors.New("bot not started"))
+}
+
+// baleBotCapabilities reports the Bale bot's capabilities. Bale has no inline
+// mode, so the probe always reports inline as disabled.
+func (a *SettingController) baleBotCapabilities(c *gin.Context) {
+	enabled, err := a.settingService.GetBaleBotEnabled()
+	if err != nil || !enabled {
+		jsonMsg(c, I18nWeb(c, "pages.settings.baleBotNotEnabled"), errors.New("bale bot disabled"))
+		return
+	}
+	if baleCapsFunc == nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.baleBotNotRunning"), errors.New("bot not started"))
+		return
+	}
+	caps, err := baleCapsFunc()
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.baleTestFailed")+": "+err.Error(), err)
+		return
+	}
+	jsonObj(c, caps, nil)
+}
 
 // emailService is set from web layer.
 var emailService *email.EmailService

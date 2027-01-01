@@ -319,6 +319,12 @@ func initModels() error {
 	if err := migrateTgIDIndex(); err != nil {
 		return err
 	}
+	if err := migrateBaleIDIndex(); err != nil {
+		return err
+	}
+	if err := migrateShopPlatform(); err != nil {
+		return err
+	}
 	if err := dropUnusedClientHwidIndexes(); err != nil {
 		return err
 	}
@@ -1515,6 +1521,40 @@ func migrateTgIDIndex() error {
 		return nil
 	}
 	return db.Migrator().CreateIndex(&model.ClientRecord{}, "TgID")
+}
+
+// migrateBaleIDIndex creates the Bale ownership index on clients.bale_id.
+func migrateBaleIDIndex() error {
+	if db.Migrator().HasIndex(&model.ClientRecord{}, "idx_clients_bale_id") {
+		return nil
+	}
+	return db.Migrator().CreateIndex(&model.ClientRecord{}, "BaleID")
+}
+
+// migrateShopPlatform backfills platform on legacy shop rows and replaces the
+// legacy global Telegram-ID unique indexes with per-platform composite ones.
+func migrateShopPlatform() error {
+	for _, table := range []string{"shop_plans", "shop_users", "shop_orders", "shop_order_messages", "shop_trial_claims"} {
+		if !db.Migrator().HasTable(table) {
+			continue
+		}
+		if !db.Migrator().HasColumn(table, "platform") {
+			continue
+		}
+		if err := db.Exec("UPDATE " + table + " SET platform = 'telegram' WHERE platform IS NULL OR platform = ''").Error; err != nil {
+			log.Printf("Error backfilling platform on %s: %v", table, err)
+			return err
+		}
+	}
+	// The legacy per-column unique indexes would block the same numeric id on
+	// both platforms; the composite (platform, telegram_id) indexes replace them.
+	for _, name := range []string{"idx_shop_users_telegram_id", "idx_shop_trial_claims_telegram_id"} {
+		if err := db.Exec(`DROP INDEX IF EXISTS "` + name + `"`).Error; err != nil {
+			log.Printf("Error dropping legacy shop index %s: %v", name, err)
+			return err
+		}
+	}
+	return nil
 }
 
 // Every client_hwids read filters on sub_id, which idx_client_hwids_sub_hash leads with (#7660);

@@ -155,6 +155,11 @@ func (s *ShopService) fulfillShopPurchase(order *model.ShopOrder) (bool, error) 
 		Group: order.ClientGroup, Comment: fmt.Sprintf("Telegram shop order #%d (%s)", order.Id, order.PlanName),
 		LimitIP: order.LimitIP,
 	}
+	if model.NormalizeShopPlatform(order.Platform) == model.ShopPlatformBale {
+		client.TgID = 0
+		client.BaleID = order.BuyerTelegramID
+		client.Comment = fmt.Sprintf("Bale shop order #%d (%s)", order.Id, order.PlanName)
+	}
 	clients := &ClientService{}
 	needRestart, err := clients.Create(inbounds, &ClientCreatePayload{
 		Client: client, InboundIds: inboundIDs, GroupId: order.GroupId, LimitHwid: order.LimitHwid,
@@ -178,7 +183,11 @@ func (s *ShopService) fulfillShopRenewal(order *model.ShopOrder) (bool, error) {
 	}
 	// The callback's client id is never sufficient authority: ownership is
 	// checked again at fulfillment time, after review and possible delays.
-	if record.TgID != order.BuyerTelegramID || record.Email != order.ClientEmail {
+	ownerID := record.TgID
+	if model.NormalizeShopPlatform(order.Platform) == model.ShopPlatformBale {
+		ownerID = record.BaleID
+	}
+	if ownerID != order.BuyerTelegramID || record.Email != order.ClientEmail {
 		return false, ErrShopNotOwner
 	}
 	calculation, err := s.renewalCalculation(record, time.Now().UnixMilli(), order.TrafficBytes, order.DurationDays)
@@ -226,5 +235,8 @@ func (s *ShopService) ShopOwnedClients(telegramID int64) ([]*model.ClientRecord,
 		return nil, ErrShopNotOwner
 	}
 	clients := &ClientService{}
+	if s.isBale() {
+		return clients.GetRecordsByBaleID(telegramID)
+	}
 	return clients.GetRecordsByTgID(telegramID)
 }

@@ -56,6 +56,7 @@ type ShopQuote struct {
 }
 
 type ShopOrderRequest struct {
+	Platform        string
 	BuyerTelegramID int64
 	BuyerUsername   string
 	BuyerFirstName  string
@@ -73,11 +74,32 @@ type ShopFulfillmentResult struct {
 
 // ShopService contains all shop state transitions. FulfillFunc is an optional
 // test seam; production uses the real client creation/renewal implementation.
+// Platform isolates Telegram and Bale commerce: an empty Platform is Telegram,
+// so every existing caller keeps its current behavior.
 type ShopService struct {
+	Platform    string
 	FulfillFunc func(order *model.ShopOrder) (needRestart bool, err error)
 }
 
+// platform returns the normalized commerce platform of this service instance.
+func (s *ShopService) platform() string { return model.NormalizeShopPlatform(s.Platform) }
+
+// isBale reports whether this instance serves the Bale shop.
+func (s *ShopService) isBale() bool { return s.platform() == model.ShopPlatformBale }
+
 func (s *ShopService) db() *gorm.DB { return database.GetDB() }
+
+// buyerIDForRecord reads the ownership id of a client record for this shop's
+// platform: Telegram orders bind tg_id, Bale orders bind bale_id.
+func (s *ShopService) buyerIDForRecord(record *model.ClientRecord) int64 {
+	if record == nil {
+		return 0
+	}
+	if s.isBale() {
+		return record.BaleID
+	}
+	return record.TgID
+}
 
 func (s *ShopService) GetConfig() (ShopConfig, error) {
 	settings := &SettingService{}
@@ -330,30 +352,35 @@ func ValidateShopPlan(plan *model.ShopPlan) error {
 
 func (s *ShopService) ListPlans() ([]model.ShopPlan, error) {
 	rows := make([]model.ShopPlan, 0)
-	err := s.db().Order("sort_order asc, id asc").Find(&rows).Error
+	err := s.db().Where("platform = ?", s.platform()).Order("sort_order asc, id asc").Find(&rows).Error
 	return rows, err
 }
 
 func (s *ShopService) EnabledPlans() ([]model.ShopPlan, error) {
 	rows := make([]model.ShopPlan, 0)
-	err := s.db().Where("enable = ? AND is_trial = ?", true, false).Order("sort_order asc, id asc").Find(&rows).Error
+	err := s.db().Where("platform = ? AND enable = ? AND is_trial = ?", s.platform(), true, false).Order("sort_order asc, id asc").Find(&rows).Error
 	return rows, err
 }
 
 func (s *ShopService) EnabledTrialPlans() ([]model.ShopPlan, error) {
 	rows := make([]model.ShopPlan, 0)
-	err := s.db().Where("enable = ? AND is_trial = ?", true, true).Order("id asc").Find(&rows).Error
+	err := s.db().Where("platform = ? AND enable = ? AND is_trial = ?", s.platform(), true, true).Order("id asc").Find(&rows).Error
 	return rows, err
 }
 
 func (s *ShopService) HasEnabledPlans() bool {
 	var count int64
-	return s.db().Model(&model.ShopPlan{}).Where("enable = ?", true).Limit(1).Count(&count).Error == nil && count > 0
+	return s.db().Model(&model.ShopPlan{}).Where("platform = ? AND enable = ?", s.platform(), true).Limit(1).Count(&count).Error == nil && count > 0
 }
 
 func (s *ShopService) SavePlan(plan *model.ShopPlan) (*model.ShopPlan, error) {
 	if err := ValidateShopPlan(plan); err != nil {
 		return nil, err
+	}
+	if plan.Platform == "" {
+		plan.Platform = s.platform()
+	} else {
+		plan.Platform = model.NormalizeShopPlatform(plan.Platform)
 	}
 	plan.Name = strings.TrimSpace(plan.Name)
 	plan.ClientGroup = strings.TrimSpace(plan.ClientGroup)
@@ -404,9 +431,10 @@ func (s *ShopService) EnsureUser(telegramID int64, username, firstName string) (
 		return nil, errors.New("a positive Telegram user ID is required")
 	}
 	now := time.Now().UnixMilli()
-	row := model.ShopUser{TelegramID: telegramID, Username: username, FirstName: firstName}
+	platform := s.platform()
+	row := model.ShopUser{Platform: platform, TelegramID: telegramID, Username: username, FirstName: firstName}
 	if err := s.db().Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "telegram_id"}},
+		Columns: []clause.Column{{Name: "platform"}, {Name: "telegram_id"}},
 		DoUpdates: clause.Assignments(map[string]any{
 			"username": username, "first_name": firstName, "updated_at": now,
 		}),
@@ -414,7 +442,7 @@ func (s *ShopService) EnsureUser(telegramID int64, username, firstName string) (
 		return nil, err
 	}
 	var stored model.ShopUser
-	if err := s.db().Where("telegram_id = ?", telegramID).First(&stored).Error; err != nil {
+	if err := s.db().Where("platform = ? AND telegram_id = ?", platform, telegramID).First(&stored).Error; err != nil {
 		return nil, err
 	}
 	return &stored, nil
@@ -422,13 +450,13 @@ func (s *ShopService) EnsureUser(telegramID int64, username, firstName string) (
 
 func (s *ShopService) ListUsers() ([]model.ShopUser, error) {
 	rows := make([]model.ShopUser, 0)
-	err := s.db().Order("id asc").Find(&rows).Error
+	err := s.db().Where("platform = ?", s.platform()).Order("id asc").Find(&rows).Error
 	return rows, err
 }
 
 func (s *ShopService) GetUser(telegramID int64) (*model.ShopUser, error) {
 	var row model.ShopUser
-	if err := s.db().Where("telegram_id = ?", telegramID).First(&row).Error; err != nil {
+	if err := s.db().Where("platform = ? AND telegram_id = ?", s.platform(), telegramID).First(&row).Error; err != nil {
 		return nil, err
 	}
 	return &row, nil
@@ -447,12 +475,12 @@ func (s *ShopService) AdjustWallet(telegramID int64, delta int64) (*model.ShopUs
 	var result *model.ShopUser
 	err := s.db().Transaction(func(tx *gorm.DB) error {
 		var row model.ShopUser
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("telegram_id = ?", telegramID).First(&row).Error
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("platform = ? AND telegram_id = ?", s.platform(), telegramID).First(&row).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			if delta < 0 {
 				return ErrShopInsufficientBalance
 			}
-			row = model.ShopUser{TelegramID: telegramID}
+			row = model.ShopUser{Platform: s.platform(), TelegramID: telegramID}
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
@@ -507,7 +535,7 @@ func (s *ShopService) Quote(buyerTelegramID int64, planID int) (*ShopQuote, erro
 		return nil, errors.New("a positive buyer Telegram ID is required")
 	}
 	var plan model.ShopPlan
-	if err := s.db().Where("id = ? AND enable = ?", planID, true).First(&plan).Error; err != nil {
+	if err := s.db().Where("id = ? AND platform = ? AND enable = ?", planID, s.platform(), true).First(&plan).Error; err != nil {
 		return nil, err
 	}
 	if err := ValidateShopPlan(&plan); err != nil {
@@ -518,10 +546,13 @@ func (s *ShopService) Quote(buyerTelegramID int64, planID int) (*ShopQuote, erro
 	}
 	// Deliberately keyed only by the buyer's own Telegram ID. Client/inbound
 	// scope is not consulted and can never confer a reseller discount.
+	// Reseller identities are Telegram-only: Bale has no reseller table row.
 	resellers := make([]model.Reseller, 0, 1)
-	if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).
-		Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
-		return nil, err
+	if !s.isBale() {
+		if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).
+			Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
+			return nil, err
+		}
 	}
 	quote := &ShopQuote{Plan: plan, AmountToman: plan.PriceToman}
 	// Ambiguous duplicate legacy rows fail closed at the base price.
@@ -539,7 +570,28 @@ func (s *ShopService) Quote(buyerTelegramID int64, planID int) (*ShopQuote, erro
 
 func (s *ShopService) ListOrders() ([]model.ShopOrder, error) {
 	rows := make([]model.ShopOrder, 0)
+	err := s.db().Where("platform = ?", s.platform()).Order("created_at desc, id desc").Find(&rows).Error
+	return rows, err
+}
+
+// ListAllOrders returns orders of every platform for administrator views.
+func (s *ShopService) ListAllOrders() ([]model.ShopOrder, error) {
+	rows := make([]model.ShopOrder, 0)
 	err := s.db().Order("created_at desc, id desc").Find(&rows).Error
+	return rows, err
+}
+
+// ListAllUsers returns wallet users of every platform for administrator views.
+func (s *ShopService) ListAllUsers() ([]model.ShopUser, error) {
+	rows := make([]model.ShopUser, 0)
+	err := s.db().Order("id asc").Find(&rows).Error
+	return rows, err
+}
+
+// ListAllPlans returns plans of every platform for administrator views.
+func (s *ShopService) ListAllPlans() ([]model.ShopPlan, error) {
+	rows := make([]model.ShopPlan, 0)
+	err := s.db().Order("sort_order asc, id asc").Find(&rows).Error
 	return rows, err
 }
 
@@ -574,8 +626,8 @@ func deleteAwaitingCardDuplicates(tx *gorm.DB, order *model.ShopOrder, beforeID 
 		return 0, nil
 	}
 	q := tx.Model(&model.ShopOrder{}).
-		Where("buyer_telegram_id = ? AND payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
-			order.BuyerTelegramID, model.ShopPaymentCard, model.ShopStatusAwaitingReceipt)
+		Where("platform = ? AND buyer_telegram_id = ? AND payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
+			model.NormalizeShopPlatform(order.Platform), order.BuyerTelegramID, model.ShopPaymentCard, model.ShopStatusAwaitingReceipt)
 	if order.Type == model.ShopOrderTypeTopup {
 		requested := order.BasePriceToman
 		if requested <= 0 {
@@ -600,15 +652,15 @@ func deleteAwaitingCardDuplicates(tx *gorm.DB, order *model.ShopOrder, beforeID 
 func (s *ShopService) CleanupSupersededCardOrders() (int64, error) {
 	pending := make([]model.ShopOrder, 0)
 	if err := s.db().
-		Where("payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
-			model.ShopPaymentCard, model.ShopStatusAwaitingReceipt).
+		Where("platform = ? AND payment_method = ? AND status = ? AND paid_at = 0 AND sms_receipt_id = 0 AND COALESCE(receipt_file_id, '') = ''",
+			s.platform(), model.ShopPaymentCard, model.ShopStatusAwaitingReceipt).
 		Order("id asc").Find(&pending).Error; err != nil {
 		return 0, err
 	}
 	var deleted int64
 	for _, old := range pending {
 		q := s.db().Model(&model.ShopOrder{}).
-			Where("id > ? AND buyer_telegram_id = ? AND type = ?", old.Id, old.BuyerTelegramID, old.Type)
+			Where("id > ? AND platform = ? AND buyer_telegram_id = ? AND type = ?", old.Id, model.NormalizeShopPlatform(old.Platform), old.BuyerTelegramID, old.Type)
 		if old.Type == model.ShopOrderTypeTopup {
 			requested := old.BasePriceToman
 			if requested <= 0 {
@@ -645,6 +697,13 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 	if !validShopPaymentMethod(request.PaymentMethod) {
 		return nil, errors.New("payment method must be wallet, card, stars or gram")
 	}
+	platform := s.platform()
+	if request.Platform != "" {
+		platform = model.NormalizeShopPlatform(request.Platform)
+	}
+	if platform == model.ShopPlatformBale && request.PaymentMethod == model.ShopPaymentStars {
+		return nil, errors.New("telegram stars are not available on bale")
+	}
 	quote, err := s.Quote(request.BuyerTelegramID, request.PlanId)
 	if err != nil {
 		return nil, err
@@ -656,7 +715,7 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 		if err != nil {
 			return nil, err
 		}
-		if renewalClient.TgID != request.BuyerTelegramID {
+		if s.buyerIDForRecord(renewalClient) != request.BuyerTelegramID {
 			return nil, ErrShopNotOwner
 		}
 		// Reject unsupported expiry/quota before taking wallet funds.
@@ -667,6 +726,7 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 	plan := quote.Plan
 	now := time.Now().UnixMilli()
 	order := &model.ShopOrder{
+		Platform:        platform,
 		BuyerTelegramID: request.BuyerTelegramID,
 		BuyerUsername:   request.BuyerUsername,
 		BuyerFirstName:  request.BuyerFirstName,
@@ -691,16 +751,16 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 		order.Status = model.ShopStatusAwaitingPayment
 	}
 	err = s.db().Transaction(func(tx *gorm.DB) error {
-		user := model.ShopUser{TelegramID: request.BuyerTelegramID, Username: request.BuyerUsername, FirstName: request.BuyerFirstName}
+		user := model.ShopUser{Platform: platform, TelegramID: request.BuyerTelegramID, Username: request.BuyerUsername, FirstName: request.BuyerFirstName}
 		if err := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "telegram_id"}},
+			Columns: []clause.Column{{Name: "platform"}, {Name: "telegram_id"}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"username": request.BuyerUsername, "first_name": request.BuyerFirstName, "updated_at": now,
 			}),
 		}).Create(&user).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("telegram_id = ?", request.BuyerTelegramID).First(&user).Error; err != nil {
+		if err := tx.Where("platform = ? AND telegram_id = ?", platform, request.BuyerTelegramID).First(&user).Error; err != nil {
 			return err
 		}
 		order.ShopUserId = user.Id
@@ -749,7 +809,7 @@ func (s *ShopService) AttachReceipt(orderID int, buyerTelegramID int64, fileID s
 	changed := false
 	err := s.db().Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ? AND buyer_telegram_id = ?", orderID, buyerTelegramID).First(&order).Error; err != nil {
+			Where("id = ? AND platform = ? AND buyer_telegram_id = ?", orderID, s.platform(), buyerTelegramID).First(&order).Error; err != nil {
 			return err
 		}
 		if order.PaymentMethod != model.ShopPaymentCard {
@@ -798,8 +858,8 @@ func (s *ShopService) AttachReceipt(orderID int, buyerTelegramID int64, fileID s
 func (s *ShopService) LatestCardOrderForReceipt(buyerTelegramID int64, now int64) (*model.ShopOrder, error) {
 	db := s.db()
 	var order model.ShopOrder
-	err := db.Where("buyer_telegram_id = ? AND payment_method = ? AND status IN ?",
-		buyerTelegramID, model.ShopPaymentCard,
+	err := db.Where("platform = ? AND buyer_telegram_id = ? AND payment_method = ? AND status IN ?",
+		s.platform(), buyerTelegramID, model.ShopPaymentCard,
 		[]string{model.ShopStatusAwaitingReceipt, model.ShopStatusPendingReview}).
 		Order("id DESC").First(&order).Error
 	if err == nil {
@@ -809,8 +869,8 @@ func (s *ShopService) LatestCardOrderForReceipt(buyerTelegramID int64, now int64
 		return nil, err
 	}
 	since := now - int64((72 * time.Hour).Milliseconds())
-	err = db.Where("buyer_telegram_id = ? AND payment_method = ? AND (created_at >= ? OR paid_at >= ?)",
-		buyerTelegramID, model.ShopPaymentCard, since, since).
+	err = db.Where("platform = ? AND buyer_telegram_id = ? AND payment_method = ? AND (created_at >= ? OR paid_at >= ?)",
+		s.platform(), buyerTelegramID, model.ShopPaymentCard, since, since).
 		Order("id DESC").First(&order).Error
 	if err != nil {
 		return nil, err

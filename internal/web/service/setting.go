@@ -110,6 +110,20 @@ var defaultValueMap = map[string]string{
 	"tgWebhookSecret":             "",
 	"tgBotAPIServer":              "",
 	"tgBotChatId":                 "",
+	"baleBotEnable":               "false",
+	"baleBotToken":                "",
+	"baleBotProxy":                "",
+	"baleBotRequiredChannels":     "",
+	"baleWebhookUrl":              "",
+	"baleWebhookSecret":           "",
+	"baleBotAPIServer":            "",
+	"baleBotChatId":               "",
+	"baleRunTime":                 "@daily",
+	"baleBotBackup":               "false",
+	"baleCpu":                     "80",
+	"baleMemory":                  "80",
+	"baleLang":                    "fa-IR",
+	"baleEnabledEvents":           "login.attempt,cpu.high",
 	"shopName":                    "HEDRA Shop",
 	"shopCardNumber":              "",
 	"shopCardHolder":              "",
@@ -425,6 +439,7 @@ func (s *SettingService) GetAllSettingView() (*entity.AllSettingView, error) {
 	}
 	view := &entity.AllSettingView{AllSetting: *allSetting}
 	view.HasTgBotToken = secretConfigured(allSetting.TgBotToken)
+	view.HasBaleBotToken = secretConfigured(allSetting.BaleBotToken)
 	view.HasTwoFactorToken = secretConfigured(allSetting.TwoFactorToken)
 	view.HasLdapPassword = secretConfigured(allSetting.LdapPassword)
 	view.HasWarpSecret = secretConfigured(mustString(s.GetWarp()))
@@ -438,6 +453,7 @@ func (s *SettingService) GetAllSettingView() (*entity.AllSettingView, error) {
 		view.HasApiToken = apiTokenCount > 0
 	}
 	view.TgBotToken = ""
+	view.BaleBotToken = ""
 	view.TwoFactorToken = ""
 	view.LdapPassword = ""
 	view.SmtpPassword = ""
@@ -649,6 +665,109 @@ func (s *SettingService) GetWebDomain() (string, error) {
 
 func (s *SettingService) GetTgBotToken() (string, error) {
 	return s.getString("tgBotToken")
+}
+
+func (s *SettingService) GetBaleBotToken() (string, error) {
+	return s.getString("baleBotToken")
+}
+
+func (s *SettingService) SetBaleBotToken(token string) error {
+	return s.setString("baleBotToken", token)
+}
+
+func (s *SettingService) GetBaleBotProxy() (string, error) {
+	return s.getString("baleBotProxy")
+}
+
+func (s *SettingService) SetBaleBotProxy(proxy string) error {
+	return s.setString("baleBotProxy", proxy)
+}
+
+func (s *SettingService) GetBaleBotRequiredChannels() (string, error) {
+	return s.getString("baleBotRequiredChannels")
+}
+
+func (s *SettingService) GetBaleWebhookURL() (string, error) {
+	return s.getString("baleWebhookUrl")
+}
+
+func (s *SettingService) GetBaleWebhookSecret() (string, error) {
+	return s.getString("baleWebhookSecret")
+}
+
+// EnsureBaleWebhookSecret returns the Bale webhook path secret, minting and
+// persisting one on first use. Bale has no secret header, so the random path
+// segment is the only guard on the public webhook endpoint; generating it here
+// keeps operators from having to paste a secret by hand.
+func (s *SettingService) EnsureBaleWebhookSecret() (string, error) {
+	secret, err := s.getString("baleWebhookSecret")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(secret) != "" {
+		return secret, nil
+	}
+	secret = random.Seq(32)
+	if err := s.saveSetting("baleWebhookSecret", secret); err != nil {
+		return "", err
+	}
+	return secret, nil
+}
+
+func (s *SettingService) GetBaleBotAPIServer() (string, error) {
+	return s.getString("baleBotAPIServer")
+}
+
+func (s *SettingService) SetBaleBotAPIServer(value string) error {
+	return s.setString("baleBotAPIServer", value)
+}
+
+func (s *SettingService) GetBaleBotChatId() (string, error) {
+	return s.getString("baleBotChatId")
+}
+
+func (s *SettingService) SetBaleBotChatId(chatIds string) error {
+	return s.setString("baleBotChatId", chatIds)
+}
+
+func (s *SettingService) GetBaleBotEnabled() (bool, error) {
+	return s.getBool("baleBotEnable")
+}
+
+func (s *SettingService) SetBaleBotEnabled(value bool) error {
+	return s.setBool("baleBotEnable", value)
+}
+
+func (s *SettingService) GetBaleBotRuntime() (string, error) {
+	return s.getString("baleRunTime")
+}
+
+func (s *SettingService) SetBaleBotRuntime(value string) error {
+	return s.setString("baleRunTime", value)
+}
+
+func (s *SettingService) GetBaleBotBackup() (bool, error) {
+	return s.getBool("baleBotBackup")
+}
+
+func (s *SettingService) GetBaleCpu() (int, error) {
+	return s.getInt("baleCpu")
+}
+
+func (s *SettingService) GetBaleMemory() (int, error) {
+	return s.getInt("baleMemory")
+}
+
+func (s *SettingService) GetBaleLang() (string, error) {
+	return s.getString("baleLang")
+}
+
+func (s *SettingService) GetBaleEnabledEvents() (string, error) {
+	return s.getString("baleEnabledEvents")
+}
+
+func (s *SettingService) SetBaleEnabledEvents(events string) error {
+	return s.setString("baleEnabledEvents", events)
 }
 
 func (s *SettingService) SetTgBotToken(token string) error {
@@ -1931,6 +2050,7 @@ func (s *SettingService) SetNodeDownThreshold(value int) error {
 // blank to the browser) and the stored value is preserved.
 type SecretClears struct {
 	TgBotToken       bool
+	BaleBotToken     bool
 	LdapPassword     bool
 	SmtpPassword     bool
 	DiscordBotToken  bool
@@ -2124,6 +2244,13 @@ func (s *SettingService) preserveRedactedSecrets(allSetting *entity.AllSetting, 
 		}
 		allSetting.TgBotToken = value
 	}
+	if !clears.BaleBotToken && strings.TrimSpace(allSetting.BaleBotToken) == "" {
+		value, err := s.GetBaleBotToken()
+		if err != nil {
+			return err
+		}
+		allSetting.BaleBotToken = value
+	}
 	if !clears.LdapPassword && strings.TrimSpace(allSetting.LdapPassword) == "" {
 		value, err := s.GetLdapPassword()
 		if err != nil {
@@ -2185,6 +2312,13 @@ func validateSettingsURLs(allSetting *entity.AllSetting) error {
 		}
 		allSetting.TgBotAPIServer = u
 	}
+	if allSetting.BaleBotAPIServer != "" {
+		u, err := SanitizeHTTPURL(allSetting.BaleBotAPIServer)
+		if err != nil {
+			return common.NewError("bale API server URL is invalid:", err)
+		}
+		allSetting.BaleBotAPIServer = u
+	}
 	// Support/profile links land in subscription headers and page data, where
 	// client apps resolve a scheme-less value against the panel's own domain.
 	// Non-http schemes (tg://, mailto:) are legitimate here, so only default
@@ -2244,7 +2378,7 @@ func validateSubJsonDnsSetting(allSetting *entity.AllSetting) error {
 
 func (s *SettingService) UpdateSecret(key string, value string) error {
 	switch key {
-	case "tgBotToken", "ldapPassword", "twoFactorToken":
+	case "tgBotToken", "baleBotToken", "ldapPassword", "twoFactorToken":
 		return s.saveSetting(key, strings.TrimSpace(value))
 	default:
 		return common.NewError("secret key is not replaceable:", key)
@@ -2390,6 +2524,7 @@ func (s *SettingService) GetDefaultSettings(host string) (any, error) {
 
 var factoryDefaultSecretKeys = map[string]bool{
 	"tgBotToken":       true,
+	"baleBotToken":     true,
 	"twoFactorToken":   true,
 	"ldapPassword":     true,
 	"smtpPassword":     true,

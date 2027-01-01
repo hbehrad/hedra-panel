@@ -2226,7 +2226,38 @@
       "wechatEvents": "Alertas de eventos",
       "wechatEventsDesc": "Escolha os eventos que enviam notificações e os limites de alerta.",
       "telegramRequiredChannels": "Required channel memberships",
-      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement."
+      "telegramRequiredChannelsDesc": "Comma-separated @usernames or numeric channel IDs. Buying and renewing requires membership in every channel, and the bot must be an administrator there. Leave empty to disable the requirement.",
+      "baleBotTitle": "Bale Bot",
+      "baleBotEnable": "Enable Bale bot",
+      "baleBotEnableDesc": "Run the Bale bot for notifications, the shop and client management.",
+      "baleToken": "Bale bot token",
+      "baleTokenDesc": "Token from @BotFather in Bale. Stored securely; leave blank to keep the current token.",
+      "baleTokenConfigured": "Configured; leave blank to keep current token.",
+      "baleTokenPlaceholder": "Configured - enter a new token to replace",
+      "baleProxy": "Bale proxy",
+      "baleProxyDesc": "SOCKS5/HTTP proxy for Bale API calls only. Empty means a direct connection; it never inherits the Telegram proxy.",
+      "baleRequiredChannels": "Required channels",
+      "baleRequiredChannelsDesc": "Comma-separated Bale channel usernames or IDs customers must join before using the shop.",
+      "baleAPIServer": "Bale API server",
+      "baleAPIServerDesc": "Override the Bale bot API base URL. Empty uses https://tapi.bale.ai.",
+      "baleChatId": "Admin chat IDs",
+      "baleChatIdDesc": "Comma-separated Bale chat IDs that receive notifications. Format: chatId[:topicId].",
+      "baleNotifyTime": "Bale report time",
+      "baleNotifyTimeDesc": "Cron schedule for the periodic Bale statistics report.",
+      "baleNotifyBackup": "Send database backups",
+      "baleNotifyBackupDesc": "Send automatic database backups to the Bale admin chats.",
+      "baleBotLanguage": "Bale bot language",
+      "baleWebhookUrl": "Bale webhook URL",
+      "baleWebhookUrlDesc": "Public base URL for Bale webhook delivery. Empty keeps long polling. Bale has no secret header, so a random path secret is generated automatically.",
+      "baleEventBusNotify": "Event notifications",
+      "baleEventBusNotifyDesc": "Panel events forwarded to the Bale admin chats.",
+      "testBaleBot": "Test Bale bot",
+      "baleBotNotEnabled": "Bale bot is not enabled",
+      "baleTestFailed": "Bale test failed",
+      "baleTestSuccess": "Test message sent to Bale",
+      "baleBotNotRunning": "Bale bot not running",
+      "baleInlineMissing": "Bale has no inline mode",
+      "baleInlineMissingDesc": "The Bale API does not support inline mode; lists open as ordinary screens."
     },
     "xray": {
       "openvpnImport": {
@@ -3165,7 +3196,12 @@
         "nonNegative": "{field} must be zero or greater.",
         "positive": "{field} must be greater than zero.",
         "signedNonZeroInteger": "Enter a nonzero whole-number Toman amount."
-      }
+      },
+      "platform": "Platform",
+      "platformAll": "All platforms",
+      "platformTelegram": "Telegram",
+      "platformBale": "Bale",
+      "platformFilter": "Filter by platform"
     }
   },
   "tgbot": {

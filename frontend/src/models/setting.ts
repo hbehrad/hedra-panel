@@ -52,6 +52,19 @@ export class AllSetting {
   tgCpu = 80;
   tgMemory = 80;
   tgLang = 'fa-IR';
+  baleBotEnable = false;
+  baleBotToken = '';
+  baleBotProxy = '';
+  baleBotRequiredChannels = '';
+  baleBotAPIServer = '';
+  baleBotChatId = '';
+  baleRunTime = '@daily';
+  baleBotBackup = false;
+  baleCpu = 80;
+  baleMemory = 80;
+  baleLang = 'fa-IR';
+  baleEnabledEvents = 'login.attempt,cpu.high';
+  baleWebhookUrl = '';
   twoFactorEnable = false;
   twoFactorToken = '';
   xrayTemplateConfig = '';
@@ -202,6 +215,7 @@ export class AllSetting {
   clientTrafficAlertMB = 5000;
   clientTrafficAlertMinutes = 30;
   hasTgBotToken = false;
+  hasBaleBotToken = false;
   hasTwoFactorToken = false;
   hasLdapPassword = false;
   hasApiToken = false;
@@ -209,6 +223,7 @@ export class AllSetting {
   hasNordSecret = false;
   hasSmtpPassword = false;
   clearTgBotToken = false;
+  clearBaleBotToken = false;
   clearLdapPassword = false;
   clearSmtpPassword = false;
   discordBotEnable = false;
@@ -253,6 +268,10 @@ export class AllSetting {
     }
     const cpu = Math.round(Number(this.tgCpu));
     this.tgCpu = Number.isFinite(cpu) ? Math.min(100, Math.max(0, cpu)) : 80;
+    const baleCpu = Math.round(Number(this.baleCpu));
+    this.baleCpu = Number.isFinite(baleCpu) ? Math.min(100, Math.max(0, baleCpu)) : 80;
+    const baleMemory = Math.round(Number(this.baleMemory));
+    this.baleMemory = Number.isFinite(baleMemory) ? Math.min(100, Math.max(0, baleMemory)) : 80;
     const threshold = Math.round(Number(this.outboundDownThreshold));
     this.outboundDownThreshold = Number.isFinite(threshold)
       ? Math.min(100, Math.max(1, threshold))

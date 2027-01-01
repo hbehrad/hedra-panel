@@ -21,7 +21,7 @@ func (s *ShopService) CustomVolumeQuote(buyerTelegramID, clientID int64, gigabyt
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	if record.TgID != buyerTelegramID {
+	if s.buyerIDForRecord(record) != buyerTelegramID {
 		return 0, 0, 0, ErrShopNotOwner
 	}
 	addBytes := int64(gigabytes) * 1024 * 1024 * 1024
@@ -39,8 +39,10 @@ func (s *ShopService) CustomVolumeQuote(buyerTelegramID, clientID int64, gigabyt
 	amount := basePrice
 	discount := 0
 	resellers := make([]model.Reseller, 0, 1)
-	if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
-		return 0, 0, 0, err
+	if !s.isBale() {
+		if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
+			return 0, 0, 0, err
+		}
 	}
 	if len(resellers) == 1 {
 		amount, err = ShopPrice(basePrice, resellers[0].DiscountPercent)
@@ -61,12 +63,15 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 	if !validShopPaymentMethod(paymentMethod) {
 		return nil, errors.New("payment method must be wallet, card, stars or gram")
 	}
+	if s.isBale() && paymentMethod == model.ShopPaymentStars {
+		return nil, errors.New("telegram stars are not available on bale")
+	}
 	clients := &ClientService{}
 	record, err := clients.GetRecordByID(clientID)
 	if err != nil {
 		return nil, err
 	}
-	if record.TgID != buyerTelegramID {
+	if s.buyerIDForRecord(record) != buyerTelegramID {
 		return nil, ErrShopNotOwner
 	}
 	addBytes := int64(gigabytes) * 1024 * 1024 * 1024
@@ -85,8 +90,10 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 	discount := 0
 	resellerID := 0
 	resellers := make([]model.Reseller, 0, 1)
-	if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
-		return nil, err
+	if !s.isBale() {
+		if err := s.db().Where("telegram_id = ? AND enable = ?", buyerTelegramID, true).Order("id asc").Limit(2).Find(&resellers).Error; err != nil {
+			return nil, err
+		}
 	}
 	if len(resellers) == 1 {
 		amount, err = ShopPrice(basePrice, resellers[0].DiscountPercent)
@@ -104,6 +111,7 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 		status = model.ShopStatusAwaitingPayment
 	}
 	order := &model.ShopOrder{
+		Platform:        s.platform(),
 		BuyerTelegramID: buyerTelegramID,
 		BuyerUsername:   username,
 		BuyerFirstName:  firstName,
@@ -126,16 +134,16 @@ func (s *ShopService) CreateCustomVolumeOrder(buyerTelegramID int64, username, f
 		order.PaidAt = now
 	}
 	err = s.db().Transaction(func(tx *gorm.DB) error {
-		user := model.ShopUser{TelegramID: buyerTelegramID, Username: username, FirstName: firstName}
+		user := model.ShopUser{Platform: s.platform(), TelegramID: buyerTelegramID, Username: username, FirstName: firstName}
 		if err := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "telegram_id"}},
+			Columns: []clause.Column{{Name: "platform"}, {Name: "telegram_id"}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"username": username, "first_name": firstName, "updated_at": now,
 			}),
 		}).Create(&user).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("telegram_id = ?", buyerTelegramID).First(&user).Error; err != nil {
+		if err := tx.Where("platform = ? AND telegram_id = ?", s.platform(), buyerTelegramID).First(&user).Error; err != nil {
 			return err
 		}
 		order.ShopUserId = user.Id

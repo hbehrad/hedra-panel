@@ -18,17 +18,19 @@ import (
 
 // Each is published whole: InitLocalizer runs again (Telegram bot start) while requests read them.
 var (
-	i18nBundle   atomic.Pointer[i18n.Bundle]
-	localizerWeb atomic.Pointer[i18n.Localizer]
-	localizerBot atomic.Pointer[i18n.Localizer]
+	i18nBundle    atomic.Pointer[i18n.Bundle]
+	localizerWeb  atomic.Pointer[i18n.Localizer]
+	localizerBot  atomic.Pointer[i18n.Localizer]
+	localizerBale atomic.Pointer[i18n.Localizer]
 )
 
 // I18nType represents the type of interface for internationalization.
 type I18nType string
 
 const (
-	Bot I18nType = "bot" // Bot interface type
-	Web I18nType = "web" // Web interface type
+	Bot  I18nType = "bot"  // Telegram bot interface type
+	Bale I18nType = "bale" // Bale bot interface type
+	Web  I18nType = "web"  // Web interface type
 )
 
 // SettingService interface defines methods for accessing locale settings.
@@ -52,7 +54,55 @@ func InitLocalizer(i18nFS fs.FS, settingService SettingService) error {
 	if err := initTGBotLocalizer(settingService); err != nil {
 		return err
 	}
+	// Bale is intentionally independent from Telegram. When the settings
+	// service exposes GetBaleLang we initialize its localizer now; otherwise
+	// InitBaleLocalizer can be called later without touching Telegram.
+	if baleSettings, ok := settingService.(BaleSettingService); ok {
+		if err := InitBaleLocalizer(baleSettings); err != nil {
+			return err
+		}
+	}
 
+	return nil
+}
+
+// BaleSettingService exposes the Bale bot language setting.
+type BaleSettingService interface {
+	GetBaleLang() (string, error)
+}
+
+// InitBaleLocalizerFromFS makes sure the translation bundle exists (parsing the
+// embedded FS when the panel has not initialized it yet) and then initializes
+// only the Bale localizer. It never mutates the Telegram or web localizers.
+func InitBaleLocalizerFromFS(i18nFS fs.FS, settingService BaleSettingService) error {
+	if i18nBundle.Load() == nil {
+		bundle := i18n.NewBundle(language.MustParse("en-US"))
+		bundle.RegisterUnmarshalFunc("json", json.Unmarshal)
+		if err := parseTranslationFiles(i18nFS, bundle); err != nil {
+			return err
+		}
+		i18nBundle.Store(bundle)
+	}
+	return InitBaleLocalizer(settingService)
+}
+
+// InitBaleLocalizer (re)initializes only the Bale localizer from the configured
+// Bale language. It never mutates the Telegram or web localizers.
+func InitBaleLocalizer(settingService BaleSettingService) error {
+	lang, err := settingService.GetBaleLang()
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(lang) == "" {
+		lang = "fa-IR"
+	}
+	bundle := i18nBundle.Load()
+	if bundle == nil {
+		bundle = i18n.NewBundle(language.MustParse("en-US"))
+		bundle.RegisterUnmarshalFunc("json", json.Unmarshal)
+		i18nBundle.Store(bundle)
+	}
+	localizerBale.Store(i18n.NewLocalizer(bundle, lang))
 	return nil
 }
 
@@ -81,6 +131,8 @@ func I18n(i18nType I18nType, key string, params ...string) string {
 	switch i18nType {
 	case "bot":
 		localizer = localizerBot.Load()
+	case "bale":
+		localizer = localizerBale.Load()
 	case "web":
 		localizer = localizerWeb.Load()
 	default:

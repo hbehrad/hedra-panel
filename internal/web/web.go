@@ -36,6 +36,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/web/network"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/runtime"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service/balebot"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/discord"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/email"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
@@ -130,6 +131,7 @@ type Server struct {
 	xrayService    service.XrayService
 	settingService service.SettingService
 	tgbotService   tgbot.Tgbot
+	balebotService balebot.Balebot
 	discordService *discord.DiscordService
 	discordGateway *discord.GatewayClient
 	wechatService  *wechat.Service
@@ -475,6 +477,19 @@ func (s *Server) startTask(restartXray bool, loc *time.Location) {
 		_, _ = s.cron.AddJob(cadenceCheckHash, job.NewCheckHashStorageJob())
 	}
 
+	// Bale-bot–dependent jobs: periodic stats report + callback-hash cleanup.
+	isBalebotEnabled, err := s.settingService.GetBaleBotEnabled()
+	if (err == nil) && isBalebotEnabled {
+		runtime, err := s.settingService.GetBaleBotRuntime()
+		if err != nil {
+			logger.Warningf("Bale notify: failed to load runtime: %v", err)
+		}
+		scheduleSettingJob(s.cron, "Bale notify", runtime, "@daily", job.NewBaleStatsNotifyJob())
+
+		// check for Bale bot callback query hash storage reset
+		_, _ = s.cron.AddJob(cadenceCheckHash, job.NewBaleCheckHashStorageJob())
+	}
+
 	// Discord-bot-dependent jobs: periodic stats report + database backup.
 	isDiscordEnabled, err := s.settingService.GetDiscordBotEnable()
 	if (err == nil) && isDiscordEnabled {
@@ -522,6 +537,13 @@ func (s *Server) cpuAlarmWanted() bool {
 			return true
 		}
 	}
+	if on, _ := s.settingService.GetBaleBotEnabled(); on {
+		events, _ := s.settingService.GetBaleEnabledEvents()
+		cpu, _ := s.settingService.GetBaleCpu()
+		if wants(events, cpu) {
+			return true
+		}
+	}
 	if on, _ := s.settingService.GetSmtpEnable(); on {
 		events, _ := s.settingService.GetSmtpEnabledEvents()
 		cpu, _ := s.settingService.GetSmtpCpu()
@@ -562,6 +584,13 @@ func (s *Server) memoryAlarmWanted() bool {
 	if on, _ := s.settingService.GetTgbotEnabled(); on {
 		events, _ := s.settingService.GetTgEnabledEvents()
 		mem, _ := s.settingService.GetTgMemory()
+		if wants(events, mem) {
+			return true
+		}
+	}
+	if on, _ := s.settingService.GetBaleBotEnabled(); on {
+		events, _ := s.settingService.GetBaleEnabledEvents()
+		mem, _ := s.settingService.GetBaleMemory()
 		if wants(events, mem) {
 			return true
 		}
@@ -729,6 +758,7 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 	service.SetEventBus(s.bus)
 	job.EventBus = s.bus
 	tgbot.EventBus = s.bus
+	balebot.EventBus = s.bus
 
 	// Wire xray crash callback BEFORE startTask so it's ready
 	xray.OnCrash = func(err error) {
@@ -837,6 +867,53 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 		}
 	})
 
+	// Wire Bale test function to controller
+	controller.SetTestBaleFunc(func() error {
+		if !s.balebotService.IsRunning() {
+			return fmt.Errorf("bale bot is not running (check token and chat ID)")
+		}
+		if err := s.balebotService.TestConnection(); err != nil {
+			return fmt.Errorf("bale API test failed: %w", err)
+		}
+		s.balebotService.SendMsgToBaleAdmins("✅ Test message from 3x-ui")
+		return nil
+	})
+
+	controller.SetBaleBotCapsFunc(func() (controller.TgBotCapabilities, error) {
+		caps, err := s.balebotService.Capabilities()
+		if err != nil {
+			return controller.TgBotCapabilities{}, err
+		}
+		return controller.TgBotCapabilities{
+			InlineEnabled: caps.InlineEnabled,
+			GroupPrivacy:  caps.GroupPrivacy,
+			Username:      caps.Username,
+			Running:       caps.Running,
+		}, nil
+	})
+
+	controller.SetReloadBalebotFunc(func() {
+		enabled, err := s.settingService.GetBaleBotEnabled()
+		if err != nil || !enabled {
+			if s.balebotService.IsRunning() {
+				s.balebotService.Stop()
+			}
+			if s.bus != nil {
+				s.bus.Unsubscribe("bale-notifier")
+			}
+			return
+		}
+		// Start() stops any previous receiver first, so it is safe whether or not the bot is already running.
+		bot := s.balebotService.NewBalebot()
+		if startErr := bot.Start(i18nFS); startErr != nil {
+			logger.Warning("reload Bale bot failed:", startErr)
+			return
+		}
+		if s.bus != nil {
+			s.bus.Subscribe("bale-notifier", s.balebotService.HandleEvent)
+		}
+	})
+
 	s.startTask(restartXray, loc)
 
 	if startTgBot {
@@ -846,6 +923,16 @@ func (s *Server) start(restartXray bool, startTgBot bool) (err error) {
 			_ = tgBot.Start(i18nFS)
 			// Subscribe Telegram notifications for event bus
 			s.bus.Subscribe("tg-notifier", s.tgbotService.HandleEvent)
+		}
+	}
+
+	if startTgBot {
+		isBalebotEnabled, err := s.settingService.GetBaleBotEnabled()
+		if (err == nil) && isBalebotEnabled {
+			bot := s.balebotService.NewBalebot()
+			_ = bot.Start(i18nFS)
+			// Subscribe Bale notifications for event bus
+			s.bus.Subscribe("bale-notifier", s.balebotService.HandleEvent)
 		}
 	}
 
@@ -923,9 +1010,12 @@ func (s *Server) stop(ctx context.Context, stopXray bool, stopTgBot bool) error 
 			err2 = common.Combine(err2, err)
 		}
 	}
-	// Before the bus: its Telegram notifier may sit in a send only StopBot ends.
+	// Before the bus: each bot's notifier may sit in a send only StopBot ends.
 	if stopTgBot && s.tgbotService.IsRunning() {
 		s.tgbotService.Stop()
+	}
+	if stopTgBot && s.balebotService.IsRunning() {
+		s.balebotService.Stop()
 	}
 	if s.bus != nil {
 		_ = runPanelStopPhase("event subscribers", func() error {

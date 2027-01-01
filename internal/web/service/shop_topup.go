@@ -30,8 +30,12 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 	if !validShopPaymentMethod(paymentMethod) || paymentMethod == model.ShopPaymentWallet {
 		return nil, errors.New("top-up payment method must be card, stars or gram")
 	}
+	if s.isBale() && paymentMethod == model.ShopPaymentStars {
+		return nil, errors.New("telegram stars are not available on bale")
+	}
 	now := time.Now().UnixMilli()
 	order := &model.ShopOrder{
+		Platform:        s.platform(),
 		BuyerTelegramID: buyerTelegramID,
 		BuyerUsername:   username,
 		BuyerFirstName:  firstName,
@@ -46,16 +50,16 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 		order.Status = model.ShopStatusAwaitingPayment
 	}
 	err := s.db().Transaction(func(tx *gorm.DB) error {
-		user := model.ShopUser{TelegramID: buyerTelegramID, Username: username, FirstName: firstName}
+		user := model.ShopUser{Platform: s.platform(), TelegramID: buyerTelegramID, Username: username, FirstName: firstName}
 		if err := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "telegram_id"}},
+			Columns: []clause.Column{{Name: "platform"}, {Name: "telegram_id"}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"username": username, "first_name": firstName, "updated_at": now,
 			}),
 		}).Create(&user).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("telegram_id = ?", buyerTelegramID).First(&user).Error; err != nil {
+		if err := tx.Where("platform = ? AND telegram_id = ?", s.platform(), buyerTelegramID).First(&user).Error; err != nil {
 			return err
 		}
 		order.ShopUserId = user.Id

@@ -13,6 +13,19 @@ export type ReplicaRetireConflict = string;
 export type Row = InboundSummaryRow;
 
 export interface AllSetting {
+  baleBotAPIServer: string;
+  baleBotBackup: boolean;
+  baleBotChatId: string;
+  baleBotEnable: boolean;
+  baleBotProxy: string;
+  baleBotRequiredChannels: string;
+  baleBotToken: string;
+  baleCpu: number;
+  baleEnabledEvents: string;
+  baleLang: string;
+  baleMemory: number;
+  baleRunTime: string;
+  baleWebhookUrl: string;
   clientTrafficAlertMB: number;
   clientTrafficAlertMinutes: number;
   datepicker: string;
@@ -224,6 +237,19 @@ export interface AllSetting {
 }
 
 export interface AllSettingView {
+  baleBotAPIServer: string;
+  baleBotBackup: boolean;
+  baleBotChatId: string;
+  baleBotEnable: boolean;
+  baleBotProxy: string;
+  baleBotRequiredChannels: string;
+  baleBotToken: string;
+  baleCpu: number;
+  baleEnabledEvents: string;
+  baleLang: string;
+  baleMemory: number;
+  baleRunTime: string;
+  baleWebhookUrl: string;
   clientTrafficAlertMB: number;
   clientTrafficAlertMinutes: number;
   datepicker: string;
@@ -244,6 +270,7 @@ export interface AllSettingView {
   externalTrafficInformURI: string;
   happLinkEnable: boolean;
   hasApiToken: boolean;
+  hasBaleBotToken: boolean;
   hasDiscordBotToken: boolean;
   hasLdapPassword: boolean;
   hasNordSecret: boolean;
@@ -597,6 +624,7 @@ export interface Client {
   allowedIPs?: string[];
   allowedIPsByInbound?: Record<number, string[]>;
   auth?: string;
+  baleId: number;
   clientHostRuleIds?: number[];
   comment: string;
   created_at?: number;
@@ -685,6 +713,7 @@ export interface ClientRecord {
   adTag: string;
   allowedIPs: string;
   auth: string;
+  baleId: number;
   clientHostRuleIds?: number[];
   comment: string;
   createdAt: number;

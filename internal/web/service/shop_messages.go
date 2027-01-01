@@ -14,6 +14,7 @@ func (s *ShopService) TrackOrderMessage(orderID int, chatID int64, messageID int
 		return nil
 	}
 	row := model.ShopOrderMessage{
+		Platform:  s.platform(),
 		OrderId:   orderID,
 		ChatId:    chatID,
 		MessageId: messageID,
@@ -26,6 +27,7 @@ func (s *ShopService) TrackOrderMessage(orderID int, chatID int64, messageID int
 			{Name: "message_id"},
 		},
 		DoUpdates: clause.Assignments(map[string]any{
+			"platform":   s.platform(),
 			"kind":       kind,
 			"updated_at": time.Now().UnixMilli(),
 		}),
@@ -61,14 +63,16 @@ func (s *ShopService) UntrackOrderMessageTarget(orderID int, chatID int64, messa
 		Delete(&model.ShopOrderMessage{}).Error
 }
 
-// OrphanShopOrderMessages lists tracked order messages whose order no longer
-// exists, so the reminder job can retry cleanup after a crash or downtime.
+// OrphanShopOrderMessages lists tracked order messages of THIS platform whose
+// order no longer exists, so the reminder job can retry cleanup after a crash
+// or downtime. Each bot only ever retries its own platform's messages.
 func (s *ShopService) OrphanShopOrderMessages(limit int) ([]model.ShopOrderMessage, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	rows := make([]model.ShopOrderMessage, 0, limit)
 	err := s.db().Model(&model.ShopOrderMessage{}).
+		Where("platform = ?", s.platform()).
 		Where("NOT EXISTS (SELECT 1 FROM shop_orders WHERE shop_orders.id = shop_order_messages.order_id)").
 		Order("id asc").Limit(limit).Find(&rows).Error
 	return rows, err

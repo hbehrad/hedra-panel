@@ -140,6 +140,15 @@ func (s *ClientService) GetRecordsByTgID(tgId int64) ([]*model.ClientRecord, err
 	return rows, err
 }
 
+func (s *ClientService) GetRecordsByBaleID(baleId int64) ([]*model.ClientRecord, error) {
+	if baleId <= 0 {
+		return nil, errors.New("bale_id must be a positive integer")
+	}
+	var rows []*model.ClientRecord
+	err := database.GetDB().Where("bale_id = ?", baleId).Find(&rows).Error
+	return rows, err
+}
+
 func (s *ClientService) GetByID(id int) (*model.ClientRecord, error) {
 	row := &model.ClientRecord{}
 	if err := database.GetDB().Where("id = ?", id).First(row).Error; err != nil {

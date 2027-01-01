@@ -54,18 +54,20 @@ const JSON_OPTIONS = {
 const EMPTY_DASH = '—';
 
 const QUERY_KEYS = {
-  plans: ['shop', 'plans'] as const,
-  orders: ['shop', 'orders'] as const,
-  users: ['shop', 'users'] as const,
+  plans: (platform: ShopPlatform) => ['shop', 'plans', platform] as const,
+  orders: (platform: ShopPlatform) => ['shop', 'orders', platform] as const,
+  users: (platform: ShopPlatform) => ['shop', 'users', platform] as const,
   config: ['shop', 'config'] as const,
   groups: ['inbound-groups'] as const,
 };
 
 type ShopTab = 'plans' | 'orders' | 'users' | 'settings';
+type ShopPlatform = 'all' | 'telegram' | 'bale';
 type Timestamp = number | string | null | undefined;
 
 interface ShopPlan {
   id: number;
+  platform?: string;
   name: string;
   description: string;
   trafficBytes: number;
@@ -85,6 +87,7 @@ interface ShopPlan {
 
 interface PlanPayload {
   id?: number;
+  platform?: string;
   name: string;
   description: string;
   trafficBytes: number;
@@ -101,6 +104,7 @@ interface PlanPayload {
 }
 
 interface PlanFormValues {
+  platform?: string;
   name: string;
   description: string;
   trafficGB: number;
@@ -118,6 +122,7 @@ interface PlanFormValues {
 
 interface ShopOrder {
   id: number | string;
+  platform?: string;
   telegramId?: number | string | null;
   buyerTelegramId?: number | string | null;
   username?: string | null;
@@ -139,6 +144,7 @@ interface ShopOrder {
 
 interface ShopUser {
   id: number;
+  platform?: string;
   telegramId: number;
   username: string | null;
   firstName: string | null;
@@ -172,6 +178,7 @@ interface BalanceFormValues {
 }
 
 const DEFAULT_PLAN: PlanFormValues = {
+  platform: 'telegram',
   name: '',
   description: '',
   trafficGB: 0,
@@ -374,6 +381,7 @@ export default function ShopPage() {
   const [messageApi, messageContextHolder] = message.useMessage();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<ShopTab>('plans');
+  const [platform, setPlatform] = useState<ShopPlatform>('all');
   const [planModalOpen, setPlanModalOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<ShopPlan | null>(null);
   const [selectedUser, setSelectedUser] = useState<ShopUser | null>(null);
@@ -417,21 +425,36 @@ export default function ShopPage() {
   const date = (value: Timestamp) => formatDate(value, dateFormatter);
   const requiredMessage = (field: string) => t('pages.shop.validation.required', { field });
 
+  const platformParam = (value: ShopPlatform) =>
+    value === 'all' ? '' : `?platform=${encodeURIComponent(value)}`;
+
   const plansQuery = useQuery({
-    queryKey: QUERY_KEYS.plans,
-    queryFn: () => fetchList<ShopPlan>('/panel/api/shop/plans', t('pages.shop.loadError')),
+    queryKey: QUERY_KEYS.plans(platform),
+    queryFn: () =>
+      fetchList<ShopPlan>(
+        `/panel/api/shop/plans${platformParam(platform)}`,
+        t('pages.shop.loadError'),
+      ),
     enabled: activeTab === 'plans',
     staleTime: 10_000,
   });
   const ordersQuery = useQuery({
-    queryKey: QUERY_KEYS.orders,
-    queryFn: () => fetchList<ShopOrder>('/panel/api/shop/orders', t('pages.shop.loadError')),
+    queryKey: QUERY_KEYS.orders(platform),
+    queryFn: () =>
+      fetchList<ShopOrder>(
+        `/panel/api/shop/orders${platformParam(platform)}`,
+        t('pages.shop.loadError'),
+      ),
     enabled: activeTab === 'orders',
     staleTime: 10_000,
   });
   const usersQuery = useQuery({
-    queryKey: QUERY_KEYS.users,
-    queryFn: () => fetchList<ShopUser>('/panel/api/shop/users', t('pages.shop.loadError')),
+    queryKey: QUERY_KEYS.users(platform),
+    queryFn: () =>
+      fetchList<ShopUser>(
+        `/panel/api/shop/users${platformParam(platform)}`,
+        t('pages.shop.loadError'),
+      ),
     enabled: activeTab === 'users',
     staleTime: 10_000,
   });
@@ -464,6 +487,7 @@ export default function ShopPage() {
       planForm.setFieldsValue(
         editingPlan
           ? {
+              platform: editingPlan.platform === 'bale' ? 'bale' : 'telegram',
               name: editingPlan.name ?? '',
               description: editingPlan.description ?? '',
               trafficGB: (finiteNumber(editingPlan.trafficBytes) ?? 0) / BYTES_PER_GB,
@@ -512,7 +536,7 @@ export default function ShopPage() {
   }, [configForm, configQuery.data]);
 
   const invalidatePlans = () => {
-    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans });
+    void queryClient.invalidateQueries({ queryKey: ['shop', 'plans'] });
   };
 
   const savePlanMutation = useMutation({
@@ -548,7 +572,7 @@ export default function ShopPage() {
   });
 
   const balanceMutation = useMutation({
-    mutationFn: (payload: { telegramId: number; amountToman: number }) =>
+    mutationFn: (payload: { platform?: string; telegramId: number; amountToman: number }) =>
       HttpUtil.post('/panel/api/shop/users/balance', payload, JSON_OPTIONS),
     onSuccess: (msg) => {
       if (!msg.success) {
@@ -557,7 +581,7 @@ export default function ShopPage() {
       }
       messageApi.success(t('pages.shop.users.adjustSuccess'));
       setSelectedUser(null);
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users });
+      void queryClient.invalidateQueries({ queryKey: ['shop', 'users'] });
     },
     onError: (error) => messageApi.error(errorText(error, t('pages.shop.users.adjustError'))),
   });
@@ -589,7 +613,7 @@ export default function ShopPage() {
     onError: (error, { action }) =>
       messageApi.error(errorText(error, t(ORDER_ACTION_ERROR_KEYS[action]))),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.orders });
+      void queryClient.invalidateQueries({ queryKey: ['shop', 'orders'] });
     },
   });
 
@@ -605,6 +629,7 @@ export default function ShopPage() {
     if (values.groupId === undefined) return;
     const payload: PlanPayload = {
       ...(editingPlan ? { id: editingPlan.id } : {}),
+      platform: values.platform === 'bale' ? 'bale' : 'telegram',
       name: values.name.trim(),
       description: values.description.trim(),
       trafficBytes: Math.round(values.trafficGB * BYTES_PER_GB),
@@ -624,6 +649,7 @@ export default function ShopPage() {
   const togglePlan = (plan: ShopPlan, enable: boolean) => {
     savePlanMutation.mutate({
       id: plan.id,
+      platform: plan.platform === 'bale' ? 'bale' : 'telegram',
       name: plan.name ?? '',
       description: plan.description ?? '',
       trafficBytes: finiteNumber(plan.trafficBytes) ?? 0,
@@ -642,6 +668,7 @@ export default function ShopPage() {
   const submitBalance = (values: BalanceFormValues) => {
     if (!selectedUser || values.amountToman === null || values.amountToman === 0) return;
     balanceMutation.mutate({
+      platform: selectedUser.platform === 'bale' ? 'bale' : 'telegram',
       telegramId: selectedUser.telegramId,
       amountToman: Math.trunc(values.amountToman),
     });
@@ -825,6 +852,12 @@ export default function ShopPage() {
     </Button>
   );
 
+  const renderPlatformTag = (value: unknown) => {
+    const platform = typeof value === 'string' ? value.trim().toLowerCase() : 'telegram';
+    if (platform === 'bale') return <Tag color="orange">{t('pages.shop.platformBale')}</Tag>;
+    return <Tag color="geekblue">{t('pages.shop.platformTelegram')}</Tag>;
+  };
+
   const planColumns: ColumnsType<ShopPlan> = [
     {
       title: t('pages.shop.plans.name'),
@@ -832,6 +865,14 @@ export default function ShopPage() {
       key: 'name',
       width: 140,
       render: (value: unknown) => <Typography.Text strong>{displayText(value)}</Typography.Text>,
+    },
+    {
+      title: t('pages.shop.platform'),
+      dataIndex: 'platform',
+      key: 'platform',
+      width: 90,
+      responsive: ['lg'],
+      render: renderPlatformTag,
     },
     {
       title: t('pages.shop.plans.descriptionLabel'),
@@ -974,6 +1015,14 @@ export default function ShopPage() {
       render: displayText,
     },
     {
+      title: t('pages.shop.platform'),
+      dataIndex: 'platform',
+      key: 'platform',
+      width: 90,
+      responsive: ['lg'],
+      render: renderPlatformTag,
+    },
+    {
       title: t('pages.shop.orders.buyer'),
       key: 'buyer',
       width: 128,
@@ -1086,6 +1135,14 @@ export default function ShopPage() {
   ];
 
   const userColumns: ColumnsType<ShopUser> = [
+    {
+      title: t('pages.shop.platform'),
+      dataIndex: 'platform',
+      key: 'platform',
+      width: 90,
+      responsive: ['lg'],
+      render: renderPlatformTag,
+    },
     {
       title: t('pages.shop.users.telegramId'),
       dataIndex: 'telegramId',
@@ -1209,6 +1266,19 @@ export default function ShopPage() {
                 </div>
               </Space>
               <Space wrap>
+                {activeTab !== 'settings' && (
+                  <Select<ShopPlatform>
+                    value={platform}
+                    onChange={(value) => setPlatform(value)}
+                    style={{ minWidth: 150 }}
+                    aria-label={t('pages.shop.platformFilter')}
+                    options={[
+                      { value: 'all', label: t('pages.shop.platformAll') },
+                      { value: 'telegram', label: t('pages.shop.platformTelegram') },
+                      { value: 'bale', label: t('pages.shop.platformBale') },
+                    ]}
+                  />
+                )}
                 {activeTab === 'plans' && (
                   <Button
                     type="primary"
@@ -1832,6 +1902,16 @@ export default function ShopPage() {
           style={{ marginTop: 16 }}
         >
           <Row gutter={16}>
+            <Col xs={24} sm={12}>
+              <Form.Item name="platform" label={t('pages.shop.platform')}>
+                <Select
+                  options={[
+                    { value: 'telegram', label: t('pages.shop.platformTelegram') },
+                    { value: 'bale', label: t('pages.shop.platformBale') },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
             <Col xs={24} sm={12}>
               <Form.Item
                 name="name"

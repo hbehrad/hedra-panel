@@ -77,6 +77,20 @@ type AllSetting struct {
 	TgLang                string `json:"tgLang" form:"tgLang"`
 	TgEnabledEvents       string `json:"tgEnabledEvents" form:"tgEnabledEvents"`
 
+	BaleBotEnable           bool   `json:"baleBotEnable" form:"baleBotEnable"`
+	BaleBotToken            string `json:"baleBotToken" form:"baleBotToken"`
+	BaleBotProxy            string `json:"baleBotProxy" form:"baleBotProxy"`
+	BaleBotRequiredChannels string `json:"baleBotRequiredChannels" form:"baleBotRequiredChannels"`
+	BaleBotAPIServer        string `json:"baleBotAPIServer" form:"baleBotAPIServer"`
+	BaleBotChatId           string `json:"baleBotChatId" form:"baleBotChatId"`
+	BaleRunTime             string `json:"baleRunTime" form:"baleRunTime"`
+	BaleBotBackup           bool   `json:"baleBotBackup" form:"baleBotBackup"`
+	BaleCpu                 int    `json:"baleCpu" form:"baleCpu" validate:"gte=0,lte=100"`
+	BaleMemory              int    `json:"baleMemory" form:"baleMemory" validate:"gte=0,lte=100"`
+	BaleLang                string `json:"baleLang" form:"baleLang"`
+	BaleEnabledEvents       string `json:"baleEnabledEvents" form:"baleEnabledEvents"`
+	BaleWebhookUrl          string `json:"baleWebhookUrl" form:"baleWebhookUrl"`
+
 	SmtpEnable         bool   `json:"smtpEnable" form:"smtpEnable"`
 	SmtpHost           string `json:"smtpHost" form:"smtpHost"`
 	SmtpPort           int    `json:"smtpPort" form:"smtpPort" validate:"gte=1,lte=65535"`
@@ -266,6 +280,7 @@ type AllSettingView struct {
 	AllSetting
 
 	HasTgBotToken       bool `json:"hasTgBotToken"`
+	HasBaleBotToken     bool `json:"hasBaleBotToken"`
 	HasTwoFactorToken   bool `json:"hasTwoFactorToken"`
 	HasLdapPassword     bool `json:"hasLdapPassword"`
 	HasApiToken         bool `json:"hasApiToken"`
@@ -436,6 +451,7 @@ func (s *AllSetting) CheckValid() error {
 
 	for _, sched := range []struct{ name, spec string }{
 		{"tgRunTime", s.TgRunTime},
+		{"baleRunTime", s.BaleRunTime},
 		{"discordRunTime", s.DiscordRunTime},
 		{"ldapSyncCron", s.LdapSyncCron},
 	} {

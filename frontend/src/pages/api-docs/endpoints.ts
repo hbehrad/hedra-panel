@@ -285,6 +285,22 @@ export const sections: readonly Section[] = [
         body: '{\n  "update_id": 123456789,\n  "callback_query": { "id": "callback-id", "data": "shop_buy" }\n}',
         response: '{\n  "success": true\n}',
       },
+      {
+        method: 'POST',
+        path: '/bale/webhook/:secret',
+        summary:
+          'Receive Bale updates directly instead of long polling. Bale has no secret header, so the random path secret alone guards the endpoint.',
+        params: [
+          {
+            name: 'secret',
+            in: 'path',
+            type: 'string',
+            desc: 'Random webhook secret generated for this panel.',
+          },
+        ],
+        body: '{\n  "update_id": 123456789,\n  "callback_query": { "id": "callback-id", "data": "shop_buy" }\n}',
+        response: '{\n  "success": true\n}',
+      },
     ],
   },
 
@@ -313,7 +329,16 @@ export const sections: readonly Section[] = [
       {
         method: 'GET',
         path: '/panel/api/shop/plans',
-        summary: 'List ready-to-sell Telegram plans, including disabled plans.',
+        summary:
+          'List ready-to-sell plans across all platforms, including disabled plans. Pass ?platform=bale to scope to the Bale shop.',
+        params: [
+          {
+            name: 'platform',
+            in: 'query',
+            type: 'string',
+            desc: 'Optional platform filter: telegram (default) or bale.',
+          },
+        ],
         response:
           '{\n  "success": true,\n  "obj": [\n    { "id": 1, "name": "30 GB / 30 days", "trafficBytes": 32212254720, "durationDays": 30, "priceToman": 150000, "groupId": 1, "clientGroup": "retail", "limitIp": 2, "limitHwid": 1, "sortOrder": 10, "premiumEmoji": "🔥", "enable": true }\n  ]\n}',
       },
@@ -321,8 +346,8 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/shop/plans',
         summary:
-          'Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out.',
-        body: '{\n  "name": "30 GB / 30 days",\n  "description": "Retail plan",\n  "trafficBytes": 32212254720,\n  "durationDays": 30,\n  "priceToman": 150000,\n  "groupId": 1,\n  "clientGroup": "retail",\n  "limitIp": 2,\n  "limitHwid": 1,\n  "sortOrder": 10,\n  "premiumEmoji": "🔥",\n  "enable": true\n}',
+          'Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out. Set platform to "bale" for a Bale-only plan.',
+        body: '{\n  "platform": "telegram",\n  "name": "30 GB / 30 days",\n  "description": "Retail plan",\n  "trafficBytes": 32212254720,\n  "durationDays": 30,\n  "priceToman": 150000,\n  "groupId": 1,\n  "clientGroup": "retail",\n  "limitIp": 2,\n  "limitHwid": 1,\n  "sortOrder": 10,\n  "premiumEmoji": "🔥",\n  "enable": true\n}',
         response:
           '{\n  "success": true,\n  "obj": { "id": 1, "name": "30 GB / 30 days", "enable": true }\n}',
       },
@@ -362,15 +387,23 @@ export const sections: readonly Section[] = [
       {
         method: 'POST',
         path: '/panel/api/shop/orders/:id/delete',
-        summary:
-          'Delete an order record and its related admin-chat messages. Panel-admin only.',
+        summary: 'Delete an order record and its related admin-chat messages. Panel-admin only.',
         params: [{ name: 'id', in: 'path', type: 'integer', desc: 'Shop order ID.' }],
         response: '{\n  "success": true,\n  "obj": { "deleted": 1, "order": { "id": 1 } }\n}',
       },
       {
         method: 'GET',
         path: '/panel/api/shop/users',
-        summary: 'List Telegram customers and their current wallet balances.',
+        summary:
+          'List customers and their current wallet balances across all platforms. Pass ?platform=bale to scope to the Bale shop.',
+        params: [
+          {
+            name: 'platform',
+            in: 'query',
+            type: 'string',
+            desc: 'Optional platform filter: telegram (default) or bale.',
+          },
+        ],
         response:
           '{\n  "success": true,\n  "obj": [\n    { "id": 1, "telegramId": 123456, "username": "customer", "firstName": "Ali", "balanceToman": 50000 }\n  ]\n}',
       },
@@ -378,8 +411,8 @@ export const sections: readonly Section[] = [
         method: 'POST',
         path: '/panel/api/shop/users/balance',
         summary:
-          'Atomically adjust a Telegram wallet by a signed nonzero Toman delta. Positive credits and negative debits; overdrafts are rejected.',
-        body: '{\n  "telegramId": 123456,\n  "amountToman": 50000\n}',
+          'Atomically adjust a wallet by a signed nonzero Toman delta. Positive credits and negative debits; overdrafts are rejected. Set platform to "bale" for a Bale wallet.',
+        body: '{\n  "platform": "telegram",\n  "telegramId": 123456,\n  "amountToman": 50000\n}',
         response:
           '{\n  "success": true,\n  "obj": { "telegramId": 123456, "balanceToman": 100000 }\n}',
       },
@@ -3479,6 +3512,19 @@ export const sections: readonly Section[] = [
         path: '/panel/api/setting/tgBotCapabilities',
         summary:
           'Report what the configured bot can do. Inline mode is a BotFather switch, so the panel warns when it is off.',
+        responseSchema: 'TgBotCapabilities',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/testBaleBot',
+        summary: 'Test Bale bot connection by sending a test message to the configured chat.',
+        response: '{\n  "success": true,\n  "msg": "Test message sent to Bale"\n}',
+      },
+      {
+        method: 'POST',
+        path: '/panel/api/setting/baleBotCapabilities',
+        summary:
+          'Report what the configured Bale bot can do. Bale has no inline mode, so inline is always off.',
         responseSchema: 'TgBotCapabilities',
       },
       {

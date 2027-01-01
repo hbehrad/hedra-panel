@@ -1160,6 +1160,7 @@ type Client struct {
 	ExpiryTime          int64            `json:"expiryTime" form:"expiryTime"`     // Expiration timestamp
 	Enable              bool             `json:"enable" form:"enable"`             // Whether the client is enabled
 	TgID                int64            `json:"tgId" form:"tgId"`                 // Telegram user ID for notifications
+	BaleID              int64            `json:"baleId" form:"baleId"`             // Bale user ID for notifications
 	SubID               string           `json:"subId" form:"subId"`               // Subscription identifier
 	Group               string           `json:"group,omitempty" form:"group"`     // Logical grouping label
 	Comment             string           `json:"comment" form:"comment"`           // Client comment
@@ -1204,6 +1205,7 @@ type ClientRecord struct {
 	ExpiryTime        int64             `json:"expiryTime" gorm:"column:expiry_time"`
 	Enable            bool              `json:"enable" gorm:"default:true"`
 	TgID              int64             `json:"tgId" gorm:"column:tg_id;index:idx_clients_tg_id"`
+	BaleID            int64             `json:"baleId" gorm:"column:bale_id;index:idx_clients_bale_id"`
 	Group             string            `json:"group" gorm:"column:group_name;default:'';index:idx_client_record_group"`
 	Comment           string            `json:"comment"`
 	Reset             int               `json:"reset" gorm:"default:0"`
@@ -1538,6 +1540,7 @@ func (c *Client) ToRecord() *ClientRecord {
 		ExpiryTime:        c.ExpiryTime,
 		Enable:            c.Enable,
 		TgID:              c.TgID,
+		BaleID:            c.BaleID,
 		Group:             strings.TrimSpace(c.Group),
 		Comment:           c.Comment,
 		Reset:             c.Reset,
@@ -1600,6 +1603,7 @@ func (r *ClientRecord) ToClient() *Client {
 		ExpiryTime:        r.ExpiryTime,
 		Enable:            r.Enable,
 		TgID:              r.TgID,
+		BaleID:            r.BaleID,
 		Group:             r.Group,
 		Comment:           r.Comment,
 		Reset:             r.Reset,
@@ -1844,6 +1848,12 @@ func MergeClientRecord(existing *ClientRecord, incoming *ClientRecord) []ClientM
 		if incomingNewer || existing.TgID == 0 {
 			keep("tgId", existing.TgID, incoming.TgID, incoming.TgID)
 			existing.TgID = incoming.TgID
+		}
+	}
+	if existing.BaleID != incoming.BaleID && incoming.BaleID != 0 {
+		if incomingNewer || existing.BaleID == 0 {
+			keep("baleId", existing.BaleID, incoming.BaleID, incoming.BaleID)
+			existing.BaleID = incoming.BaleID
 		}
 	}
 	if existing.ResetWeekday != 0 || incoming.ResetWeekday != 0 {

@@ -1523,3 +1523,36 @@ func (s *InboundService) UpdateClientTrafficByEmail(email string, upload int64, 
 		return err
 	})
 }
+
+// GetClientTrafficBaleBot is the Bale ownership counterpart of GetClientTrafficTgBot.
+func (s *InboundService) GetClientTrafficBaleBot(baleId int64) ([]*xray.ClientTraffic, error) {
+	if baleId <= 0 {
+		return nil, nil
+	}
+	type row struct {
+		xray.ClientTraffic
+		ClientEnable bool
+		ClientUUID   string
+		ClientSubID  string
+	}
+	var rows []row
+	err := database.GetDB().Table("clients").
+		Select("client_traffics.*, clients.enable AS client_enable, clients.uuid AS client_uuid, clients.sub_id AS client_sub_id").
+		Joins("JOIN client_traffics ON client_traffics.email = clients.email").
+		Where("clients.bale_id = ?", baleId).
+		Where("EXISTS (SELECT 1 FROM client_inbounds JOIN inbounds ON inbounds.id = client_inbounds.inbound_id WHERE client_inbounds.client_id = clients.id)").
+		Order("clients.id ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	traffics := make([]*xray.ClientTraffic, 0, len(rows))
+	for i := range rows {
+		traffic := &rows[i].ClientTraffic
+		traffic.Enable = rows[i].ClientEnable
+		traffic.UUID = rows[i].ClientUUID
+		traffic.SubId = rows[i].ClientSubID
+		traffics = append(traffics, traffic)
+	}
+	return traffics, nil
+}

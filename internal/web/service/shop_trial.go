@@ -20,7 +20,7 @@ func (s *ShopService) CreateTrialOrder(buyerTelegramID int64, username, firstNam
 		return nil, errors.New("a positive buyer Telegram ID is required")
 	}
 	var plan model.ShopPlan
-	if err := s.db().Where("id = ? AND enable = ? AND is_trial = ?", planID, true, true).First(&plan).Error; err != nil {
+	if err := s.db().Where("id = ? AND platform = ? AND enable = ? AND is_trial = ?", planID, s.platform(), true, true).First(&plan).Error; err != nil {
 		return nil, err
 	}
 	if err := ValidateShopPlan(&plan); err != nil {
@@ -28,6 +28,7 @@ func (s *ShopService) CreateTrialOrder(buyerTelegramID int64, username, firstNam
 	}
 	now := time.Now().UnixMilli()
 	order := &model.ShopOrder{
+		Platform:        s.platform(),
 		BuyerTelegramID: buyerTelegramID,
 		BuyerUsername:   username,
 		BuyerFirstName:  firstName,
@@ -51,28 +52,28 @@ func (s *ShopService) CreateTrialOrder(buyerTelegramID int64, username, firstNam
 	}
 	err := s.db().Transaction(func(tx *gorm.DB) error {
 		var existing model.ShopTrialClaim
-		if err := tx.Where("telegram_id = ?", buyerTelegramID).First(&existing).Error; err == nil {
+		if err := tx.Where("platform = ? AND telegram_id = ?", s.platform(), buyerTelegramID).First(&existing).Error; err == nil {
 			return ErrShopTrialAlreadyClaimed
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		user := model.ShopUser{TelegramID: buyerTelegramID, Username: username, FirstName: firstName}
+		user := model.ShopUser{Platform: s.platform(), TelegramID: buyerTelegramID, Username: username, FirstName: firstName}
 		if err := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "telegram_id"}},
+			Columns: []clause.Column{{Name: "platform"}, {Name: "telegram_id"}},
 			DoUpdates: clause.Assignments(map[string]any{
 				"username": username, "first_name": firstName, "updated_at": now,
 			}),
 		}).Create(&user).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("telegram_id = ?", buyerTelegramID).First(&user).Error; err != nil {
+		if err := tx.Where("platform = ? AND telegram_id = ?", s.platform(), buyerTelegramID).First(&user).Error; err != nil {
 			return err
 		}
 		order.ShopUserId = user.Id
 		if err := tx.Create(order).Error; err != nil {
 			return err
 		}
-		claim := model.ShopTrialClaim{TelegramID: buyerTelegramID, OrderId: order.Id, CreatedAt: now}
+		claim := model.ShopTrialClaim{Platform: s.platform(), TelegramID: buyerTelegramID, OrderId: order.Id, CreatedAt: now}
 		if err := tx.Create(&claim).Error; err != nil {
 			return ErrShopTrialAlreadyClaimed
 		}
@@ -94,7 +95,7 @@ func (s *ShopService) ReleaseTrialClaim(orderID int) error {
 	if order.Type != model.ShopOrderTypeTrial || order.Status != model.ShopStatusFailed {
 		return nil
 	}
-	return s.db().Where("telegram_id = ? AND order_id = ?", order.BuyerTelegramID, order.Id).Delete(&model.ShopTrialClaim{}).Error
+	return s.db().Where("platform = ? AND telegram_id = ? AND order_id = ?", model.NormalizeShopPlatform(order.Platform), order.BuyerTelegramID, order.Id).Delete(&model.ShopTrialClaim{}).Error
 }
 
 func (s *ShopService) recordTrialClaim(order *model.ShopOrder) error {
@@ -102,6 +103,6 @@ func (s *ShopService) recordTrialClaim(order *model.ShopOrder) error {
 		return nil
 	}
 	return s.db().Model(&model.ShopTrialClaim{}).
-		Where("telegram_id = ? AND order_id = ?", order.BuyerTelegramID, order.Id).
+		Where("platform = ? AND telegram_id = ? AND order_id = ?", model.NormalizeShopPlatform(order.Platform), order.BuyerTelegramID, order.Id).
 		Updates(map[string]any{"client_id": order.ClientId, "client_email": strings.TrimSpace(order.ClientEmail)}).Error
 }

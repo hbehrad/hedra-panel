@@ -28,6 +28,7 @@ import AppSidebar from '@/layouts/AppSidebar';
 import GeneralTab from './GeneralTab';
 import SecurityTab from './SecurityTab';
 import TelegramTab from './TelegramTab';
+import BaleTab from './BaleTab';
 import EmailTab from './EmailTab';
 import DiscordTab from './DiscordTab';
 import WechatTab from './WechatTab';
@@ -46,6 +47,7 @@ const tabSlugs = [
   'general',
   'security',
   'telegram',
+  'bale',
   'email',
   'discord',
   'wechat',
@@ -184,6 +186,8 @@ export default function SettingsPage() {
         );
       case 'telegram':
         return <TelegramTab allSetting={allSetting} updateSetting={updateSetting} />;
+      case 'bale':
+        return <BaleTab allSetting={allSetting} updateSetting={updateSetting} />;
       case 'email':
         return <EmailTab allSetting={allSetting} updateSetting={updateSetting} />;
       case 'discord':

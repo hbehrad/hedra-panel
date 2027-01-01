@@ -10,6 +10,7 @@ import (
 	"github.com/mhsanaei/3x-ui/v3/internal/logger"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/middleware"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/service/balebot"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/panel"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/session"
@@ -31,6 +32,7 @@ type IndexController struct {
 	settingService service.SettingService
 	userService    panel.UserService
 	tgbot          tgbot.Tgbot
+	balebot        balebot.Balebot
 }
 
 // NewIndexController creates a new IndexController and initializes its routes.
@@ -53,6 +55,7 @@ func (a *IndexController) initRouter(g *gin.RouterGroup) {
 	g.POST("/logout", middleware.CSRFMiddleware(getRemoteIp), a.logout)
 	g.POST("/getTwoFactorEnable", middleware.CSRFMiddleware(getRemoteIp), a.getTwoFactorEnable)
 	g.POST("/telegram/webhook/:secret", middleware.MaxBodyBytes(2<<20), a.telegramWebhook)
+	g.POST("/bale/webhook/:secret", middleware.MaxBodyBytes(2<<20), a.baleWebhook)
 }
 
 // telegramWebhook accepts authenticated Telegram updates without any session
@@ -75,6 +78,28 @@ func (a *IndexController) telegramWebhook(c *gin.Context) {
 	}
 	if err := a.tgbot.HandleWebhook(c.Request.Context(), data); err != nil {
 		logger.Warning("Telegram webhook handling failed:", err)
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	c.Status(http.StatusOK)
+}
+
+// baleWebhook accepts authenticated Bale updates without any session or CSRF
+// cookie. Bale has no secret header, so the random path secret alone guards the
+// endpoint before the update reaches the normal bot router.
+func (a *IndexController) baleWebhook(c *gin.Context) {
+	secret, err := a.settingService.GetBaleWebhookSecret()
+	if err != nil || secret == "" || subtle.ConstantTimeCompare([]byte(secret), []byte(c.Param("secret"))) != 1 {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	data, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	if err := a.balebot.HandleWebhook(c.Request.Context(), data); err != nil {
+		logger.Warning("Bale webhook handling failed:", err)
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}

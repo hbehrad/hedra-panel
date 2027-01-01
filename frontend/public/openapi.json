@@ -28,6 +28,49 @@
     "schemas": {
       "AllSetting": {
         "properties": {
+          "baleBotAPIServer": {
+            "type": "string"
+          },
+          "baleBotBackup": {
+            "type": "boolean"
+          },
+          "baleBotChatId": {
+            "type": "string"
+          },
+          "baleBotEnable": {
+            "type": "boolean"
+          },
+          "baleBotProxy": {
+            "type": "string"
+          },
+          "baleBotRequiredChannels": {
+            "type": "string"
+          },
+          "baleBotToken": {
+            "type": "string"
+          },
+          "baleCpu": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "baleEnabledEvents": {
+            "type": "string"
+          },
+          "baleLang": {
+            "type": "string"
+          },
+          "baleMemory": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "baleRunTime": {
+            "type": "string"
+          },
+          "baleWebhookUrl": {
+            "type": "string"
+          },
           "clientTrafficAlertMB": {
             "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
             "maximum": 104857600,
@@ -720,6 +763,19 @@
           }
         },
         "required": [
+          "baleBotAPIServer",
+          "baleBotBackup",
+          "baleBotChatId",
+          "baleBotEnable",
+          "baleBotProxy",
+          "baleBotRequiredChannels",
+          "baleBotToken",
+          "baleCpu",
+          "baleEnabledEvents",
+          "baleLang",
+          "baleMemory",
+          "baleRunTime",
+          "baleWebhookUrl",
           "clientTrafficAlertMB",
           "clientTrafficAlertMinutes",
           "datepicker",
@@ -932,6 +988,49 @@
       },
       "AllSettingView": {
         "properties": {
+          "baleBotAPIServer": {
+            "type": "string"
+          },
+          "baleBotBackup": {
+            "type": "boolean"
+          },
+          "baleBotChatId": {
+            "type": "string"
+          },
+          "baleBotEnable": {
+            "type": "boolean"
+          },
+          "baleBotProxy": {
+            "type": "string"
+          },
+          "baleBotRequiredChannels": {
+            "type": "string"
+          },
+          "baleBotToken": {
+            "type": "string"
+          },
+          "baleCpu": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "baleEnabledEvents": {
+            "type": "string"
+          },
+          "baleLang": {
+            "type": "string"
+          },
+          "baleMemory": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "baleRunTime": {
+            "type": "string"
+          },
+          "baleWebhookUrl": {
+            "type": "string"
+          },
           "clientTrafficAlertMB": {
             "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
             "maximum": 104857600,
@@ -1001,6 +1100,9 @@
             "type": "boolean"
           },
           "hasApiToken": {
+            "type": "boolean"
+          },
+          "hasBaleBotToken": {
             "type": "boolean"
           },
           "hasDiscordBotToken": {
@@ -1654,6 +1756,19 @@
           }
         },
         "required": [
+          "baleBotAPIServer",
+          "baleBotBackup",
+          "baleBotChatId",
+          "baleBotEnable",
+          "baleBotProxy",
+          "baleBotRequiredChannels",
+          "baleBotToken",
+          "baleCpu",
+          "baleEnabledEvents",
+          "baleLang",
+          "baleMemory",
+          "baleRunTime",
+          "baleWebhookUrl",
           "clientTrafficAlertMB",
           "clientTrafficAlertMinutes",
           "datepicker",
@@ -1674,6 +1789,7 @@
           "externalTrafficInformURI",
           "happLinkEnable",
           "hasApiToken",
+          "hasBaleBotToken",
           "hasDiscordBotToken",
           "hasLdapPassword",
           "hasNordSecret",
@@ -2502,6 +2618,11 @@
             "description": "Auth password (Hysteria)",
             "type": "string"
           },
+          "baleId": {
+            "description": "Bale user ID for notifications",
+            "format": "int64",
+            "type": "integer"
+          },
           "clientHostRuleIds": {
             "description": "ClientHostRuleIds binds the client to these host rules, one link each; nil preserves, empty\nclears, and bindings with no usable host leave that inbound out of the subscription.",
             "example": [
@@ -2665,6 +2786,7 @@
           }
         },
         "required": [
+          "baleId",
           "comment",
           "email",
           "enable",
@@ -2902,6 +3024,10 @@
           "auth": {
             "type": "string"
           },
+          "baleId": {
+            "format": "int64",
+            "type": "integer"
+          },
           "clientHostRuleIds": {
             "example": [
               1,
@@ -3027,6 +3153,7 @@
           "adTag",
           "allowedIPs",
           "auth",
+          "baleId",
           "comment",
           "createdAt",
           "email",
@@ -8740,6 +8867,67 @@
         }
       }
     },
+    "/bale/webhook/{secret}": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Receive Bale updates directly instead of long polling. Bale has no secret header, so the random path secret alone guards the endpoint.",
+        "operationId": "post_bale_webhook_secret",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "description": "Random webhook secret generated for this panel.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              },
+              "example": {
+                "update_id": 123456789,
+                "callback_query": {
+                  "id": "callback-id",
+                  "data": "shop_buy"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/panel/api/shop/config": {
       "get": {
         "tags": [
@@ -8843,8 +9031,19 @@
         "tags": [
           "Telegram Shop"
         ],
-        "summary": "List ready-to-sell Telegram plans, including disabled plans.",
+        "summary": "List ready-to-sell plans across all platforms, including disabled plans. Pass ?platform=bale to scope to the Bale shop.",
         "operationId": "get_panel_api_shop_plans",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "description": "Optional platform filter: telegram (default) or bale.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -8890,7 +9089,7 @@
         "tags": [
           "Telegram Shop"
         ],
-        "summary": "Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out.",
+        "summary": "Create or update a plan. trafficBytes is bytes, priceToman is an integer, and groupId selects the inbound group used for new-client fan-out. Set platform to \"bale\" for a Bale-only plan.",
         "operationId": "post_panel_api_shop_plans",
         "requestBody": {
           "required": true,
@@ -8900,6 +9099,7 @@
                 "type": "object"
               },
               "example": {
+                "platform": "telegram",
                 "name": "30 GB / 30 days",
                 "description": "Retail plan",
                 "trafficBytes": 32212254720,
@@ -9197,8 +9397,19 @@
         "tags": [
           "Telegram Shop"
         ],
-        "summary": "List Telegram customers and their current wallet balances.",
+        "summary": "List customers and their current wallet balances across all platforms. Pass ?platform=bale to scope to the Bale shop.",
         "operationId": "get_panel_api_shop_users",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": true,
+            "description": "Optional platform filter: telegram (default) or bale.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -9239,7 +9450,7 @@
         "tags": [
           "Telegram Shop"
         ],
-        "summary": "Atomically adjust a Telegram wallet by a signed nonzero Toman delta. Positive credits and negative debits; overdrafts are rejected.",
+        "summary": "Atomically adjust a wallet by a signed nonzero Toman delta. Positive credits and negative debits; overdrafts are rejected. Set platform to \"bale\" for a Bale wallet.",
         "operationId": "post_panel_api_shop_users_balance",
         "requestBody": {
           "required": true,
@@ -9249,6 +9460,7 @@
                 "type": "object"
               },
               "example": {
+                "platform": "telegram",
                 "telegramId": 123456,
                 "amountToman": 50000
               }
@@ -12058,6 +12270,7 @@
                       "adTag": "",
                       "allowedIPs": "",
                       "auth": "",
+                      "baleId": 0,
                       "clientHostRuleIds": [
                         1,
                         2
@@ -22953,6 +23166,81 @@
         ],
         "summary": "Report what the configured bot can do. Inline mode is a BotFather switch, so the panel warns when it is off.",
         "operationId": "post_panel_api_setting_tgBotCapabilities",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {
+                      "$ref": "#/components/schemas/TgBotCapabilities"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "obj": {
+                    "groupPrivacy": false,
+                    "inlineEnabled": true,
+                    "running": true,
+                    "username": "xui_bot"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/testBaleBot": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Test Bale bot connection by sending a test message to the configured chat.",
+        "operationId": "post_panel_api_setting_testBaleBot",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "msg": {
+                      "type": "string"
+                    },
+                    "obj": {}
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "msg": "Test message sent to Bale"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/panel/api/setting/baleBotCapabilities": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Report what the configured Bale bot can do. Bale has no inline mode, so inline is always off.",
+        "operationId": "post_panel_api_setting_baleBotCapabilities",
         "responses": {
           "200": {
             "description": "Successful response",

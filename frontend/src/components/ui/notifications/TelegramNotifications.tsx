@@ -124,15 +124,35 @@ const GROUPS: NotificationGroupConfig[] = [
   },
 ];
 
+export type NotificationsPlatform = 'telegram' | 'bale';
+
 interface Props {
   allSetting: AllSetting;
   updateSetting: (patch: Partial<AllSetting>) => void;
+  /** Which bot's event list and thresholds to edit. Defaults to Telegram. */
+  platform?: NotificationsPlatform;
 }
 
-export function TelegramNotifications({ allSetting, updateSetting }: Props) {
-  const events = allSetting.tgEnabledEvents || '';
-  const selected = events
-    ? events
+// Per-platform setting keys: the event list plus the CPU/memory thresholds the
+// alert cards write. Everything else (group/event keys) is shared.
+const PLATFORM_KEYS: Record<
+  NotificationsPlatform,
+  {
+    events: 'tgEnabledEvents' | 'baleEnabledEvents';
+    cpu: 'tgCpu' | 'baleCpu';
+    memory: 'tgMemory' | 'baleMemory';
+  }
+> = {
+  telegram: { events: 'tgEnabledEvents', cpu: 'tgCpu', memory: 'tgMemory' },
+  bale: { events: 'baleEnabledEvents', cpu: 'baleCpu', memory: 'baleMemory' },
+};
+
+export function TelegramNotifications({ allSetting, updateSetting, platform = 'telegram' }: Props) {
+  const keys = PLATFORM_KEYS[platform];
+  const eventsValue =
+    platform === 'bale' ? allSetting.baleEnabledEvents || '' : allSetting.tgEnabledEvents || '';
+  const selected = eventsValue
+    ? eventsValue
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean)
@@ -140,20 +160,30 @@ export function TelegramNotifications({ allSetting, updateSetting }: Props) {
 
   function toggle(key: string) {
     const next = selected.includes(key) ? selected.filter((e) => e !== key) : [...selected, key];
-    updateSetting({ tgEnabledEvents: next.join(',') });
+    updateSetting({ [keys.events]: next.join(',') } as Partial<AllSetting>);
   }
 
-  function toggleAll(keys: string[]) {
-    const allSelected = keys.every((v) => selected.includes(v));
+  function toggleAll(keys2: string[]) {
+    const allSelected = keys2.every((v) => selected.includes(v));
     const next = allSelected
-      ? selected.filter((v) => !keys.includes(v))
-      : [...new Set([...selected, ...keys])];
-    updateSetting({ tgEnabledEvents: next.join(',') });
+      ? selected.filter((v) => !keys2.includes(v))
+      : [...new Set([...selected, ...keys2])];
+    updateSetting({ [keys.events]: next.join(',') } as Partial<AllSetting>);
   }
+
+  // Remap the shared group config's threshold keys to the selected platform.
+  const groups = GROUPS.map((group) => ({
+    ...group,
+    events: group.events.map((event) => {
+      if (event.settingKey === 'tgCpu') return { ...event, settingKey: keys.cpu };
+      if (event.settingKey === 'tgMemory') return { ...event, settingKey: keys.memory };
+      return event;
+    }),
+  }));
 
   return (
     <NotificationLayout>
-      {GROUPS.map((group, i) => (
+      {groups.map((group, i) => (
         <NotificationGroup
           key={i}
           config={group}

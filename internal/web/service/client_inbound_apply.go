@@ -1638,6 +1638,19 @@ func (s *ClientService) SetClientTelegramUserID(inboundSvc *InboundService, traf
 	})
 }
 
+func (s *ClientService) SetClientBaleUserID(inboundSvc *InboundService, trafficId int, baleId int64) (bool, error) {
+	traffic, inboundID, err := inboundSvc.getClientInboundIDByTrafficID(trafficId)
+	if err != nil {
+		return false, err
+	}
+	if inboundID == 0 {
+		return false, common.NewError("Inbound Not Found For Traffic ID:", trafficId)
+	}
+	return s.applyClientFieldByEmail(inboundSvc, traffic.Email, func(c map[string]any) {
+		c["baleId"] = baleId
+	})
+}
+
 func (s *ClientService) CheckIsEnabledByEmail(inboundSvc *InboundService, clientEmail string) (bool, error) {
 	// The client's own row answers without loading and parsing its whole
 	// inbound; legacy clients never normalized into `clients` fall through.

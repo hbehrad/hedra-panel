@@ -2235,7 +2235,38 @@
       "wechatEventsDesc": "رویدادهای ارسال اعلان و آستانه هشدار را انتخاب کنید.",
       "restartPanelSuccess": "پنل با موفقیت راه‌اندازی مجدد شد",
       "telegramRequiredChannels": "کانال‌های الزامی برای عضویت",
-      "telegramRequiredChannelsDesc": "کانال‌ها را با @username یا شناسه عددی و با کاما جدا کنید. برای خرید و تمدید، عضویت در همه کانال‌ها الزامی است و ربات باید در آن‌ها ادمین باشد. خالی یعنی بدون الزام."
+      "telegramRequiredChannelsDesc": "کانال‌ها را با @username یا شناسه عددی و با کاما جدا کنید. برای خرید و تمدید، عضویت در همه کانال‌ها الزامی است و ربات باید در آن‌ها ادمین باشد. خالی یعنی بدون الزام.",
+      "baleBotTitle": "ربات بله",
+      "baleBotEnable": "فعال‌سازی ربات بله",
+      "baleBotEnableDesc": "اجرای ربات بله برای اعلان‌ها، فروشگاه و مدیریت کلاینت‌ها.",
+      "baleToken": "توکن ربات بله",
+      "baleTokenDesc": "توکن دریافت‌شده از @BotFather در بله. به‌صورت امن ذخیره می‌شود؛ برای حفظ توکن فعلی خالی بگذارید.",
+      "baleTokenConfigured": "تنظیم شده؛ برای حفظ توکن فعلی خالی بگذارید.",
+      "baleTokenPlaceholder": "تنظیم شده - برای جایگزینی توکن جدید وارد کنید",
+      "baleProxy": "پراکسی بله",
+      "baleProxyDesc": "پراکسی SOCKS5/HTTP فقط برای فراخوان‌های API بله. خالی یعنی اتصال مستقیم؛ هرگز از پراکسی تلگرام ارث نمی‌برد.",
+      "baleRequiredChannels": "کانال‌های الزامی",
+      "baleRequiredChannelsDesc": "نام‌های کاربری یا شناسه‌های کانال بله که خریداران باید قبل از استفاده از فروشگاه عضو شوند.",
+      "baleAPIServer": "سرور API بله",
+      "baleAPIServerDesc": "آدرس پایه API ربات بله را تغییر دهید. خالی یعنی https://tapi.bale.ai.",
+      "baleChatId": "شناسه‌های چت مدیر",
+      "baleChatIdDesc": "شناسه‌های چت بله که اعلان‌ها را دریافت می‌کنند. قالب: chatId[:topicId].",
+      "baleNotifyTime": "زمان گزارش بله",
+      "baleNotifyTimeDesc": "زمان‌بندی cron برای گزارش آماری دوره‌ای بله.",
+      "baleNotifyBackup": "ارسال پشتیبان پایگاه داده",
+      "baleNotifyBackupDesc": "ارسال خودکار پشتیبان پایگاه داده به چت‌های مدیر بله.",
+      "baleBotLanguage": "زبان ربات بله",
+      "baleWebhookUrl": "آدرس وب‌هوک بله",
+      "baleWebhookUrlDesc": "آدرس عمومی برای تحویل وب‌هوک بله. خالی یعنی long polling. بله هدر secrert ندارد، پس مسیر تصادفی خودکار تولید می‌شود.",
+      "baleEventBusNotify": "اعلان رویدادها",
+      "baleEventBusNotifyDesc": "رویدادهای پنل که به چت‌های مدیر بله ارسال می‌شوند.",
+      "testBaleBot": "آزمایش ربات بله",
+      "baleBotNotEnabled": "ربات بله فعال نیست",
+      "baleTestFailed": "آزمایش بله ناموفق بود",
+      "baleTestSuccess": "پیام آزمایش به بله ارسال شد",
+      "baleBotNotRunning": "ربات بله در حال اجرا نیست",
+      "baleInlineMissing": "بله از حالت inline پشتیبانی نمی‌کند",
+      "baleInlineMissingDesc": "API بله از حالت inline پشتیبانی نمی‌کند؛ فهرست‌ها به‌صورت صفحه معمولی باز می‌شوند."
     },
     "xray": {
       "openvpnImport": {
@@ -3183,7 +3214,12 @@
         "nonNegative": "{field} نباید کمتر از صفر باشد.",
         "positive": "{field} باید بزرگ‌تر از صفر باشد.",
         "signedNonZeroInteger": "یک مقدار صحیح و غیرصفر بر حسب تومان وارد کنید."
-      }
+      },
+      "platform": "پلتفرم",
+      "platformAll": "همه پلتفرم‌ها",
+      "platformTelegram": "تلگرام",
+      "platformBale": "بله",
+      "platformFilter": "فیلتر بر اساس پلتفرم"
     }
   },
   "tgbot": {

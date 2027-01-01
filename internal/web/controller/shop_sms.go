@@ -11,7 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/mhsanaei/3x-ui/v3/internal/web/service"
-	"github.com/mhsanaei/3x-ui/v3/internal/web/service/tgbot"
+	"github.com/mhsanaei/3x-ui/v3/internal/web/shopnotify"
 )
 
 // maxShopSMSBodyBytes bounds a forwarded bank SMS; the phone only sends a few
@@ -93,7 +93,7 @@ func (a *ShopSMSController) receive(c *gin.Context) {
 		if result.Fulfillment != nil && result.Fulfillment.NeedRestart {
 			(&service.XrayService{}).SetToNeedRestart()
 		}
-		go tgbot.NotifyBankSMS(result)
+		go shopnotify.NotifyBankSMS(result)
 	}
 }
 

@@ -2,6 +2,49 @@
 export const SCHEMAS: Record<string, unknown> = {
   "AllSetting": {
     "properties": {
+      "baleBotAPIServer": {
+        "type": "string"
+      },
+      "baleBotBackup": {
+        "type": "boolean"
+      },
+      "baleBotChatId": {
+        "type": "string"
+      },
+      "baleBotEnable": {
+        "type": "boolean"
+      },
+      "baleBotProxy": {
+        "type": "string"
+      },
+      "baleBotRequiredChannels": {
+        "type": "string"
+      },
+      "baleBotToken": {
+        "type": "string"
+      },
+      "baleCpu": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "baleEnabledEvents": {
+        "type": "string"
+      },
+      "baleLang": {
+        "type": "string"
+      },
+      "baleMemory": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "baleRunTime": {
+        "type": "string"
+      },
+      "baleWebhookUrl": {
+        "type": "string"
+      },
       "clientTrafficAlertMB": {
         "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
         "maximum": 104857600,
@@ -694,6 +737,19 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "baleBotAPIServer",
+      "baleBotBackup",
+      "baleBotChatId",
+      "baleBotEnable",
+      "baleBotProxy",
+      "baleBotRequiredChannels",
+      "baleBotToken",
+      "baleCpu",
+      "baleEnabledEvents",
+      "baleLang",
+      "baleMemory",
+      "baleRunTime",
+      "baleWebhookUrl",
       "clientTrafficAlertMB",
       "clientTrafficAlertMinutes",
       "datepicker",
@@ -906,6 +962,49 @@ export const SCHEMAS: Record<string, unknown> = {
   },
   "AllSettingView": {
     "properties": {
+      "baleBotAPIServer": {
+        "type": "string"
+      },
+      "baleBotBackup": {
+        "type": "boolean"
+      },
+      "baleBotChatId": {
+        "type": "string"
+      },
+      "baleBotEnable": {
+        "type": "boolean"
+      },
+      "baleBotProxy": {
+        "type": "string"
+      },
+      "baleBotRequiredChannels": {
+        "type": "string"
+      },
+      "baleBotToken": {
+        "type": "string"
+      },
+      "baleCpu": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "baleEnabledEvents": {
+        "type": "string"
+      },
+      "baleLang": {
+        "type": "string"
+      },
+      "baleMemory": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "baleRunTime": {
+        "type": "string"
+      },
+      "baleWebhookUrl": {
+        "type": "string"
+      },
       "clientTrafficAlertMB": {
         "description": "A client is reported for using more than this many MB within this many minutes; 0 turns it off.",
         "maximum": 104857600,
@@ -975,6 +1074,9 @@ export const SCHEMAS: Record<string, unknown> = {
         "type": "boolean"
       },
       "hasApiToken": {
+        "type": "boolean"
+      },
+      "hasBaleBotToken": {
         "type": "boolean"
       },
       "hasDiscordBotToken": {
@@ -1628,6 +1730,19 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "baleBotAPIServer",
+      "baleBotBackup",
+      "baleBotChatId",
+      "baleBotEnable",
+      "baleBotProxy",
+      "baleBotRequiredChannels",
+      "baleBotToken",
+      "baleCpu",
+      "baleEnabledEvents",
+      "baleLang",
+      "baleMemory",
+      "baleRunTime",
+      "baleWebhookUrl",
       "clientTrafficAlertMB",
       "clientTrafficAlertMinutes",
       "datepicker",
@@ -1648,6 +1763,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "externalTrafficInformURI",
       "happLinkEnable",
       "hasApiToken",
+      "hasBaleBotToken",
       "hasDiscordBotToken",
       "hasLdapPassword",
       "hasNordSecret",
@@ -2476,6 +2592,11 @@ export const SCHEMAS: Record<string, unknown> = {
         "description": "Auth password (Hysteria)",
         "type": "string"
       },
+      "baleId": {
+        "description": "Bale user ID for notifications",
+        "format": "int64",
+        "type": "integer"
+      },
       "clientHostRuleIds": {
         "description": "ClientHostRuleIds binds the client to these host rules, one link each; nil preserves, empty\nclears, and bindings with no usable host leave that inbound out of the subscription.",
         "example": [
@@ -2639,6 +2760,7 @@ export const SCHEMAS: Record<string, unknown> = {
       }
     },
     "required": [
+      "baleId",
       "comment",
       "email",
       "enable",
@@ -2876,6 +2998,10 @@ export const SCHEMAS: Record<string, unknown> = {
       "auth": {
         "type": "string"
       },
+      "baleId": {
+        "format": "int64",
+        "type": "integer"
+      },
       "clientHostRuleIds": {
         "example": [
           1,
@@ -3001,6 +3127,7 @@ export const SCHEMAS: Record<string, unknown> = {
       "adTag",
       "allowedIPs",
       "auth",
+      "baleId",
       "comment",
       "createdAt",
       "email",
