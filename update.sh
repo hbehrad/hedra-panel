@@ -604,14 +604,23 @@ update_x-ui() {
     [[ $release == "alpine" ]] && require_repo_files "${script_ref}" "x-ui.rc"
     stage_dir="$(mktemp -d "${parent_dir}/.x-ui-update-stage.XXXXXX")" || _fail "ERROR: Failed to create staging directory in ${parent_dir}"
     archive="${stage_dir}/x-ui-linux-$(arch).tar.gz"
-    "${curl_cmd[@]}" -fLRo "${archive}" "https://github.com/hbehrad/hedra-panel/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" 2> /dev/null
-    if [[ $? -ne 0 ]]; then
-        _fail "ERROR: Failed to download x-ui, please be sure that your server can access GitHub"
+    release_archive_url="https://github.com/hbehrad/hedra-panel/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz"
+    # Capture the final HTTP status (-w) instead of relying on curl's -f abort, so a
+    # release that simply does not ship a binary for this arch/tag (404) is reported
+    # as exactly that, instead of the misleading "your server can't reach GitHub".
+    # 000 means the request itself never completed (DNS/connect/proxy failure).
+    http_code=$("${curl_cmd[@]}" -sSL --retry 3 --retry-delay 3 --connect-timeout 15 -o "${archive}" -w '%{http_code}' "${release_archive_url}" 2> /dev/null)
+    if [[ "${http_code}" != "200" ]]; then
+        rm -f "${archive}"
+        if [[ "${http_code}" == "404" ]]; then
+            _fail "ERROR: The ${tag_version} release does not ship an x-ui-linux-$(arch).tar.gz asset (HTTP 404), so it cannot be installed by the update script. Update to a release that publishes the binary, or ask the maintainer to attach it."
+        fi
+        _fail "ERROR: Failed to download x-ui (HTTP ${http_code}), please be sure that your server can access GitHub"
     fi
     if [[ ! -s "${archive}" ]]; then
         _fail "ERROR: Downloaded x-ui release archive is empty, please be sure that your server can access GitHub"
     fi
-    verify_release_checksum "https://github.com/hbehrad/hedra-panel/releases/download/${tag_version}/x-ui-linux-$(arch).tar.gz" "${archive}" "${requested_tag}" || _fail "ERROR: Release checksum verification failed. The current installation is untouched."
+    verify_release_checksum "${release_archive_url}" "${archive}" "${requested_tag}" || _fail "ERROR: Release checksum verification failed. The current installation is untouched."
 
     # Extract and verify the release archive in staging BEFORE stopping or
     # modifying the live installation, so corrupt downloads never brick the panel.
