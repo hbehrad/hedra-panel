@@ -134,6 +134,8 @@ var defaultValueMap = map[string]string{
 	"shopStarsEnabled":            "true",
 	"shopGramWallet":              "",
 	"shopGramApiKey":              "",
+	"shopBaleWalletEnabled":       "false",
+	"shopBaleWalletToken":         "",
 	"shopSmsEnabled":              "false",
 	"shopSmsToken":                "",
 	"shopSmsAutoDeliver":          "true",

@@ -173,11 +173,11 @@ func (t *Balebot) screenShopInvoice(chatID, userID int64, planID, clientID int) 
 	renewalClient := ""
 	rows := [][]telego.InlineKeyboardButton{}
 	config, _ := baleShopConfig()
-	externalRows := func(starsData, gramData string) [][]telego.InlineKeyboardButton {
+	externalRows := func(balewData, gramData string) [][]telego.InlineKeyboardButton {
 		out := make([][]telego.InlineKeyboardButton, 0, 2)
-		if config.StarsEnabled {
+		if baleWalletReady(config) {
 			out = append(out, tu.InlineKeyboardRow(
-				tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(starsData),
+				tu.InlineKeyboardButton("💰 پرداخت با کیف پول بله").WithCallbackData(balewData),
 			))
 		}
 		if strings.TrimSpace(config.GramWallet) != "" {
@@ -200,7 +200,7 @@ func (t *Balebot) screenShopInvoice(chatID, userID int64, planID, clientID int) 
 			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_rc:%d:%d", planID, clientID)),
 		))
 		rows = append(rows, externalRows(
-			fmt.Sprintf("shop_rs:%d:%d", planID, clientID),
+			fmt.Sprintf("shop_renew_balew:%d:%d", planID, clientID),
 			fmt.Sprintf("shop_rg:%d:%d", planID, clientID),
 		)...)
 	} else {
@@ -209,7 +209,7 @@ func (t *Balebot) screenShopInvoice(chatID, userID int64, planID, clientID int) 
 			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_bc:%d", planID)),
 		))
 		rows = append(rows, externalRows(
-			fmt.Sprintf("shop_bs:%d", planID),
+			fmt.Sprintf("shop_balew:%d", planID),
 			fmt.Sprintf("shop_bg:%d", planID),
 		)...)
 	}
@@ -471,7 +471,7 @@ func (t *Balebot) handleShopCallback(query *telego.CallbackQuery) bool {
 			userStateMgr.set(actor, shopCustomGBState+strconv.Itoa(clientID))
 			t.renderScreen(chatID, t.newScreen("shop", "حجم مورد نیاز را به GB وارد کنید؛ مثلاً 50", t.backRow()))
 		}
-	case "shop_crw", "shop_crc", "shop_crs", "shop_crg", "shop_crx":
+	case "shop_crw", "shop_crc", "shop_crbalew", "shop_crg", "shop_crx":
 		clientID, okClient := numeric(1)
 		gigabytes, okGB := numeric(2)
 		if okClient && okGB {
@@ -479,8 +479,8 @@ func (t *Balebot) handleShopCallback(query *telego.CallbackQuery) bool {
 			switch parts[0] {
 			case "shop_crc":
 				paymentMethod = model.ShopPaymentCard
-			case "shop_crs":
-				paymentMethod = model.ShopPaymentStars
+			case "shop_crbalew":
+				paymentMethod = model.ShopPaymentBaleWallet
 			case "shop_crg", "shop_crx":
 				paymentMethod = model.ShopPaymentGram
 			}
@@ -518,7 +518,7 @@ func (t *Balebot) handleShopCallback(query *telego.CallbackQuery) bool {
 		if okPlan && okClient {
 			t.screenShopInvoice(chatID, query.From.ID, planID, clientID)
 		}
-	case "shop_bw", "shop_bc", "shop_bs", "shop_bg", "shop_bx", "shop_rw", "shop_rc", "shop_rs", "shop_rg", "shop_rx":
+	case "shop_bw", "shop_bc", "shop_bg", "shop_bx", "shop_rw", "shop_rc", "shop_rg", "shop_rx":
 		planID, ok := numeric(1)
 		if !ok {
 			return true
@@ -540,11 +540,27 @@ func (t *Balebot) handleShopCallback(query *telego.CallbackQuery) bool {
 			t.payShopWallet(chatID, request)
 		case "shop_bc", "shop_rc":
 			t.startShopCardOrder(chatID, actor, request)
-		case "shop_bs", "shop_rs":
-			t.startShopStarsOrder(chatID, request)
 		case "shop_bg", "shop_rg", "shop_bx", "shop_rx":
 			t.startShopGramOrder(chatID, request)
 		}
+	case "shop_balew", "shop_renew_balew":
+		planID, ok := numeric(1)
+		if !ok {
+			return true
+		}
+		request := service.ShopOrderRequest{
+			BuyerTelegramID: query.From.ID, BuyerUsername: query.From.Username,
+			BuyerFirstName: query.From.FirstName, PlanId: planID, Type: model.ShopOrderTypePurchase,
+		}
+		if parts[0] == "shop_renew_balew" {
+			clientID, valid := numeric(2)
+			if !valid {
+				return true
+			}
+			request.Type = model.ShopOrderTypeRenew
+			request.ClientId = clientID
+		}
+		t.startBaleWalletOrder(chatID, request)
 	case "shop_tu":
 		if len(parts) != 3 {
 			return true
@@ -555,10 +571,13 @@ func (t *Balebot) handleShopCallback(query *telego.CallbackQuery) bool {
 			return true
 		}
 		method := parts[1]
-		if method == "crypto" {
+		switch method {
+		case "crypto":
 			method = model.ShopPaymentGram
+		case "balew":
+			method = model.ShopPaymentBaleWallet
 		}
-		if method != model.ShopPaymentCard && method != model.ShopPaymentStars && method != model.ShopPaymentGram {
+		if method != model.ShopPaymentCard && method != model.ShopPaymentBaleWallet && method != model.ShopPaymentGram {
 			return true
 		}
 		t.startShopTopupMethod(chatID, query.From, amount, method)
@@ -618,9 +637,9 @@ func (t *Balebot) handleShopCustomGB(message *telego.Message, actor chatUser, st
 		),
 	}
 	if config, configErr := baleShopConfig(); configErr == nil {
-		if config.StarsEnabled {
+		if baleWalletReady(config) {
 			rows = append(rows, tu.InlineKeyboardRow(
-				tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_crs:%d:%d", clientID, gigabytes)),
+				tu.InlineKeyboardButton("💰 پرداخت با کیف پول بله").WithCallbackData(fmt.Sprintf("shop_crbalew:%d:%d", clientID, gigabytes)),
 			))
 		}
 		if strings.TrimSpace(config.GramWallet) != "" {
@@ -635,14 +654,14 @@ func (t *Balebot) handleShopCustomGB(message *telego.Message, actor chatUser, st
 
 func (t *Balebot) startShopCustomPayment(chatID int64, buyer telego.User, clientID, gigabytes int, paymentMethod string) {
 	shops := baleShops()
-	if paymentMethod == model.ShopPaymentStars {
+	if paymentMethod == model.ShopPaymentBaleWallet {
 		config, configErr := baleShopConfig()
 		if configErr != nil {
 			t.sendNotice(chatID, "خطا در دریافت تنظیمات فروشگاه.")
 			return
 		}
-		if !config.StarsEnabled {
-			t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+		if !baleWalletReady(config) {
+			t.sendNotice(chatID, "پرداخت با کیف پول بله توسط مدیر غیرفعال شده است.")
 			return
 		}
 	}
@@ -674,10 +693,10 @@ func (t *Balebot) startShopCustomPayment(chatID int64, buyer telego.User, client
 		return
 	}
 	switch paymentMethod {
-	case model.ShopPaymentStars:
+	case model.ShopPaymentBaleWallet:
 		title := fmt.Sprintf("%s — افزایش حجم", config.ShopName)
 		description := fmt.Sprintf("افزایش %d GB حجم سرویس %s", gigabytes, order.ClientEmail)
-		t.sendStarsInvoice(chatID, order, config, title, description, "افزایش حجم")
+		t.sendBaleWalletInvoice(chatID, order, config, title, description, "افزایش حجم")
 		return
 	case model.ShopPaymentGram:
 		if strings.TrimSpace(config.GramWallet) == "" {
@@ -748,9 +767,9 @@ func (t *Balebot) handleShopTopupAmount(message *telego.Message, actor chatUser)
 			tu.InlineKeyboardButton("🧾 کارت به کارت").WithCallbackData(fmt.Sprintf("shop_tu:card:%d", amount)),
 		))
 	}
-	if config.StarsEnabled {
+	if baleWalletReady(config) {
 		rows = append(rows, tu.InlineKeyboardRow(
-			tu.InlineKeyboardButton("⭐ پرداخت با Stars").WithCallbackData(fmt.Sprintf("shop_tu:stars:%d", amount)),
+			tu.InlineKeyboardButton("💰 پرداخت با کیف پول بله").WithCallbackData(fmt.Sprintf("shop_tu:balew:%d", amount)),
 		))
 	}
 	if strings.TrimSpace(config.GramWallet) != "" {

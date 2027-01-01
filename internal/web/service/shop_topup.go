@@ -28,10 +28,13 @@ func (s *ShopService) CreateTopupOrderWithMethod(buyerTelegramID int64, username
 		return nil, errors.New("top-up amount must be between 1 and 1000000000 Toman")
 	}
 	if !validShopPaymentMethod(paymentMethod) || paymentMethod == model.ShopPaymentWallet {
-		return nil, errors.New("top-up payment method must be card, stars or gram")
+		return nil, errors.New("top-up payment method must be card, stars, gram or bale wallet")
 	}
 	if s.isBale() && paymentMethod == model.ShopPaymentStars {
 		return nil, errors.New("telegram stars are not available on bale")
+	}
+	if !s.isBale() && paymentMethod == model.ShopPaymentBaleWallet {
+		return nil, errors.New("bale wallet is not available on telegram")
 	}
 	now := time.Now().UnixMilli()
 	order := &model.ShopOrder{

@@ -3196,7 +3196,11 @@
         "gramWalletHelp": "Your own TON wallet address that receives direct GRAM payments. Leave empty to disable GRAM payments.",
         "gramApiKey": "toncenter API key (optional)",
         "gramApiKeyHelp": "Optional. A free key from toncenter.com raises the chain-read limit when many buyers check their payment at once.",
-        "externalPayments": "External payments"
+        "externalPayments": "External payments",
+        "baleWalletEnabled": "Enable Bale wallet payments",
+        "baleWalletEnabledHelp": "When on and a provider token is set, the Bale shop offers \"Pay with Bale wallet\" (کیف پول بله) on plans, custom volume and wallet top-up. Bale charges in Rial (IRR).",
+        "baleWalletToken": "Bale wallet provider token",
+        "baleWalletTokenHelp": "The wallet payment token from @botfather (ble.ir/botfather) for your Bale bot. Required when Bale wallet payments are enabled."
       },
       "validation": {
         "required": "{field} is required.",

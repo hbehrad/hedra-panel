@@ -164,6 +164,8 @@ interface ShopConfig {
   starsEnabled: boolean;
   gramWallet: string;
   gramApiKey: string;
+  baleWalletEnabled: boolean;
+  baleWalletToken: string;
   smsEnabled: boolean;
   smsToken: string;
   smsAutoDeliver: boolean;
@@ -205,6 +207,8 @@ const DEFAULT_CONFIG: ShopConfig = {
   starsEnabled: true,
   gramWallet: '',
   gramApiKey: '',
+  baleWalletEnabled: false,
+  baleWalletToken: '',
   smsEnabled: false,
   smsToken: '',
   smsAutoDeliver: true,
@@ -524,6 +528,8 @@ export default function ShopPage() {
         starsEnabled: configQuery.data.starsEnabled ?? true,
         gramWallet: configQuery.data.gramWallet ?? '',
         gramApiKey: configQuery.data.gramApiKey ?? '',
+        baleWalletEnabled: configQuery.data.baleWalletEnabled ?? false,
+        baleWalletToken: configQuery.data.baleWalletToken ?? '',
         smsEnabled: configQuery.data.smsEnabled ?? false,
         smsToken: configQuery.data.smsToken ?? '',
         smsAutoDeliver: configQuery.data.smsAutoDeliver ?? true,
@@ -1591,6 +1597,8 @@ export default function ShopPage() {
                               starsEnabled: values.starsEnabled,
                               gramWallet: values.gramWallet.trim(),
                               gramApiKey: values.gramApiKey.trim(),
+                              baleWalletEnabled: values.baleWalletEnabled,
+                              baleWalletToken: values.baleWalletToken.trim(),
                               smsEnabled: values.smsEnabled,
                               smsToken: values.smsToken.trim(),
                               smsAutoDeliver: values.smsAutoDeliver,
@@ -1742,6 +1750,38 @@ export default function ShopPage() {
                               maxLength={256}
                               autoComplete="off"
                               placeholder="toncenter API key"
+                            />
+                          </Form.Item>
+                          <Form.Item
+                            name="baleWalletEnabled"
+                            label={t('pages.shop.settings.baleWalletEnabled')}
+                            extra={t('pages.shop.settings.baleWalletEnabledHelp')}
+                            valuePropName="checked"
+                          >
+                            <Switch />
+                          </Form.Item>
+                          <Form.Item
+                            name="baleWalletToken"
+                            label={t('pages.shop.settings.baleWalletToken')}
+                            extra={t('pages.shop.settings.baleWalletTokenHelp')}
+                            rules={[
+                              ({ getFieldValue }) => ({
+                                validator(_, value) {
+                                  const token = typeof value === 'string' ? value.trim() : '';
+                                  if (!getFieldValue('baleWalletEnabled') || token !== '') {
+                                    return Promise.resolve();
+                                  }
+                                  return Promise.reject(
+                                    new Error(t('pages.shop.settings.baleWalletTokenHelp')),
+                                  );
+                                },
+                              }),
+                            ]}
+                          >
+                            <Input.Password
+                              maxLength={256}
+                              autoComplete="off"
+                              placeholder="Bale wallet provider token"
                             />
                           </Form.Item>
                           <Typography.Title level={5} style={{ marginTop: 8 }}>

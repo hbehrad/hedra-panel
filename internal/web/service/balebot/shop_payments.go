@@ -44,20 +44,21 @@ func formatTomanRate(rialRate float64) string {
 	return strconv.FormatInt(int64(math.Round(rialRate/10)), 10)
 }
 
-// startShopStarsOrder prices a purchase or renewal in Telegram Stars and sends
-// its invoice. The service is delivered only by the successful_payment update.
-func (t *Balebot) startShopStarsOrder(chatID int64, request service.ShopOrderRequest) {
+// startBaleWalletOrder prices a purchase or renewal with the Bale wallet
+// (کیف پول بله) and sends its Rial invoice. The service is delivered only by the
+// successful_payment update.
+func (t *Balebot) startBaleWalletOrder(chatID int64, request service.ShopOrderRequest) {
 	shops := baleShops()
 	config, err := baleShopConfig()
 	if err != nil {
 		t.sendNotice(chatID, "خطا در دریافت تنظیمات فروشگاه.")
 		return
 	}
-	if !config.StarsEnabled {
-		t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+	if !baleWalletReady(config) {
+		t.sendNotice(chatID, "پرداخت با کیف پول بله توسط مدیر غیرفعال شده است.")
 		return
 	}
-	request.PaymentMethod = model.ShopPaymentStars
+	request.PaymentMethod = model.ShopPaymentBaleWallet
 	order, err := shops.CreateOrder(request)
 	if err != nil {
 		t.sendNotice(chatID, "ایجاد سفارش ناموفق بود: "+html.EscapeString(err.Error()))
@@ -68,7 +69,13 @@ func (t *Balebot) startShopStarsOrder(chatID int64, request service.ShopOrderReq
 	if order.Type == model.ShopOrderTypeRenew {
 		description = "تمدید " + description
 	}
-	t.sendStarsInvoice(chatID, order, config, title, description, order.PlanName)
+	t.sendBaleWalletInvoice(chatID, order, config, title, description, order.PlanName)
+}
+
+// baleWalletReady reports whether the Bale wallet rail can charge: the admin
+// enabled it and stored the provider token from @botfather.
+func baleWalletReady(config service.ShopConfig) bool {
+	return config.BaleWalletEnabled && strings.TrimSpace(config.BaleWalletToken) != ""
 }
 
 // startShopGramOrder prices a purchase or renewal in GRAM from the live
@@ -105,8 +112,8 @@ func (t *Balebot) startShopTopupMethod(chatID int64, buyer telego.User, amount i
 		t.sendNotice(chatID, "پرداخت کارت به کارت هنوز توسط مدیر تنظیم نشده است.")
 		return
 	}
-	if method == model.ShopPaymentStars && !config.StarsEnabled {
-		t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+	if method == model.ShopPaymentBaleWallet && !baleWalletReady(config) {
+		t.sendNotice(chatID, "پرداخت با کیف پول بله توسط مدیر غیرفعال شده است.")
 		return
 	}
 	if method == model.ShopPaymentGram && strings.TrimSpace(config.GramWallet) == "" {
@@ -127,42 +134,30 @@ func (t *Balebot) startShopTopupMethod(chatID int64, buyer telego.User, amount i
 			"پس از واریز، <b>عکس یا فایل رسید</b> را در همین گفتگو ارسال کنید. پس از تأیید مدیر، کیف پول شما شارژ می‌شود.")
 		t.cleanupShopMessages(chatID)
 		t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
-	case model.ShopPaymentStars:
+	case model.ShopPaymentBaleWallet:
 		title := fmt.Sprintf("%s — شارژ کیف پول", config.ShopName)
-		description := fmt.Sprintf("شارژ کیف پول تلگرام به مبلغ %d تومان", amount)
-		t.sendStarsInvoice(chatID, order, config, title, description, "شارژ کیف پول")
+		description := fmt.Sprintf("شارژ کیف پول به مبلغ %d تومان", amount)
+		t.sendBaleWalletInvoice(chatID, order, config, title, description, "شارژ کیف پول")
 	case model.ShopPaymentGram:
 		t.sendGramInvoice(chatID, order, config)
 	}
 }
 
-// sendStarsInvoice quotes the order at the live rate, records the exact Star
-// count, and hands the invoice to Telegram. Nothing is delivered here.
-func (t *Balebot) sendStarsInvoice(chatID int64, order *model.ShopOrder, config service.ShopConfig, title, description, priceLabel string) {
+// sendBaleWalletInvoice records the exact Rial (IRR) amount and hands the
+// invoice to Bale, which charges the buyer's Bale wallet through the bot's
+// provider token. Nothing is delivered here; the successful_payment update does.
+func (t *Balebot) sendBaleWalletInvoice(chatID int64, order *model.ShopOrder, config service.ShopConfig, title, description, priceLabel string) {
 	shops := baleShops()
-	if !config.StarsEnabled {
-		_ = shops.CancelExternalOrder(order.Id, "Stars payments are disabled")
-		t.sendNotice(chatID, "پرداخت Stars توسط مدیر غیرفعال شده است.")
+	if !baleWalletReady(config) {
+		_ = shops.CancelExternalOrder(order.Id, "Bale wallet payments are disabled")
+		t.sendNotice(chatID, "پرداخت با کیف پول بله توسط مدیر غیرفعال شده است.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	rate, err := service.LiveUSDTRIALRate(ctx)
-	if err != nil {
-		logger.Warning("tgbot: live USDT/RLS rate unavailable:", err)
-		_ = shops.CancelExternalOrder(order.Id, "live rate unavailable: "+err.Error())
-		t.sendNotice(chatID, "دریافت نرخ لحظه‌ای تتر ناموفق بود. لطفاً چند لحظه بعد دوباره تلاش کنید یا با کارت پرداخت کنید.")
-		return
-	}
-	stars, err := service.ShopStarsForToman(order.AmountToman, config.StarUSD, rate)
-	if err != nil {
-		_ = shops.CancelExternalOrder(order.Id, "star quote failed: "+err.Error())
-		t.sendNotice(chatID, "محاسبه مبلغ Stars ناموفق بود. لطفاً دوباره تلاش کنید.")
-		return
-	}
-	if err := shops.SetExternalPayment(order.Id, "XTR", strconv.Itoa(stars), strconv.FormatFloat(rate, 'f', -1, 64), "", ""); err != nil {
-		_ = shops.CancelExternalOrder(order.Id, "saving the star quote failed: "+err.Error())
-		t.sendNotice(chatID, "ثبت فاکتور Stars ناموفق بود. لطفاً دوباره تلاش کنید.")
+	// Bale prices every invoice in Rial; the shop prices in Toman (1 Toman = 10 Rial).
+	rial := service.BaleWalletRialAmount(order.AmountToman)
+	if err := shops.SetExternalPayment(order.Id, "IRR", strconv.FormatInt(rial, 10), "", "", ""); err != nil {
+		_ = shops.CancelExternalOrder(order.Id, "saving the bale wallet quote failed: "+err.Error())
+		t.sendNotice(chatID, "ثبت فاکتور کیف پول بله ناموفق بود. لطفاً دوباره تلاش کنید.")
 		return
 	}
 	bot := liveBot()
@@ -170,30 +165,33 @@ func (t *Balebot) sendStarsInvoice(chatID int64, order *model.ShopOrder, config 
 		_ = shops.CancelExternalOrder(order.Id, "bot is not connected")
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 	// A new invoice replaces any abandoned one; leaving the old one visible would
 	// let the buyer pay the wrong order.
 	t.cleanupShopMessages(chatID)
 	invoiceMsg, err := bot.SendInvoice(ctx, &telego.SendInvoiceParams{
-		ChatID:      telego.ChatID{ID: chatID},
-		Title:       truncateRunes(title, 32),
-		Description: truncateRunes(description, 255),
-		Payload:     fmt.Sprintf("shop:%d", order.Id),
-		Currency:    "XTR",
-		Prices:      []telego.LabeledPrice{{Label: truncateRunes(priceLabel, 32), Amount: stars}},
+		ChatID:        telego.ChatID{ID: chatID},
+		Title:         truncateRunes(title, 32),
+		Description:   truncateRunes(description, 255),
+		Payload:       fmt.Sprintf("shop:%d", order.Id),
+		ProviderToken: config.BaleWalletToken,
+		Currency:      "IRR",
+		Prices:        []telego.LabeledPrice{{Label: truncateRunes(priceLabel, 32), Amount: int(rial)}},
 	})
 	if err != nil {
-		logger.Warning("tgbot: sending a Stars invoice failed:", err)
+		logger.Warning("balebot: sending a Bale wallet invoice failed:", err)
 		_ = shops.CancelExternalOrder(order.Id, "sendInvoice failed: "+err.Error())
-		t.sendNotice(chatID, "ارسال فاکتور Stars ناموفق بود. لطفاً دوباره تلاش کنید.")
+		t.sendNotice(chatID, "ارسال فاکتور کیف پول بله ناموفق بود. لطفاً دوباره تلاش کنید.")
 		return
 	}
-	// Telegram invoice messages cannot be edited into a screen, so remember the
-	// sent message and remove it when the buyer goes Back or picks another rail.
+	// Bale invoice messages cannot be edited into a screen, so remember the sent
+	// message and remove it when the buyer goes Back or picks another rail.
 	if invoiceMsg != nil {
 		t.screens().addTransient(chatID, invoiceMsg.MessageID)
 	}
-	body := fmt.Sprintf("⭐ <b>فاکتور Stars سفارش #%d</b>\nمبلغ: <b>%d Stars</b>\nمعادل: %d تومان\nنرخ لحظه‌ای تتر: <b>%s تومان</b>\n\nفاکتور در پیام بالا ارسال شد. پس از پرداخت، سرویس به‌صورت خودکار تحویل داده می‌شود.",
-		order.Id, stars, order.AmountToman, formatTomanRate(rate))
+	body := fmt.Sprintf("💰 <b>فاکتور کیف پول بله سفارش #%d</b>\nمبلغ: <b>%d ریال</b>\nمعادل: %d تومان\n\nفاکتور در پیام بالا ارسال شد. پس از پرداخت با کیف پول بله، سرویس به‌صورت خودکار تحویل داده می‌شود.",
+		order.Id, rial, order.AmountToman)
 	t.renderScreen(chatID, t.newScreen("shop", body, t.backRow()))
 }
 
@@ -239,10 +237,10 @@ func (t *Balebot) sendGramInvoice(chatID int64, order *model.ShopOrder, config s
 	t.renderScreen(chatID, t.newScreen("shop", body, rows...))
 }
 
-// handleShopPreCheckout answers every pre-checkout query within Telegram's
-// ten-second window. A refusal explains itself; an accepted query still does not
-// deliver anything.
-func (t *Balebot) handleShopPreCheckout(query *telego.PreCheckoutQuery) {
+// handleBaleWalletPreCheckout answers every Bale pre-checkout query within the
+// ten-second window Bale allows. A refusal explains itself; an accepted query
+// still does not deliver anything.
+func (t *Balebot) handleBaleWalletPreCheckout(query *telego.PreCheckoutQuery) {
 	if query == nil {
 		return
 	}
@@ -252,8 +250,8 @@ func (t *Balebot) handleShopPreCheckout(query *telego.PreCheckoutQuery) {
 	orderID, ok := shopOrderIDFromPayload(query.InvoicePayload)
 	if !ok {
 		answer = "سفارش نامعتبر است."
-	} else if _, err := (baleShops()).ValidateStarsPreCheckout(orderID, query.From.ID, query.Currency, query.TotalAmount); err != nil {
-		logger.Warning("tgbot: refusing a Stars pre-checkout query:", err)
+	} else if _, err := (baleShops()).ValidateBaleWalletPreCheckout(orderID, query.From.ID, query.Currency, query.TotalAmount); err != nil {
+		logger.Warning("balebot: refusing a Bale wallet pre-checkout query:", err)
 		answer = "این سفارش قابل پرداخت نیست. لطفاً از منوی فروشگاه دوباره تلاش کنید."
 	}
 	bot := liveBot()
@@ -265,42 +263,48 @@ func (t *Balebot) handleShopPreCheckout(query *telego.PreCheckoutQuery) {
 		params.ErrorMessage = answer
 	}
 	if err := bot.AnswerPreCheckoutQuery(ctx, params); err != nil {
-		logger.Warning("tgbot: answering a pre-checkout query failed:", err)
+		logger.Warning("balebot: answering a pre-checkout query failed:", err)
 	}
 }
 
-// handleShopSuccessfulPayment confirms a Stars charge exactly once and delivers
-// the order only after Telegram reports the payment as successful.
-func (t *Balebot) handleShopSuccessfulPayment(message *telego.Message) {
+// handleBaleWalletSuccessfulPayment confirms a Bale wallet charge exactly once
+// and delivers the order only after Bale reports the payment as successful.
+func (t *Balebot) handleBaleWalletSuccessfulPayment(message *telego.Message) {
 	if message == nil || message.SuccessfulPayment == nil || message.From == nil {
 		return
 	}
 	payment := message.SuccessfulPayment
 	orderID, ok := shopOrderIDFromPayload(payment.InvoicePayload)
 	if !ok {
-		logger.Warning("tgbot: Stars payment with an unknown payload:", payment.InvoicePayload)
+		logger.Warning("balebot: Bale wallet payment with an unknown payload:", payment.InvoicePayload)
 		return
 	}
+	// A Bale wallet charge carries its tracking number in provider_payment_charge_id;
+	// fall back to the Telegram-shaped charge id so the ledger always has one.
+	chargeID := strings.TrimSpace(payment.ProviderPaymentChargeID)
+	if chargeID == "" {
+		chargeID = strings.TrimSpace(payment.TelegramPaymentChargeID)
+	}
 	shops := baleShops()
-	if _, err := shops.ValidateStarsPreCheckout(orderID, message.From.ID, payment.Currency, payment.TotalAmount); err != nil {
+	if _, err := shops.ValidateBaleWalletPreCheckout(orderID, message.From.ID, payment.Currency, payment.TotalAmount); err != nil {
 		// A replayed update for an already delivered order is expected and silent.
 		if !errors.Is(err, service.ErrShopOrderNotPending) {
-			logger.Warning("tgbot: refusing an unexpected Stars payment:", err)
+			logger.Warning("balebot: refusing an unexpected Bale wallet payment:", err)
 			t.sendNotice(message.Chat.ID, "پرداخت دریافت شد اما با سفارش ثبت‌شده مطابقت ندارد. لطفاً با مدیر تماس بگیرید.")
-			t.SendMsgToBaleAdmins(fmt.Sprintf("⚠️ پرداخت Stars بدون سفارش معتبر: user %d، charge %s، مبلغ %d، خطا: %s",
-				message.From.ID, payment.TelegramPaymentChargeID, payment.TotalAmount, err))
+			t.SendMsgToBaleAdmins(fmt.Sprintf("⚠️ پرداخت کیف پول بله بدون سفارش معتبر: user %d، charge %s، مبلغ %d، خطا: %s",
+				message.From.ID, chargeID, payment.TotalAmount, err))
 		}
 		return
 	}
-	result, _, err := shops.ConfirmExternalPayment(orderID, service.ShopPaymentProviderTelegram, payment.TelegramPaymentChargeID, payment.Currency, strconv.Itoa(payment.TotalAmount))
+	result, _, err := shops.ConfirmExternalPayment(orderID, service.ShopPaymentProviderBale, chargeID, payment.Currency, strconv.Itoa(payment.TotalAmount))
 	if result != nil && result.NeedRestart {
 		t.xrayService.SetToNeedRestart()
 	}
 	if err != nil {
-		logger.Warning("tgbot: delivering a paid Stars order failed:", err)
+		logger.Warning("balebot: delivering a paid Bale wallet order failed:", err)
 		t.sendNotice(message.Chat.ID, "پرداخت شما دریافت شد اما تحویل خودکار ناموفق بود. سفارش برای بررسی به مدیر ارسال شد.")
-		t.SendMsgToBaleAdmins(fmt.Sprintf("⚠️ سفارش Stars #%d پرداخت شد (charge %s) اما تحویل ناموفق بود: %s",
-			orderID, payment.TelegramPaymentChargeID, err))
+		t.SendMsgToBaleAdmins(fmt.Sprintf("⚠️ سفارش کیف پول بله #%d پرداخت شد (charge %s) اما تحویل ناموفق بود: %s",
+			orderID, chargeID, err))
 		return
 	}
 	if result != nil && result.Delivered {

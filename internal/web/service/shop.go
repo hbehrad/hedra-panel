@@ -37,6 +37,11 @@ type ShopConfig struct {
 	StarsEnabled    bool    `json:"starsEnabled"`
 	GramWallet      string  `json:"gramWallet"`
 	GramApiKey      string  `json:"gramApiKey"`
+	// Bale wallet payment (کیف پول بله): the bot's wallet provider token from
+	// @botfather (ble.ir/botfather). Only the Bale shop offers this rail; the
+	// invoice is priced in Rial (IRR).
+	BaleWalletEnabled bool   `json:"baleWalletEnabled"`
+	BaleWalletToken   string `json:"baleWalletToken"`
 	// Bank SMS confirmation: the owner's Android phone forwards each deposit
 	// SMS to the panel, which matches the amount to one pending card order.
 	SmsEnabled         bool   `json:"smsEnabled"`
@@ -165,6 +170,18 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 	if err != nil {
 		return ShopConfig{}, err
 	}
+	// Bale wallet payment is off until the owner stores a provider token: an
+	// empty token can never produce a chargeable Bale invoice.
+	baleWalletEnabled := false
+	if raw, rawErr := settings.getString("shopBaleWalletEnabled"); rawErr == nil && strings.TrimSpace(raw) != "" {
+		if parsed, parseErr := strconv.ParseBool(strings.TrimSpace(raw)); parseErr == nil {
+			baleWalletEnabled = parsed
+		}
+	}
+	baleWalletToken, err := settings.getString("shopBaleWalletToken")
+	if err != nil {
+		return ShopConfig{}, err
+	}
 	// Bank SMS confirmation is off until the owner stores a token: an empty
 	// token must never turn the public webhook into an open endpoint.
 	smsEnabled := false
@@ -220,6 +237,7 @@ func (s *ShopService) GetConfig() (ShopConfig, error) {
 		ShopName: shopName, CardNumber: cardNumber, CardHolder: cardHolder, Currency: currency,
 		PerGBPriceToman: perGBPrice, MinCustomGB: minCustomGB,
 		StarUSD: starUSD, StarsEnabled: starsEnabled, GramWallet: strings.TrimSpace(gramWallet), GramApiKey: strings.TrimSpace(gramApiKey),
+		BaleWalletEnabled: baleWalletEnabled, BaleWalletToken: strings.TrimSpace(baleWalletToken),
 		SmsEnabled: smsEnabled, SmsToken: strings.TrimSpace(smsToken), SmsAutoDeliver: smsAutoDeliver,
 		SmsAmountUnit: smsAmountUnit, SmsWindowHours: smsWindowHours,
 		SmsReminderEnabled: smsReminderEnabled, SmsReminderMinutes: smsReminderMinutes,
@@ -247,6 +265,13 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 	}
 	if len(config.GramApiKey) > 256 {
 		return errors.New("GRAM API key is too long")
+	}
+	config.BaleWalletToken = strings.TrimSpace(config.BaleWalletToken)
+	if len(config.BaleWalletToken) > 256 {
+		return errors.New("Bale wallet token is too long")
+	}
+	if config.BaleWalletEnabled && config.BaleWalletToken == "" {
+		return errors.New("Bale wallet payment requires the provider token from @botfather")
 	}
 	config.SmsToken = strings.TrimSpace(config.SmsToken)
 	if len(config.SmsToken) > 256 {
@@ -286,6 +311,8 @@ func (s *ShopService) SaveConfig(config ShopConfig) error {
 			"shopStarsEnabled":       strconv.FormatBool(config.StarsEnabled),
 			"shopGramWallet":         strings.TrimSpace(config.GramWallet),
 			"shopGramApiKey":         strings.TrimSpace(config.GramApiKey),
+			"shopBaleWalletEnabled":  strconv.FormatBool(config.BaleWalletEnabled),
+			"shopBaleWalletToken":    config.BaleWalletToken,
 			"shopSmsEnabled":         strconv.FormatBool(config.SmsEnabled),
 			"shopSmsToken":           config.SmsToken,
 			"shopSmsAutoDeliver":     strconv.FormatBool(config.SmsAutoDeliver),
@@ -605,7 +632,7 @@ func (s *ShopService) GetOrder(id int) (*model.ShopOrder, error) {
 
 func validShopPaymentMethod(method string) bool {
 	switch method {
-	case model.ShopPaymentWallet, model.ShopPaymentCard, model.ShopPaymentStars, model.ShopPaymentGram:
+	case model.ShopPaymentWallet, model.ShopPaymentCard, model.ShopPaymentStars, model.ShopPaymentGram, model.ShopPaymentBaleWallet:
 		return true
 	default:
 		return false
@@ -613,7 +640,7 @@ func validShopPaymentMethod(method string) bool {
 }
 
 func externalShopPayment(method string) bool {
-	return method == model.ShopPaymentStars || method == model.ShopPaymentGram
+	return method == model.ShopPaymentStars || method == model.ShopPaymentGram || method == model.ShopPaymentBaleWallet
 }
 
 // deleteAwaitingCardDuplicates removes older duplicate card orders that are
@@ -695,7 +722,7 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 		return nil, errors.New("order type must be purchase or renew")
 	}
 	if !validShopPaymentMethod(request.PaymentMethod) {
-		return nil, errors.New("payment method must be wallet, card, stars or gram")
+		return nil, errors.New("payment method is not supported")
 	}
 	platform := s.platform()
 	if request.Platform != "" {
@@ -703,6 +730,9 @@ func (s *ShopService) CreateOrder(request ShopOrderRequest) (*model.ShopOrder, e
 	}
 	if platform == model.ShopPlatformBale && request.PaymentMethod == model.ShopPaymentStars {
 		return nil, errors.New("telegram stars are not available on bale")
+	}
+	if platform == model.ShopPlatformTelegram && request.PaymentMethod == model.ShopPaymentBaleWallet {
+		return nil, errors.New("bale wallet is not available on telegram")
 	}
 	quote, err := s.Quote(request.BuyerTelegramID, request.PlanId)
 	if err != nil {

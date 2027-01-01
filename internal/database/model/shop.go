@@ -77,6 +77,11 @@ const (
 	// ShopPaymentGram is a direct transfer to the shop's TON wallet, identified
 	// by a unique per-order memo. No payment processor sits in the middle.
 	ShopPaymentGram = "gram"
+	// ShopPaymentBaleWallet is a Bale wallet (کیف پول بله) charge. It runs the
+	// same sendInvoice/pre_checkout_query/successful_payment flow as Telegram
+	// Stars but is priced in Rial (IRR) with the bot's Bale wallet provider
+	// token, and only exists on the Bale platform.
+	ShopPaymentBaleWallet = "bale_wallet"
 
 	ShopStatusAwaitingPayment = "awaiting_payment"
 	ShopStatusAwaitingReceipt = "awaiting_receipt"

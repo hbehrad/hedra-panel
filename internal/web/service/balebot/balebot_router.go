@@ -170,14 +170,14 @@ func (t *Balebot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Up
 		return nil
 	}, th.AnyCallbackQuery())
 
-	// Telegram delivers Stars payments as their own update kinds. Both routes are
+	// Bale delivers wallet payments as their own update kinds. Both routes are
 	// registered before the generic message handler so a payment is never treated
 	// as wizard input. The pre-checkout answer must never wait on the shared
-	// worker pool: Telegram cancels an unanswered query after ten seconds.
+	// worker pool: Bale cancels an unanswered query after ten seconds.
 	h.HandlePreCheckoutQuery(func(ctx *th.Context, query telego.PreCheckoutQuery) error {
 		go func() {
 			defer recoverBotPanic()
-			t.handleShopPreCheckout(&query)
+			t.handleBaleWalletPreCheckout(&query)
 		}()
 		return nil
 	})
@@ -185,7 +185,7 @@ func (t *Balebot) runUpdateHandler(pollBot *telego.Bot, updates <-chan telego.Up
 	h.HandleMessage(func(ctx *th.Context, message telego.Message) error {
 		defer recoverBotPanic()
 		go runBotHandler(func() {
-			t.handleShopSuccessfulPayment(&message)
+			t.handleBaleWalletSuccessfulPayment(&message)
 		})
 		return nil
 	}, th.SuccessPayment())

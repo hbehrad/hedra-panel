@@ -23,9 +23,15 @@ import (
 
 const (
 	// ShopPaymentProviderTelegram is the exactly-once ledger name for a Telegram
-	// Stars charge; ShopPaymentProviderGram is a direct TON wallet transfer.
+	// Stars charge; ShopPaymentProviderGram is a direct TON wallet transfer;
+	// ShopPaymentProviderBale is a Bale wallet (کیف پول بله) charge.
 	ShopPaymentProviderTelegram = "telegram"
 	ShopPaymentProviderGram     = "gram"
+	ShopPaymentProviderBale     = "bale"
+
+	// BaleTomanToRial is the Iranian subunit factor: 1 Toman = 10 Rial. Bale
+	// wallet invoices are priced in Rial (IRR), the shop in Toman.
+	BaleTomanToRial = int64(10)
 
 	shopPaymentHTTPTimeout = 20 * time.Second
 	// Nobitex allows 20 requests per minute per IP. One minute of caching keeps a
@@ -278,6 +284,8 @@ func externalProviderFor(method string) string {
 		return ShopPaymentProviderTelegram
 	case model.ShopPaymentGram:
 		return ShopPaymentProviderGram
+	case model.ShopPaymentBaleWallet:
+		return ShopPaymentProviderBale
 	default:
 		return ""
 	}
@@ -295,7 +303,7 @@ func (s *ShopService) SetExternalPayment(orderID int, currency, amount, rateRls,
 	}
 	res := s.db().Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ? AND payment_method IN ?",
-			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentGram}).
+			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentGram, model.ShopPaymentBaleWallet}).
 		Updates(map[string]any{
 			"payment_currency":   strings.ToUpper(strings.TrimSpace(currency)),
 			"payment_amount":     strings.TrimSpace(amount),
@@ -421,6 +429,43 @@ func (s *ShopService) ValidateStarsPreCheckout(orderID int, buyerID int64, curre
 	return &order, nil
 }
 
+// BaleWalletRialAmount converts a Toman price to the Rial (IRR) amount a Bale
+// wallet invoice must charge. Bale prices every invoice in Rial, the shop in
+// Toman, and 1 Toman = 10 Rial.
+func BaleWalletRialAmount(amountToman int64) int64 {
+	return amountToman * BaleTomanToRial
+}
+
+// ValidateBaleWalletPreCheckout is the last gate before Bale charges the buyer:
+// the order, its owner, the Rial currency, and the exact Rial amount must all
+// agree. It mirrors ValidateStarsPreCheckout for the Bale wallet rail.
+func (s *ShopService) ValidateBaleWalletPreCheckout(orderID int, buyerID int64, currency string, totalAmount int) (*model.ShopOrder, error) {
+	if orderID <= 0 || buyerID <= 0 {
+		return nil, errors.New("invalid invoice reference")
+	}
+	if !strings.EqualFold(strings.TrimSpace(currency), "IRR") {
+		return nil, errors.New("invoice currency is not Bale wallet Rial")
+	}
+	var order model.ShopOrder
+	if err := s.db().First(&order, orderID).Error; err != nil {
+		return nil, err
+	}
+	if order.PaymentMethod != model.ShopPaymentBaleWallet {
+		return nil, errors.New("order is not a Bale wallet order")
+	}
+	if order.BuyerTelegramID != buyerID {
+		return nil, ErrShopNotOwner
+	}
+	if order.Status != model.ShopStatusAwaitingPayment {
+		return nil, ErrShopOrderNotPending
+	}
+	expected, err := strconv.Atoi(strings.TrimSpace(order.PaymentAmount))
+	if err != nil || expected != totalAmount {
+		return nil, errors.New("Bale wallet amount does not match the order")
+	}
+	return &order, nil
+}
+
 // ConfirmExternalPayment is the exactly-once entry point for a provider-confirmed
 // charge. The unique claim rows stop a replayed update and a charge shared by two
 // orders; only the claim winner delivers the service.
@@ -454,6 +499,13 @@ func (s *ShopService) ConfirmExternalPayment(orderID int, provider, chargeID, pa
 			paid, paidErr := gramToNano(paidAmount)
 			if expectedErr != nil || paidErr != nil || paid < expected {
 				return errors.New("paid GRAM amount does not match the order")
+			}
+		case model.ShopPaymentBaleWallet:
+			// Bale wallet charges the exact Rial invoice amount; PaymentAmount
+			// holds the quoted Rial total written by SetExternalPayment.
+			expected := strings.TrimSpace(order.PaymentAmount)
+			if expected == "" || strings.TrimSpace(paidAmount) != expected {
+				return errors.New("paid Bale wallet amount does not match the order")
 			}
 		}
 		var existing int64
@@ -652,7 +704,7 @@ func (s *ShopService) CancelExternalOrder(orderID int, reason string) error {
 	}
 	res := s.db().Model(&model.ShopOrder{}).
 		Where("id = ? AND status = ? AND payment_method IN ?",
-			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentGram}).
+			orderID, model.ShopStatusAwaitingPayment, []string{model.ShopPaymentStars, model.ShopPaymentGram, model.ShopPaymentBaleWallet}).
 		Updates(map[string]any{
 			"status": model.ShopStatusFailed, "error": strings.TrimSpace(reason),
 			"updated_at": time.Now().UnixMilli(),
